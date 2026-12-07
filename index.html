@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261129-0954">
+<meta name="app-build" content="20261202-1954">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -759,6 +759,7 @@
       <div class="stat-sub">لو الملف فيه عمود "النوع" هيتعرف عليه تلقائيًا، غير كده هيستخدم النوع الافتراضي المختار</div>
     </div>
     <div id="servicesList"></div>
+    <div id="priceHistoryList"></div>
   </div>
 
   <!-- INVENTORY -->
@@ -1181,7 +1182,7 @@ window.__firestoreClinicId = '';
       adjustments:`dz-${clinicCode}-adjustments`, users:`dz-${clinicCode}-users`, audit:`dz-${clinicCode}-audit`,
       notifications:`dz-${clinicCode}-notifications`, expenses:`dz-${clinicCode}-expenses`,
       inventoryItems:`dz-${clinicCode}-inventoryItems`, inventoryTx:`dz-${clinicCode}-inventoryTx`,
-      treatmentPlans:`dz-${clinicCode}-treatmentPlans`
+      treatmentPlans:`dz-${clinicCode}-treatmentPlans`, priceHistory:`dz-${clinicCode}-priceHistory`
     };
   }
   function sanitizeClinicCode(raw){
@@ -1233,6 +1234,7 @@ window.__firestoreClinicId = '';
   let expenses = [];       // [{id, date, amount, category, description, recordedBy, createdAt}]
   let inventoryItems = []; // [{id,name,code,qty,unit,supplier,unitPrice,addedDate,minQty,notes}]
   let inventoryTx = [];    // [{id,itemId,type:'in'|'out',qty,date,note,recordedBy}]
+  let priceHistory = [];   // سجل تغييرات الأسعار (إضافة فقط): {id,ts,kind,refId,name,oldPrice,newPrice,by,byUid}
   let treatmentPlans = []; // [{id,patientId,patientName,date,doctor,diagnosis,notes,procedures,medications,sessions,paid,createdBy,createdAt}]
 
   function canManageEntry(e){
@@ -1408,6 +1410,7 @@ window.__firestoreClinicId = '';
     invItems:      { arr:()=>inventoryItems, set:v=>{ inventoryItems = v; }, blob:()=>K.inventoryItems, strip:['qty'] },
     invTx:         { arr:()=>inventoryTx,    set:v=>{ inventoryTx = v; },    blob:()=>K.inventoryTx },
     plans:         { arr:()=>treatmentPlans, set:v=>{ treatmentPlans = v; }, blob:()=>K.treatmentPlans },
+    priceHistory:  { arr:()=>priceHistory,   set:v=>{ priceHistory = v; },   blob:()=>K.priceHistory, byTs:true, limit:500, noDelete:true },
     notifications: { arr:()=>notifications,  set:v=>{ notifications = v; },  blob:()=>K.notifications, byTs:true, limit:200, noDelete:true },
     audit:         { arr:()=>auditLog,       set:v=>{ auditLog = v; },       blob:()=>K.audit,         byTs:true, limit:300, noDelete:true }
   };
@@ -2066,7 +2069,7 @@ window.__firestoreClinicId = '';
   async function loadData(opts){
     opts = opts || {};
     if(currentUser && currentUser.role==='lab'){
-      entries=[]; doctors=[]; patients=[]; settings={ me:'' }; services=[]; adjustments=[]; auditLog=[]; notifications=[]; expenses=[]; inventoryItems=[]; inventoryTx=[]; treatmentPlans=[];
+      entries=[]; doctors=[]; patients=[]; settings={ me:'' }; services=[]; adjustments=[]; auditLog=[]; notifications=[]; expenses=[]; inventoryItems=[]; inventoryTx=[]; treatmentPlans=[]; priceHistory=[];
       await loadLabsData();
       return;
     }
@@ -2096,6 +2099,7 @@ window.__firestoreClinicId = '';
     if(!docMode){ try{ const r = await window.storage.get(K.inventoryItems, SHARED); inventoryItems = r ? JSON.parse(r.value) : []; }catch(e){ inventoryItems = []; } }
     if(!docMode){ try{ const r = await window.storage.get(K.inventoryTx, SHARED); inventoryTx = r ? JSON.parse(r.value) : []; }catch(e){ inventoryTx = []; } }
     if(!docMode){ try{ const r = await window.storage.get(K.treatmentPlans, SHARED); treatmentPlans = r ? JSON.parse(r.value) : []; }catch(e){ treatmentPlans = []; } }
+    if(!docMode){ try{ const r = await window.storage.get(K.priceHistory, SHARED); priceHistory = r ? JSON.parse(r.value) : []; }catch(e){ priceHistory = []; } }
     if(docMode && !docsAttached) await attachAllDocs();
     if(opts.labs!==false) await loadLabsData();
   }
@@ -2133,6 +2137,7 @@ window.__firestoreClinicId = '';
   async function saveInventoryItems(){ return saveColl('invItems'); }
   async function saveInventoryTx(){ return saveColl('invTx'); }
   async function saveTreatmentPlans(){ return saveColl('plans'); }
+  async function savePriceHistory(){ return saveColl('priceHistory'); }
   // حفظ الصنف والحركة مع تراجع لو أي واحد فشل (مش ذرّي بالكامل — ده في خطة P1)
   async function saveInvPair(snapItemsJson, snapTxJson){
     if(!(await saveInventoryItems())){ inventoryItems = JSON.parse(snapItemsJson); inventoryTx = JSON.parse(snapTxJson); renderInventory(); return false; }
@@ -2397,6 +2402,50 @@ window.__firestoreClinicId = '';
     document.getElementById('continuePaymentBanner').style.display = 'none';
     updatePatientStatus();
   });
+
+  // ---------- Price editing with history ----------
+  // تعديل السعر: بيتسجّل في سجل أسعار للإضافة فقط (القديم والجديد والمستخدم والوقت)، ومبيأثرش على الإيصالات والخطط وأعمال المعمل السابقة
+  // (الإيصال بيخزّن قيمته، والخطة بتنسخ السعر، وعمل المعمل بيخزّن سعر وحدته).
+  function canEditPrices(){ return !!currentUser && currentUser.role==='manager' && !(currentUser.approved && currentUser.approved!=='approved'); }
+  async function applyPriceChange(kind, obj, newPrice, extra){
+    if(!canEditPrices()){ toast('تعديل الأسعار للمدير المعتمد فقط'); return false; }
+    const np = Number(newPrice);
+    if(newPrice==='' || !isFinite(np) || np<0 || np>10000000){ toast('اكتب سعر صحيح'); return false; }
+    const old = Number(obj.price)||0;
+    if(Math.abs(np-old)<1e-9){ toast('السعر لم يتغير'); return false; }
+    const snapH = JSON.stringify(priceHistory);
+    const rec = { id: genId(), ts: new Date().toISOString(), kind, refId: obj.id, name: obj.name, oldPrice: old, newPrice: np, by: currentUser.name, byUid: currentUser.uid || currentUser.id || '' };
+    if(extra) Object.assign(rec, extra);
+    obj.price = np;
+    const savedOk = kind==='service' ? await saveServices() : await saveLabs();
+    if(!savedOk){ obj.price = old; return false; }
+    priceHistory.unshift(rec);
+    if(!(await savePriceHistory())){
+      priceHistory = JSON.parse(snapH); obj.price = old;
+      if(kind==='service') await saveServices(); else await saveLabs();
+      toast('تعذر تسجيل التغيير في سجل الأسعار — اتلغى التعديل');
+      return false;
+    }
+    logAction(`تعديل سعر ${kind==='service'?'خدمة':'صنف معمل'} "${obj.name}": ${fmt(old)} → ${fmt(np)}`);
+    toast('تم تعديل السعر وتسجيله في السجل');
+    return true;
+  }
+  function startInlinePriceEdit(td, obj, kind, extra, afterRender){
+    td.innerHTML = `<input type="number" step="0.01" min="0" class="price-inline" value="${Number(obj.price)||0}" style="width:96px;padding:6px 8px;border:1px solid var(--gold);border-radius:8px;background:var(--card);color:var(--ink);font-family:inherit;"> <button type="button" class="row-edit price-ok" aria-label="حفظ">✓</button> <button type="button" class="row-del price-cancel" aria-label="إلغاء">✕</button>`;
+    const inp = td.querySelector('.price-inline'); inp.focus(); inp.select();
+    const commit = async ()=>{ await applyPriceChange(kind, obj, inp.value, extra); afterRender(); };
+    td.querySelector('.price-ok').addEventListener('click', commit);
+    td.querySelector('.price-cancel').addEventListener('click', afterRender);
+    inp.addEventListener('keydown', e=>{ if(e.key==='Enter') commit(); if(e.key==='Escape') afterRender(); });
+  }
+  function renderPriceHistory(){
+    const box = document.getElementById('priceHistoryList'); if(!box) return;
+    if(!canEditPrices()){ box.innerHTML = ''; return; }
+    const list = priceHistory.slice().sort((a,b)=> (b.ts||'')>(a.ts||'')?1:-1).slice(0,100);
+    box.innerHTML = '<h3 class="sub-title">سجل تغييرات الأسعار</h3>' + (list.map(h=>`
+      <div class="audit-item"><div class="a-top"><span class="a-user">${escapeHtml(h.name||'')} <span class="stat-sub">${h.kind==='lab'?('· معمل '+escapeHtml(h.labName||'')):'· خدمة'}</span></span><span>${escapeHtml((h.ts||'').slice(0,16).replace('T',' '))}</span></div>
+      ${fmt(h.oldPrice)} ← <b>${fmt(h.newPrice)}</b> ج.م · ${escapeHtml(h.by||'')}</div>`).join('') || '<div class="empty-note">لا توجد تغييرات أسعار مسجلة بعد</div>');
+  }
 
   // ---------- Services datalist + autofill ----------
   function rebuildServicesDatalist(){
@@ -3544,7 +3593,7 @@ window.__firestoreClinicId = '';
           <table class="mini-table">
             <thead><tr><th>الصنف</th><th>السعر</th><th></th></tr></thead>
             <tbody>
-              ${items.map(it=>`<tr><td>${escapeHtml(it.name)}</td><td>${fmt(it.price)}</td><td><button class="row-del lab-item-del" data-id="${it.id}">✕</button></td></tr>`).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--ink-soft);">لا توجد أصناف بعد</td></tr>'}
+              ${items.map(it=>`<tr><td>${escapeHtml(it.name)}</td><td>${fmt(it.price)}${canEditPrices()?` <button type="button" class="row-edit lab-price-edit" data-id="${it.id}" aria-label="تعديل السعر">✎</button>`:''}</td><td><button class="row-del lab-item-del" data-id="${it.id}">✕</button></td></tr>`).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--ink-soft);">لا توجد أصناف بعد</td></tr>'}
             </tbody>
           </table>
           <div class="stat-sub" style="margin-top:8px;">أو استورد قائمة أسعار كاملة من ملف Excel (عمودين: اسم الصنف والسعر)</div>
@@ -3666,6 +3715,13 @@ window.__firestoreClinicId = '';
         labsData.items.push({ id: genId(), labId: lid, name, price });
         await saveLabs();
         renderLabs();
+      });
+    });
+    box.querySelectorAll('.lab-price-edit').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        const it = labsData.items.find(x=>x.id===btn.dataset.id); if(!it) return;
+        const lab = labsData.labs.find(l=>l.id===it.labId);
+        startInlinePriceEdit(btn.closest('td'), it, 'lab', { labId: it.labId, labName: lab?lab.name:'' }, ()=>{ renderLabs(); renderPriceHistory(); });
       });
     });
     box.querySelectorAll('.lab-item-del').forEach(btn=>{
@@ -3942,9 +3998,16 @@ window.__firestoreClinicId = '';
     const cats = Array.from(new Set(services.map(s=>s.category).filter(Boolean)));
     document.getElementById('svcCatList').innerHTML = cats.map(x=>`<option value="${escapeHtml(x)}"></option>`).join('');
     table.innerHTML = `<thead><tr><th>الخدمة</th><th>النوع</th><th>التصنيف</th><th>السعر</th><th></th></tr></thead><tbody>
-      ${services.map(s=>`<tr><td data-label="الخدمة">${escapeHtml(s.name)}</td><td data-label="النوع">${escapeHtml(s.type)}</td><td data-label="التصنيف"><input type="text" class="svc-cat" data-id="${s.id}" list="svcCatList" value="${escapeHtml(s.category||'')}" placeholder="—" style="width:100%;min-width:90px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-family:inherit;"></td><td data-label="السعر">${fmt(s.price)}</td><td data-label=""><button class="row-del svc-del" data-id="${s.id}">✕ حذف</button></td></tr>`).join('')}
+      ${services.map(s=>`<tr><td data-label="الخدمة">${escapeHtml(s.name)}</td><td data-label="النوع">${escapeHtml(s.type)}</td><td data-label="التصنيف"><input type="text" class="svc-cat" data-id="${s.id}" list="svcCatList" value="${escapeHtml(s.category||'')}" placeholder="—" style="width:100%;min-width:90px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-family:inherit;"></td><td data-label="السعر"><span class="svc-price-cell">${fmt(s.price)}</span>${canEditPrices()?` <button type="button" class="row-edit svc-price-edit" data-id="${s.id}" aria-label="تعديل السعر">✎ سعر</button>`:''}</td><td data-label=""><button class="row-del svc-del" data-id="${s.id}">✕ حذف</button></td></tr>`).join('')}
     </tbody>`;
     box.appendChild(table);
+    renderPriceHistory();
+    box.querySelectorAll('.svc-price-edit').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        const s = services.find(x=>x.id===btn.dataset.id); if(!s) return;
+        startInlinePriceEdit(btn.closest('td'), s, 'service', null, ()=>{ rebuildServicesDatalist(); renderServices(); });
+      });
+    });
     box.querySelectorAll('.svc-cat').forEach(inp=>{
       inp.addEventListener('change', async ()=>{
         const s = services.find(x=>x.id===inp.dataset.id); if(!s) return;
@@ -6088,7 +6151,7 @@ window.__firestoreClinicId = '';
       clinicCode: clinicCode,
       backupVersion: 2, appBuild: (typeof CURRENT_BUILD!=='undefined' ? CURRENT_BUILD : ''),
       entries, doctors, patients, settings, labsData, services, adjustments,
-      expenses, inventoryItems, inventoryTx, treatmentPlans, notifications, auditLog,
+      expenses, inventoryItems, inventoryTx, treatmentPlans, notifications, auditLog, priceHistory,
       users: users.map(u=>({ id:u.id, name:u.name, role:u.role, linkedDoctor:u.linkedDoctor, pin:'' }))
     };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type:'application/json' });
@@ -6131,11 +6194,12 @@ window.__firestoreClinicId = '';
         if(Array.isArray(data.treatmentPlans)) treatmentPlans = data.treatmentPlans;
         if(Array.isArray(data.notifications)) notifications = data.notifications;
         if(Array.isArray(data.auditLog)) auditLog = data.auditLog;
+        if(Array.isArray(data.priceHistory)) priceHistory = data.priceHistory;
         const results = [
           await saveEntries(), await saveDoctors(), await savePatients(), await saveSettings(),
           await saveLabs({ noReload:true }), await saveServices(), await saveAdjustments(),
           await saveExpenses(), await saveInventoryItems(), await saveInventoryTx(), await saveTreatmentPlans(), await saveNotifications(),
-          await saveColl('audit', true)
+          await saveColl('audit', true), await savePriceHistory()
         ];
         if(results.some(r=>!r)){ toast('الاستعادة ما كملتش بالكامل — بعض الأقسام ما اتحفظتش. راجع الاتصال وحاول تاني'); }
         renderAll();
