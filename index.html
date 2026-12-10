@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261202-1954">
+<meta name="app-build" content="20261209-0554">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -231,6 +231,7 @@
   .inv-del-btn{color:var(--rose);}
 
   /* Treatment plan modal */
+  .ocr-flag{border-color:#e0b400 !important;background:rgba(224,180,0,.12) !important;}
   #planModal, #labImportModal, #profileModal{display:none;position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.75);align-items:flex-end;justify-content:center;}
   #planModal.open, #labImportModal.open, #profileModal.open{display:flex;}
   .profile-tabs{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--card);flex:none;}
@@ -528,6 +529,14 @@
   <!-- ADD / EDIT ENTRY -->
   <div class="view" id="view-add">
     <h2 class="section-title">إضافة عملية</h2>
+    <div class="import-step" id="ocrBox" style="margin-bottom:12px;">
+      <h3>📷 تسجيل إيصال بالتصوير</h3>
+      <div class="stat-sub" style="margin-bottom:8px;">صوّر الإيصال أو اختار صورة، والبيانات هتتملي في النموذج تحت لمراجعتك. الصورة بتتقري على جهازك وما بتتحفظش.</div>
+      <input type="file" id="ocrFile" accept="image/*" style="display:none;">
+      <button type="button" class="btn-mini gold" id="ocrPickBtn" style="width:100%;">📷 تصوير / اختيار صورة الإيصال</button>
+      <div class="stat-sub" id="ocrProgress" style="display:none;margin-top:8px;"></div>
+      <div id="ocrReview" style="display:none;margin-top:10px;padding:10px;border:1px dashed var(--gold);border-radius:10px;"></div>
+    </div>
     <div class="edit-banner" id="editBanner">
       <span>وضع التعديل: بتعدل عملية موجودة</span>
       <button type="button" id="cancelEditBtn">إلغاء</button>
@@ -1400,6 +1409,7 @@ window.__firestoreClinicId = '';
   // فجهازين مش هيمسحوا تحديثات بعض. رصيد المخزن = مجموع حركاته (دفتر إضافة فقط)، فمفيش فقد تحديثات على الرصيد.
   let docMode = false;          // true = البيانات في مستندات منفصلة (علامة docsMigrated على مستند العيادة)
   let docsAttached = false;
+  let servicesInDocs = false;   // قائمة الخدمات في مستندات منفصلة (علامة servicesDocs على مستند العيادة)
   const docSnap = {};           // collection -> { id: json } (آخر نسخة معروفة على السيرفر)
   const docUnsubs = {};
   const docChain = {};          // سلسلة حفظ لكل مجموعة عشان العمليات ما تتداخلش
@@ -1410,14 +1420,15 @@ window.__firestoreClinicId = '';
     invItems:      { arr:()=>inventoryItems, set:v=>{ inventoryItems = v; }, blob:()=>K.inventoryItems, strip:['qty'] },
     invTx:         { arr:()=>inventoryTx,    set:v=>{ inventoryTx = v; },    blob:()=>K.inventoryTx },
     plans:         { arr:()=>treatmentPlans, set:v=>{ treatmentPlans = v; }, blob:()=>K.treatmentPlans },
+    services:      { arr:()=>services,       set:v=>{ services = v; },       blob:()=>K.services },
     priceHistory:  { arr:()=>priceHistory,   set:v=>{ priceHistory = v; },   blob:()=>K.priceHistory, byTs:true, limit:500, noDelete:true },
     notifications: { arr:()=>notifications,  set:v=>{ notifications = v; },  blob:()=>K.notifications, byTs:true, limit:200, noDelete:true },
     audit:         { arr:()=>auditLog,       set:v=>{ auditLog = v; },       blob:()=>K.audit,         byTs:true, limit:300, noDelete:true }
   };
   function readableDocCollections(){
     const role = currentUser ? currentUser.role : '';
-    if(role==='manager') return (currentUser.approved && currentUser.approved!=='approved') ? [] : Object.keys(DOC_COLLECTIONS);
-    if(role==='doctor' || role==='reception') return ['entries','patients','expenses','plans'];
+    if(role==='manager') return (currentUser.approved && currentUser.approved!=='approved') ? ['services'] : Object.keys(DOC_COLLECTIONS);
+    if(role==='doctor' || role==='reception') return ['entries','patients','expenses','plans','services'];
     if(role==='inventory' || role==='purchasing') return ['invItems','invTx'];
     return [];
   }
@@ -1476,8 +1487,8 @@ window.__firestoreClinicId = '';
   }
   async function attachAllDocs(){
     detachDocs();
-    const names = readableDocCollections();
-    Object.keys(DOC_COLLECTIONS).forEach(n=>{ if(!names.includes(n)){ DOC_COLLECTIONS[n].set([]); docSnap[n] = {}; } });
+    const names = readableDocCollections().filter(n=> n!=='services' || servicesInDocs);
+    Object.keys(DOC_COLLECTIONS).forEach(n=>{ if(n==='services' && !servicesInDocs) return; if(!names.includes(n)){ DOC_COLLECTIONS[n].set([]); docSnap[n] = {}; } });
     await Promise.all(names.map(attachDocCollection));
     recomputeInventoryQty();
     docsAttached = true;
@@ -1567,17 +1578,48 @@ window.__firestoreClinicId = '';
         }
       }
       stage = 'flag';
-      await clinicRef().update({ docsMigrated:true, docsMigratedAt: new Date().toISOString() });
+      await clinicRef().update({ docsMigrated:true, servicesDocs:true, docsMigratedAt: new Date().toISOString() });
       stage = 'switch';
-      docMode = true;
+      docMode = true; servicesInDocs = true;
       await attachAllDocs();
       logAction('ترحيل البيانات (إيصالات، مرضى، مصروفات، مخزن، خطط) لمستندات منفصلة');
       toast('تم ترحيل البيانات لمستندات منفصلة ✅');
       return true;
     }catch(e){
       console.error('docs migration failed at stage', stage, e);
-      docMode = false; detachDocs();
+      docMode = false; servicesInDocs = false; detachDocs();
       toast('تعذر ترحيل البيانات (مرحلة: ' + stage + ') — بياناتك سليمة وهتفضل شغالة زي ما هي');
+      return false;
+    }
+  }
+  // ترحيل قائمة الخدمات فقط (للعيادات اللي اتحوّلت قبل كده): بيحمي الأسعار بقاعدة تمنع تغيير السعر من غير سجل
+  async function migrateServicesToDocs(){
+    if(!memberMode || !docMode || servicesInDocs || !currentUser || currentUser.role!=='manager') return false;
+    if(currentUser.approved && currentUser.approved!=='approved') return false;
+    let stage = 'read';
+    try{
+      const r = await window.storage.get(K.services, SHARED);
+      const arr = r ? JSON.parse(r.value) : [];
+      const base = Date.now();
+      arr.forEach((o,i)=>{ if(!o.id) o.id = genId() + 's' + i; if(!o._c) o._c = base - i; });
+      stage = 'write';
+      const col = clinicRef().collection('services');
+      const ex = await col.get();                                  // بقايا محاولة سابقة: نمسحها الأول عشان قاعدة السعر ما تعترضش
+      const runBatches = async ops=>{ for(let i=0;i<ops.length;i+=400){ const b = __db.batch(); ops.slice(i,i+400).forEach(o=>{ if(o.t==='set') b.set(o.ref,o.data); else b.delete(o.ref); }); await b.commit(); } };
+      await runBatches(ex.docs.map(d=>({ t:'del', ref:d.ref })));
+      await runBatches(arr.map(o=>({ t:'set', ref: col.doc(o.id), data: docOut(DOC_COLLECTIONS.services, o) })));
+      stage = 'flag';
+      await clinicRef().update({ servicesDocs:true, servicesMigratedAt: new Date().toISOString() });
+      stage = 'switch';
+      servicesInDocs = true;
+      await attachDocCollection('services');
+      logAction('ترحيل قائمة الخدمات لمستندات منفصلة');
+      toast('تم ترحيل قائمة الخدمات ✅ — الأسعار بقت محمية بسجل التغييرات');
+      return true;
+    }catch(e){
+      console.error('services migration failed at', stage, e);
+      servicesInDocs = false;
+      toast('تعذر ترحيل الخدمات (مرحلة: ' + stage + ') — قائمتك سليمة');
       return false;
     }
   }
@@ -1651,11 +1693,12 @@ window.__firestoreClinicId = '';
     };
   }
   async function loadLabsData(keepOnError){
-    const empty = ()=>({ labs:[], items:[], work:[], invoices:[] });
+    const empty = ()=>({ labs:[], items:[], work:[], invoices:[], payments:[] });
     if(!memberMode){
       try{ const r = await window.storage.get(K.labs, SHARED); labsData = r ? JSON.parse(r.value) : empty(); }
       catch(e){ if(!keepOnError) labsData = empty(); }
       if(!labsData.invoices) labsData.invoices = [];
+      if(!labsData.payments) labsData.payments = [];
       return;
     }
     const role0 = currentUser ? currentUser.role : '';
@@ -1690,6 +1733,8 @@ window.__firestoreClinicId = '';
         const ws = await d.ref.collection('work').get();
         ws.docs.forEach(x=>data.work.push(Object.assign({ id:x.id, labId:d.id }, x.data())));
         if(isMgr){
+          const ps = await d.ref.collection('payments').get();
+          ps.docs.forEach(x=>data.payments.push(Object.assign({ id:x.id, labId:d.id }, x.data())));
           const is = await d.ref.collection('invoices').get();
           is.docs.forEach(x=>data.invoices.push(Object.assign({ id:x.id, labId:d.id }, x.data())));
         }
@@ -1701,6 +1746,7 @@ window.__firestoreClinicId = '';
       });
       data.work.forEach(w=>{ snap[labsCol().doc(w.labId).collection('work').doc(w.id).path] = JSON.stringify(cleanJson(w)); });
       data.invoices.forEach(v=>{ snap[labsCol().doc(v.labId).collection('invoices').doc(v.id).path] = JSON.stringify(cleanJson(v)); });
+      data.payments.forEach(v=>{ snap[labsCol().doc(v.labId).collection('payments').doc(v.id).path] = JSON.stringify(cleanJson(v)); });
       labsSnap = snap;
     }catch(e){
       console.error(e);
@@ -1730,6 +1776,12 @@ window.__firestoreClinicId = '';
         if(labsSnap[ref.path]!==j){ ops.push({ t:'set', ref, data, path:ref.path, j }); touched.add(w.labId); }
       });
       if(!isLab){
+        (labsData.payments||[]).forEach(v=>{
+          const ref = base.doc(v.labId).collection('payments').doc(v.id);
+          want.add(ref.path);
+          const data = cleanJson(v); const j = JSON.stringify(data);
+          if(labsSnap[ref.path]!==j){ ops.push({ t:'set', ref, data, path:ref.path, j }); touched.add(v.labId); }
+        });
         (labsData.invoices||[]).forEach(v=>{
           const ref = base.doc(v.labId).collection('invoices').doc(v.id);
           want.add(ref.path);
@@ -1869,6 +1921,17 @@ window.__firestoreClinicId = '';
     el.innerHTML = `✅ العيادة على نظام الأمان الجديد (${users.length} عضو).` + (docMode
       ? `<br>✅ البيانات محفوظة في مستندات منفصلة (مفيش فقد تحديثات بين الأجهزة).`
       : (approvedMgr ? `<br>📦 البيانات لسه في الشكل القديم (جهازين ممكن يمسحوا تحديثات بعض). <button class="btn-mini gold" id="migrateDocsBtn" style="margin-right:8px;">ترحيل البيانات الآن</button>` : ''));
+    if(docMode && !servicesInDocs && approvedMgr){
+      el.innerHTML += `<br>🔒 قائمة الخدمات لسه في الشكل القديم (قاعدة منع تغيير السعر من غير سجل مش مفعّلة). <button class="btn-mini gold" id="migrateSvcBtn" style="margin-right:8px;">ترحيل الخدمات الآن</button>`;
+    }
+    const msb = document.getElementById('migrateSvcBtn');
+    if(msb) msb.addEventListener('click', async ()=>{
+      if(!confirm('هيتم نقل قائمة الخدمات لمستندات منفصلة، وبعدها أي تغيير سعر لازم يتسجل في السجل من قاعدة البيانات نفسها. خد نسخة احتياطية الأول. تكمل؟')) return;
+      msb.disabled = true;
+      const ok = await migrateServicesToDocs();
+      if(ok){ rebuildServicesDatalist(); renderServices(); }
+      refreshSecurityStatus();
+    });
     const mdb = document.getElementById('migrateDocsBtn');
     if(mdb) mdb.addEventListener('click', async ()=>{
       if(!confirm('هيتم نقل الإيصالات والمرضى والمصروفات والمخزن وخطط العلاج لمستندات منفصلة.\n\n• خد نسخة احتياطية JSON الأول.\n• اتأكد إن مفيش حد تاني شغال على التطبيق دلوقتي.\n• بعد الترحيل كل الأجهزة هتتحدّث لوحدها.\n\nتكمل؟')) return;
@@ -2091,7 +2154,7 @@ window.__firestoreClinicId = '';
     }catch(e){ doctors = []; }
     if(!docMode){ try{ const r = await window.storage.get(K.patients, SHARED); patients = r ? JSON.parse(r.value) : []; }catch(e){ patients = []; } }
     try{ const r = await window.storage.get(K.settings, SHARED); settings = r ? JSON.parse(r.value) : { me:'' }; }catch(e){ settings = { me:'' }; }
-    try{ const r = await window.storage.get(K.services, SHARED); services = r ? JSON.parse(r.value) : []; }catch(e){ services = []; }
+    if(!servicesInDocs){ try{ const r = await window.storage.get(K.services, SHARED); services = r ? JSON.parse(r.value) : []; }catch(e){ services = []; } }
     try{ const r = await window.storage.get(K.adjustments, SHARED); adjustments = r ? JSON.parse(r.value) : []; }catch(e){ adjustments = []; }
     if(!docMode){ try{ const r = await window.storage.get(K.audit, SHARED); auditLog = r ? JSON.parse(r.value) : []; }catch(e){ auditLog = []; } }
     if(!docMode){ try{ const r = await window.storage.get(K.notifications, SHARED); notifications = r ? JSON.parse(r.value) : []; }catch(e){ notifications = []; } }
@@ -2130,7 +2193,7 @@ window.__firestoreClinicId = '';
   async function saveDoctors(){ return saveBlob(K.doctors, doctors); }
   async function savePatients(){ return saveColl('patients', true); }
   async function saveSettings(){ return saveBlob(K.settings, settings); }
-  async function saveServices(){ return saveBlob(K.services, services); }
+  async function saveServices(){ return servicesInDocs ? saveCollection('services') : saveBlob(K.services, services); }
   async function saveAdjustments(){ return saveBlob(K.adjustments, adjustments); }
   async function saveNotifications(){ return saveColl('notifications', true); }
   async function saveExpenses(){ return saveColl('expenses'); }
@@ -2416,6 +2479,30 @@ window.__firestoreClinicId = '';
     const snapH = JSON.stringify(priceHistory);
     const rec = { id: genId(), ts: new Date().toISOString(), kind, refId: obj.id, name: obj.name, oldPrice: old, newPrice: np, by: currentUser.name, byUid: currentUser.uid || currentUser.id || '' };
     if(extra) Object.assign(rec, extra);
+    if(kind==='service' && servicesInDocs){
+      // الخدمة وسجل التغيير بيتكتبوا في عملية واحدة؛ قاعدة Firestore بتتحقق من وجود السجل المطابق قبل ما تسمح بتغيير السعر
+      const oldLast = obj.lastPriceChangeId;
+      obj.price = np; obj.lastPriceChangeId = rec.id; if(!obj._c) obj._c = Date.now();
+      try{
+        const sspec = DOC_COLLECTIONS.services, hspec = DOC_COLLECTIONS.priceHistory;
+        const sdata = docOut(sspec, obj), hdata = docOut(hspec, rec);
+        const batch = __db.batch();
+        batch.set(clinicRef().collection('services').doc(obj.id), sdata);
+        batch.set(clinicRef().collection('priceHistory').doc(rec.id), hdata);
+        await batch.commit();
+        (docSnap.services = docSnap.services || {})[obj.id] = JSON.stringify(sdata);
+        (docSnap.priceHistory = docSnap.priceHistory || {})[rec.id] = JSON.stringify(hdata);
+        priceHistory.unshift(rec);
+      }catch(e){
+        console.error('price change batch failed', e);
+        obj.price = old; obj.lastPriceChangeId = oldLast;
+        toast('تعذر حفظ تعديل السعر — ما اتغيّرش');
+        return false;
+      }
+      logAction(`تعديل سعر خدمة "${obj.name}": ${fmt(old)} → ${fmt(np)}`);
+      toast('تم تعديل السعر وتسجيله في السجل');
+      return true;
+    }
     obj.price = np;
     const savedOk = kind==='service' ? await saveServices() : await saveLabs();
     if(!savedOk){ obj.price = old; return false; }
@@ -2563,6 +2650,7 @@ window.__firestoreClinicId = '';
     updatePatientStatus();
     updateMedNumStatus(false);
     checkReceiptDuplicate();
+    if(!ocrState.applying) clearOcrState();
   }
   document.getElementById('cancelEditBtn').addEventListener('click', resetForm);
 
@@ -2572,6 +2660,7 @@ window.__firestoreClinicId = '';
     const patientName = document.getElementById('fPatient').value.trim();
     const medNum = document.getElementById('fMedNum').value.trim();
     if(!patientName){ toast('اكتب اسم المريض'); return; }
+    if(ocrState.active && !(document.getElementById('ocrConfirm')||{}).checked){ toast('لازم تأكد إنك راجعت البيانات المقروءة من الإيصال الأول'); return; }
     if(!checkReceiptDuplicate()){ toast('رقم الايصال مكرر، عدّله'); return; }
     const medCheck = checkMedNumConflict(patientName, medNum);
     if(medCheck.error){ toast(medCheck.error); return; }
@@ -2647,7 +2736,9 @@ window.__firestoreClinicId = '';
       toast('الإيصال ما اتسجلش — تعذر الحفظ. راجع الاتصال وحاول تاني');
       return;
     }
+    if(ocrState.active && ocrState.phone && p && !p.phone){ p.phone = ocrState.phone; p.profileUpdatedBy = currentUser?currentUser.name:'—'; p.profileUpdatedAt = new Date().toISOString(); }
     await savePatients();
+    clearOcrState();
     continuingGroupKey = null;
     document.getElementById('continuePaymentBanner').style.display = 'none';
     toast(wasEdit ? 'تم تعديل العملية' : (wasContinuation ? 'تم تسجيل الإيصال وربطه بالإجراء السابق' : 'تم حفظ العملية'));
@@ -2766,6 +2857,66 @@ window.__firestoreClinicId = '';
     window.print();
   }
 
+  // ---------- حساب المعمل: المستحق والمدفوع للمعمل ----------
+  function labDue(labId){ return labsData.work.filter(w=>w.labId===labId && isCountedWork(w)).reduce((s,w)=>s+w.total,0); }
+  function labPaidTotal(labId){ return (labsData.payments||[]).filter(p=>p.labId===labId).reduce((s,p)=>s+p.amount,0); }
+  function labCasePaid(workId){ return (labsData.payments||[]).filter(p=>p.workId===workId).reduce((s,p)=>s+p.amount,0); }
+  function labAccountHtml(lab){
+    const due = labDue(lab.id), paid = labPaidTotal(lab.id);
+    const today = new Date().toISOString().slice(0,10);
+    const pays = (labsData.payments||[]).filter(p=>p.labId===lab.id).sort((a,b)=> (b.date||'')>(a.date||'')?1:((b.date||'')<(a.date||'')?-1:0));
+    const cases = labsData.work.filter(w=>w.labId===lab.id && isCountedWork(w) && (w.total - labCasePaid(w.id)) > 0.005).sort((a,b)=>a.date<b.date?1:-1);
+    return `
+      <h3 class="sub-title">حساب المعمل (المستحق والمدفوع)</h3>
+      <div class="fin-table">
+        <div class="fin-row"><span>إجمالي المستحق للمعمل (أعمال معتمدة)</span><b>${fmt(due)}</b></div>
+        <div class="fin-row"><span>المدفوع للمعمل</span><b>${fmt(paid)}</b></div>
+        <div class="fin-row total"><span>المتبقي للمعمل</span><b>${fmt(due-paid)}</b></div>
+      </div>
+      <div class="row2" style="margin-top:8px;">
+        <div class="field" style="margin-bottom:8px;"><input type="date" class="lab-pay-date" value="${today}"></div>
+        <div class="field" style="margin-bottom:8px;"><input type="number" step="0.01" min="0" class="lab-pay-amount" placeholder="المبلغ المدفوع للمعمل"></div>
+      </div>
+      <div class="row2">
+        <div class="field" style="margin-bottom:8px;"><select class="lab-pay-case"><option value="">دفعة عامة على الحساب</option>${cases.map(w=>`<option value="${w.id}">${escapeHtml(w.patient||'—')} — ${escapeHtml(w.itemName||'')} (متبقي ${fmt(w.total-labCasePaid(w.id))})</option>`).join('')}</select></div>
+        <div class="field" style="margin-bottom:8px;"><input type="text" class="lab-pay-note" maxlength="200" placeholder="ملاحظة (اختياري)"></div>
+      </div>
+      <button class="btn-mini gold lab-pay-add" data-lid="${lab.id}" style="width:100%;margin-bottom:8px;">💵 تسجيل دفعة للمعمل</button>
+      ${pays.slice(0,30).map(p=>{ const w = p.workId ? labsData.work.find(x=>x.id===p.workId) : null; return `<div class="audit-item"><div class="a-top"><span class="a-user">${fmt(p.amount)} ج.م</span><span>${escapeHtml(p.date||'')}</span></div>${w?('على حالة: '+escapeHtml(w.patient||'')+' — '+escapeHtml(w.itemName||'')):'دفعة عامة على الحساب'}${p.note?(' · '+escapeHtml(p.note)):''}<span class="stat-sub"> · ${escapeHtml(p.by||'')}</span><button class="row-del lab-pay-del" data-id="${p.id}" style="float:left;">✕</button></div>`; }).join('')}`;
+  }
+  function wireLabAccount(box){
+    box.querySelectorAll('.lab-pay-add').forEach(btn=>btn.addEventListener('click', async ()=>{
+      const wrap = btn.parentElement;
+      const lid = btn.dataset.lid;
+      const amount = parseFloat(wrap.querySelector('.lab-pay-amount').value);
+      const date = wrap.querySelector('.lab-pay-date').value;
+      const workId = wrap.querySelector('.lab-pay-case').value;
+      const note = wrap.querySelector('.lab-pay-note').value.trim();
+      if(!amount || amount<=0 || !isFinite(amount)){ toast('اكتب مبلغ صحيح'); return; }
+      if(!date){ toast('اختار التاريخ'); return; }
+      if(workId){
+        const w = labsData.work.find(x=>x.id===workId);
+        const rest = w ? (w.total - labCasePaid(workId)) : 0;
+        if(amount > rest + 0.005 && !confirm(`المبلغ أكبر من المتبقي على الحالة (${fmt(rest)}). تكمل؟`)) return;
+      }
+      const lab = labsData.labs.find(l=>l.id===lid); if(!lab) return;
+      labsData.payments = labsData.payments || [];
+      labsData.payments.unshift({ id: genId(), labId: lid, date, amount, workId: workId||'', note, by: currentUser?currentUser.name:'—', byUid: currentUser?(currentUser.uid||currentUser.id||''):'', ts: new Date().toISOString() });
+      if(!(await saveLabs())){ renderLabs(); return; }
+      logAction(`دفعة للمعمل ${lab.name}: ${fmt(amount)} ج.م`);
+      toast('تم تسجيل الدفعة');
+      renderLabs(); renderDashboard();
+    }));
+    box.querySelectorAll('.lab-pay-del').forEach(btn=>btn.addEventListener('click', async ()=>{
+      const p = (labsData.payments||[]).find(x=>x.id===btn.dataset.id); if(!p) return;
+      if(!confirm('حذف الدفعة دي؟')) return;
+      labsData.payments = labsData.payments.filter(x=>x.id!==p.id);
+      if(!(await saveLabs())){ renderLabs(); return; }
+      logAction(`حذف دفعة معمل ${fmt(p.amount)} ج.م`);
+      renderLabs();
+    }));
+  }
+
   function printLabInvoice(labId, periodKey, doctorFilter){
     periodKey = periodKey || 'all';
     doctorFilter = doctorFilter || '__all__';
@@ -2792,6 +2943,9 @@ window.__firestoreClinicId = '';
       ${rows || '<div class="receipt-row"><span>لا يوجد شغل مسجل في هذه الفترة</span></div>'}
       <div class="receipt-divider"></div>
       <div class="receipt-row total"><span>الإجمالي المستحق للمعمل</span><b>${fmt(total)} ج.م</b></div>
+      ${doctorFilter==='__all__' ? `
+        <div class="receipt-row"><span>المدفوع للمعمل في الفترة</span><b>- ${fmt((labsData.payments||[]).filter(p=>p.labId===labId && (periodKey==='all' || (periodKey.startsWith('year:') ? periodKeyForDate(p.date).startsWith(periodKey.slice(5)+'-') : periodKeyForDate(p.date)===periodKey))).reduce((s,p)=>s+p.amount,0))} ج.م</b></div>
+        <div class="receipt-row total"><span>الرصيد المتبقي للمعمل (تراكمي)</span><b>${fmt(labDue(labId)-labPaidTotal(labId))} ج.م</b></div>` : ''}
       ${printFooterHtml('تاريخ الطباعة: ' + new Date().toISOString().slice(0,10))}
     `;
     window.print();
@@ -3655,6 +3809,7 @@ window.__firestoreClinicId = '';
             <button class="btn-mini lab-import-work" data-lid="${lab.id}">📥 استيراد أعمال من Excel</button>
             <button class="btn-mini lab-import-invoice" data-lid="${lab.id}">🧾 مطابقة فاتورة المعمل</button>
           </div>
+          ${labAccountHtml(lab)}
           ${(labsData.invoices||[]).filter(inv=>inv.labId===lab.id).length ? `
             <h3 class="sub-title">فواتير معتمدة</h3>
             ${(labsData.invoices||[]).filter(inv=>inv.labId===lab.id).map(inv=>`
@@ -3837,6 +3992,7 @@ window.__firestoreClinicId = '';
     box.querySelectorAll('.cancel-lab-work-edit').forEach(btn=>{
       btn.addEventListener('click', ()=> resetLabWorkForm(btn.dataset.lid));
     });
+    wireLabAccount(box);
     box.querySelectorAll('.lab-approve').forEach(b=>b.addEventListener('click', async ()=>{
       const w = labsData.work.find(x=>x.id===b.dataset.id); if(!w) return;
       if(!(await approveLabWork(w))) return;
@@ -4760,6 +4916,7 @@ window.__firestoreClinicId = '';
     const labWork = labsData.work.filter(w=>isCountedWork(w) && inRange(w.date));
     const adjs = adjustments.filter(a=>inRange(a.date));
     const exps = expenses.filter(x=>inRange(x.date));
+    const labPays = (labsData.payments||[]).filter(p=>inRange(p.date));
     const isClinicType = t => t==='كشف' || t==='اجراءات';
 
     const totalCrownsGrossAll = scoped.filter(e=>e.type==='تركيبات').reduce((s,e)=>s+e.paid,0);
@@ -4798,6 +4955,7 @@ window.__firestoreClinicId = '';
       docShareCrown: docSel.reduce((s,n)=>s+perDoc[n].docFromCrown,0),
       adjTotal: docSel.reduce((s,n)=>s+perDoc[n].adj,0),
       expensesTotal: f.doctor ? null : exps.reduce((s,x)=>s+x.amount,0),
+      labPaid: f.doctor ? null : labPays.reduce((s,p)=>s+p.amount,0),
       receiptsCount: docEntries.length
     };
     sum.dues = sum.docShareClinic + sum.docShareCrown + sum.adjTotal;
@@ -4893,6 +5051,7 @@ window.__firestoreClinicId = '';
         <div class="fin-table">
           <div class="fin-row"><span>٤) تكلفة / مدفوعات المعمل</span><b class="neg">- ${fmt(s.labCost)}</b></div>
           ${s.expensesTotal===null ? '' : `<div class="fin-row"><span>المصروفات التشغيلية (من شاشة المصروفات)</span><b class="neg">- ${fmt(s.expensesTotal)}</b></div>`}
+          ${(s.labPaid===null || !s.labPaid) ? '' : `<div class="fin-row"><span>المدفوع فعليًا للمعامل في الفترة (للعلم، التكلفة محسوبة بالأعمال)</span><b>${fmt(s.labPaid)}</b></div>`}
           <div class="fin-row total"><span>صافي الدخل بعد خصم المعمل</span><b>${fmt(s.netIncomeAfterLab)}</b></div>
         </div>
         <h3 class="sub-title">مستحقات الأطباء</h3>
@@ -5165,10 +5324,10 @@ window.__firestoreClinicId = '';
       const total = P.labWork.filter(isCountedWork).reduce((s,w)=>s+w.total,0);
       body.innerHTML = (P.labWork.map(w=>{
         const lab = labsData.labs.find(l=>l.id===w.labId);
-        return `<div class="audit-item"><div class="a-top"><span class="a-user">${escapeHtml(lab?lab.name:'معمل')}</span><span>${escapeHtml(w.date||'')}</span></div>${escapeHtml(w.itemName||'')} × ${w.qty}${w.doctor?(' · '+escapeHtml(docLabel(w.doctor))):''}<div class="stat-sub">${w.approval==='pending'?'⏳ بانتظار الاعتماد':('التكلفة '+fmt(w.total)+' ج.م')} · حالة التنفيذ: ${escapeHtml(w.status||'—')}</div></div>`;
+        return `<div class="audit-item"><div class="a-top"><span class="a-user">${escapeHtml(lab?lab.name:'معمل')}</span><span>${escapeHtml(w.date||'')}</span></div>${escapeHtml(w.itemName||'')} × ${w.qty}${w.doctor?(' · '+escapeHtml(docLabel(w.doctor))):''}<div class="stat-sub">${w.approval==='pending'?'⏳ بانتظار الاعتماد':('التكلفة '+fmt(w.total)+' ج.م · مدفوع للمعمل '+fmt(labCasePaid(w.id))+' · متبقي '+fmt(w.total-labCasePaid(w.id)))} · حالة التنفيذ: ${escapeHtml(w.status||'—')}</div></div>`;
       }).join('') || '<div class="empty-note">لا توجد حالات معمل مرتبطة بالمريض</div>') +
         (P.labWork.length ? `<div class="fin-table" style="margin-top:8px;">${row('إجمالي تكلفة المعمل لهذا المريض', fmt(total), 'total')}</div>` : '') +
-        `<div class="stat-sub" style="margin-top:8px;">الربط بين المريض والمعمل بالاسم. تواريخ التسليم والمدفوع للمعمل لكل حالة هتتسجّل في مرحلة لاحقة.</div>`;
+        `<div class="stat-sub" style="margin-top:8px;">الربط بين المريض والمعمل بالاسم. تواريخ التسليم المتوقع والفعلي هتتسجّل في مرحلة لاحقة.</div>`;
     }
     else {
       body.innerHTML = P.ev.map(x=>`<div class="audit-item"><div class="a-top"><span class="a-user">${x.icon} ${escapeHtml(x.title)}</span><span>${escapeHtml((x.at||'').slice(0,16).replace('T',' '))}</span></div>${escapeHtml(x.detail||'')}</div>`).join('') || '<div class="empty-note">لا توجد أحداث</div>';
@@ -5195,6 +5354,276 @@ window.__firestoreClinicId = '';
   }
   // ---------- /Patient profile ----------
 
+  // ---------- Receipt OCR (قراءة الإيصال بالصورة) ----------
+  // القراءة بتتم على الجهاز نفسه (الصورة ما بتتبعتش لأي مكان ولا بتتخزن). النتيجة بتتحط في نموذج "إضافة عملية"
+  // وبتفضل غير محفوظة لحد ما المستخدم يراجعها ويأكد.
+  function ocrNormalizeText(t){
+    return String(t||'')
+      .replace(/[٠-٩]/g, d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+      .replace(/[۰-۹]/g, d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+      .replace(/٫/g, ',').replace(/٬/g, ',')
+      .replace(/[\u064B-\u0652\u0640]/g, '')
+      .replace(/[ \t\u00A0]+/g, ' ');
+  }
+  function ocrNum(s){
+    if(s===undefined || s===null) return NaN;
+    const m = String(s).trim().replace(/\s/g,'').match(/^([\d.,]*?)(?:[.,](\d{2}))?$/);
+    if(!m || !m[1] && !m[2]) return NaN;
+    return parseFloat((m[1].replace(/[.,]/g,'') || '0') + '.' + (m[2] || '00'));
+  }
+  const OCR_CROWN_RE = /تلبيس|كراون|زيركون|كوبري|بورسل|معمل|سمار|مسمار|طقم|تركيب/;
+  function parseReceiptText(raw, ctx){
+    ctx = ctx || {};
+    const text = ocrNormalizeText(raw);
+    const lines = text.split('\n').map(l=>l.trim()).filter(Boolean);
+    const joined = lines.join('\n');
+    const out = { receipt:'', date:'', medNum:'', patientName:'', phone:'', amount:null, type:'', doctorText:'', doctor:'', items:[], continuation:false, previousPaid:null, totalPaid:null, remaining:null, warnings:[] };
+
+    // رقم الإيصال
+    let m = joined.match(/(?:ايصال|إيصال)\s*استلام\s*نقد\S*\s*رقم\s*[:：]?\s*(\d{3,8})/) || joined.match(/نقد\S*\s*رقم\s*[:：]?\s*(\d{3,8})/);
+    if(!m){ for(const l of lines.slice(0,8)){ const mm = l.match(/رقم\s*[:：]?\s*(\d{4,6})(?!\d)/); if(mm){ m = mm; break; } } }
+    if(m) out.receipt = m[1];
+
+    // التاريخ (أول تاريخ في أعلى الإيصال)
+    const mkDate = (y,mo,d)=>{ y=+y; mo=+mo; d=+d; return (mo>=1&&mo<=12&&d>=1&&d<=31) ? `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}` : ''; };
+    for(const l of lines.slice(0,16)){
+      let mm = l.match(/(20\d{2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{1,2})/);
+      if(mm){ const d = mkDate(mm[1],mm[2],mm[3]); if(d){ out.date = d; break; } }
+      mm = l.match(/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(20\d{2})/);
+      if(mm){ const d = mkDate(mm[3],mm[2],mm[1]); if(d){ out.date = d; break; } }
+    }
+
+    // الرقم الطبي + اسم المريض ("وصلنا من: 22205 - الاسم")
+    const nameRe = /(?<!\d)(\d{3,7})(?!\d)\s*[-–—ـ]\s*([\u0600-\u06FF][\u0600-\u06FF\s]{3,90})/;
+    for(const l of lines){ const mm = l.match(nameRe); if(mm){ out.medNum = mm[1]; out.patientName = mm[2].replace(/\s+/g,' ').trim(); break; } }
+    if(!out.patientName){
+      const i = lines.findIndex(l=>/وصلنا|من\s*[:：]/.test(l));
+      if(i>=0){ const mm = lines.slice(i, i+3).join(' ').match(/(?<!\d)(\d{3,7})(?!\d)\s+([\u0600-\u06FF][\u0600-\u06FF\s]{5,90})/); if(mm){ out.medNum = mm[1]; out.patientName = mm[2].replace(/\s+/g,' ').trim(); } }
+    }
+    const ph = joined.match(/(?<!\d)01[0125]\d{8}(?!\d)/); if(ph) out.phone = ph[0];
+
+    // المبلغ المدفوع في الإيصال ده ("مبلغ وقدره")
+    let am = joined.match(/قدره\s*[:：]?\s*([\d.,]+)/);
+    if(!am){ const l = lines.find(x=>/EGP/i.test(x) && /\d+[.,]\d{2}/.test(x)); if(l) am = l.match(/(\d+[.,]\d{2})/); }
+    if(am) out.amount = ocrNum(am[1]);
+
+    // إجماليات آخر الإيصال (للمراجعة فقط)
+    const tp = joined.match(/(?:اجمالي\s*)?المدفوع\s*[:：]?\s*([\d.,]+)/g);
+    if(tp){ const last = tp[tp.length-1].match(/([\d.,]+)\s*$/); if(last) out.totalPaid = ocrNum(last[1]); }
+    const rem = joined.match(/(?:المتبقي|النهائي)[^\n\d]*([\d.,]+)/); if(rem) out.remaining = ocrNum(rem[1]);
+    const prev = joined.match(/سابق\S*\s*[:：]?\s*([\d.,]+)/) || joined.match(/لحالات[^\n\d]*([\d.,]+)/); if(prev) out.previousPaid = ocrNum(prev[1]);
+
+    // النوع من "الترتيب: 13 كشف / 9 عمل اجراء"
+    const ty = joined.match(/الترتيب\s*[:：]?\s*\d+\s*(كشف|عمل)/);
+    if(ty) out.type = ty[1]==='كشف' ? 'كشف' : 'اجراءات';
+
+    // الطبيب
+    const dr = joined.match(/الطبيب\s*[:：]?\s*([^\n]+)/);
+    if(dr){
+      out.doctorText = dr[1].replace(/[|:]+/g,' ').replace(/\s+/g,' ').trim();
+      if(ctx.doctorNames && ctx.normName){
+        const compact = s => ctx.normName(s).replace(/\s+/g,'').replace(/^د\.?/,'');
+        const a = compact(out.doctorText); let best = null, bs = 0;
+        ctx.doctorNames.forEach(n=>{ const b = compact(n); let s = 0; if(a && b && (a.startsWith(b) || b.startsWith(a))) s = 1; else if(ctx.nameSimilarity) s = ctx.nameSimilarity(a,b); if(s>bs){ bs = s; best = n; } });
+        if(best && bs>=0.8) out.doctor = best;
+      }
+    }
+
+    // البنود: بين رأس الجدول وإجماليات المريض
+    let start = lines.findIndex(l=>/الخدمة/.test(l)); if(start<0) start = lines.findIndex(l=>/ذلك\s*قيمة/.test(l));
+    let end = lines.findIndex((l,i)=> i>start && /مبلغ\s*المريض|حساب\s*المريض|المريض\s*[:：]|المدفوع/.test(l));
+    if(end<0) end = lines.length;
+    const region = start>=0 ? lines.slice(start+1, end) : [];
+    const numRe = /\d+[.,]\d{2}(?!\d)/g;
+    let buffer = [];
+    region.forEach(line=>{
+      if(/^[-_=.\s]+$/.test(line)) return;
+      if(/الحركة|العدد|الاجمالي/.test(line) && !(line.match(numRe)||[]).length) return;
+      const nums = (line.match(numRe)||[]);
+      const clean = line.replace(numRe,' ').replace(/(^|\s)ا?ضاف[ةه](?=\s|$)/g,' ').replace(/[|:؛_]+/g,' ').replace(/\s*-\s*/g,' ').replace(/\s+/g,' ').trim();
+      const isCont = /يستكمل|استكمال/.test(line);
+      if(nums.length>=2){
+        const vals = nums.map(ocrNum);
+        const qtyCands = vals.filter(v=>v>0 && v<=20 && Number.isInteger(v));
+        let qty = qtyCands.length ? Math.min(...qtyCands) : 1;
+        let rest = vals.slice(); const qi = rest.indexOf(qty); if(qi>=0) rest.splice(qi,1);
+        const total = rest.length ? rest[rest.length-1] : 0;
+        const name = (buffer.join(' ') + ' ' + clean).replace(/\s+/g,' ').trim();
+        buffer = [];
+        out.items.push({ name, qty, total, cont: isCont });
+      } else if(nums.length===1){
+        const name = (buffer.join(' ') + ' ' + clean).replace(/\s+/g,' ').trim(); buffer = [];
+        out.items.push({ name, qty:1, total: ocrNum(nums[0]), cont: isCont, uncertain:true });
+      } else if(isCont && out.items.length){
+        out.items[out.items.length-1].cont = true;
+      } else if(clean){
+        buffer.push(clean);
+      }
+    });
+    out.items.forEach(it=>{ if(/يستكمل|استكمال/.test(it.name)){ it.cont = true; } it.name = it.name.replace(/\(?\s*(يستكمل|استكمال)\s*\)?/g,' ').replace(/[()]/g,' ').replace(/\s+/g,' ').trim(); });
+    out.items = out.items.filter(it=> !( /^عمل\s*اجراء$/.test(it.name) && !it.total ) && it.name);
+    out.continuation = out.items.some(it=>it.cont);
+    if(!out.type){
+      if(out.items.length && out.items.every(it=>/^كشف/.test(it.name))) out.type = 'كشف';
+      else if(out.items.some(it=>OCR_CROWN_RE.test(it.name))) out.type = 'تركيبات';
+      else if(out.items.length) out.type = 'اجراءات';
+    } else if(out.type==='اجراءات' && out.items.some(it=>OCR_CROWN_RE.test(it.name))){ out.type = 'تركيبات'; }
+    // تحذيرات
+    if(!out.receipt) out.warnings.push('رقم الإيصال ما اتقراش');
+    if(!out.date) out.warnings.push('التاريخ ما اتقراش');
+    if(!out.patientName) out.warnings.push('اسم المريض ما اتقراش');
+    if(!out.medNum) out.warnings.push('الرقم الطبي ما اتقراش');
+    if(out.amount===null || isNaN(out.amount)) out.warnings.push('المبلغ المدفوع ما اتقراش');
+    if(!out.items.length) out.warnings.push('بنود الإيصال ما اتقرتش');
+    if(out.items.some(it=>it.uncertain)) out.warnings.push('بعض البنود اتقرت بشكل غير مؤكد (عدد/سعر ناقص)');
+    const itemsSum = out.items.reduce((s,it)=>s+it.total,0);
+    if(!out.continuation && out.amount!==null && !isNaN(out.amount) && out.items.length && Math.abs(itemsSum - out.amount) > 0.009) out.warnings.push(`مجموع البنود (${itemsSum}) مش مطابق للمبلغ المقروء (${out.amount})`);
+    out.itemsSum = itemsSum;
+    return out;
+  }
+
+  // ----- واجهة القراءة -----
+  const ocrState = { active:false, phone:'', applying:false, previewUrl:'' };
+  function clearOcrState(){
+    ocrState.active = false; ocrState.phone = '';
+    if(ocrState.previewUrl){ try{ URL.revokeObjectURL(ocrState.previewUrl); }catch(e){} ocrState.previewUrl = ''; }
+    const box = document.getElementById('ocrReview'); if(box){ box.style.display = 'none'; box.innerHTML = ''; }
+    document.querySelectorAll('.ocr-flag').forEach(el=>el.classList.remove('ocr-flag'));
+  }
+  function loadTesseractLib(){
+    return new Promise((resolve,reject)=>{
+      if(window.Tesseract) return resolve(window.Tesseract);
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+      s.onload = ()=> window.Tesseract ? resolve(window.Tesseract) : reject(new Error('no-lib'));
+      s.onerror = ()=> reject(new Error('load-failed'));
+      document.head.appendChild(s);
+    });
+  }
+  // تجهيز الصورة: تصغير + تدرج رمادي + تباين، عشان القراءة تبقى أسرع وأدق على الموبايل
+  async function ocrPrepareImage(file){
+    let bmp = null;
+    try{ bmp = await createImageBitmap(file, { imageOrientation:'from-image' }); }catch(e){}
+    if(!bmp){
+      bmp = await new Promise((res,rej)=>{ const img = new Image(); img.onload = ()=>res(img); img.onerror = rej; img.src = URL.createObjectURL(file); });
+    }
+    const w0 = bmp.width, h0 = bmp.height;
+    const scale = Math.min(1, 2000/Math.max(w0,h0));
+    const cv = document.createElement('canvas'); cv.width = Math.round(w0*scale); cv.height = Math.round(h0*scale);
+    const ctx = cv.getContext('2d'); ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+    const img = ctx.getImageData(0,0,cv.width,cv.height); const d = img.data;
+    const hist = new Uint32Array(256);
+    for(let i=0;i<d.length;i+=4){ const g = (d[i]*0.299 + d[i+1]*0.587 + d[i+2]*0.114)|0; d[i]=d[i+1]=d[i+2]=g; hist[g]++; }
+    const total = cv.width*cv.height; let acc=0, lo=0, hi=255;
+    for(let v=0;v<256;v++){ acc+=hist[v]; if(acc>=total*0.02){ lo=v; break; } }
+    acc=0; for(let v=255;v>=0;v--){ acc+=hist[v]; if(acc>=total*0.02){ hi=v; break; } }
+    const span = Math.max(1, hi-lo);
+    for(let i=0;i<d.length;i+=4){ const g = Math.max(0, Math.min(255, ((d[i]-lo)*255/span)|0)); d[i]=d[i+1]=d[i+2]=g; }
+    ctx.putImageData(img,0,0);
+    return cv;
+  }
+  function markOcr(el){
+    if(!el) return;
+    el.classList.add('ocr-flag');
+    el.addEventListener('input', ()=>el.classList.remove('ocr-flag'), { once:true });
+    el.addEventListener('change', ()=>el.classList.remove('ocr-flag'), { once:true });
+  }
+  function ocrFindContinuationGroup(p, name){
+    if(!p) return null;
+    const mine = entries.filter(e=>e.patientId===p.id);
+    const groups = {};
+    mine.forEach(e=>{ const k = groupKeyOf(e); (groups[k] = groups[k] || { key:k, members:[], root:null }).members.push(e); if(!e.groupId) groups[k].root = e; });
+    let best = null, bs = 0;
+    Object.values(groups).forEach(g=>{
+      const remaining = g.members.reduce((s,e)=>s+(e.value-(e.discount||0)-e.paid),0);
+      if(remaining <= 0.009) return;
+      const root = g.root || g.members[0];
+      const a = normName(root.proc), b = normName(name);
+      const s = (a.includes(b) || b.includes(a)) ? 1 : nameSimilarity(root.proc, name);
+      if(s>bs){ bs = s; best = g; }
+    });
+    return (best && bs>=0.6) ? best : null;
+  }
+  function applyOcrToForm(P, rawText){
+    if(editingId){ toast('اقفل وضع التعديل الأول'); return; }
+    ocrState.applying = true; resetForm(); ocrState.applying = false;
+    const notes = [];
+    const set = (id,val)=>{ const el = document.getElementById(id); el.value = val; markOcr(el); };
+    if(P.medNum) set('fMedNum', P.medNum);
+    const owner = P.medNum ? patientByMedNum(P.medNum) : null;
+    if(owner){
+      set('fPatient', owner.name);
+      if(P.patientName && nameSimilarity(owner.name, P.patientName) < 0.6) notes.push(`الاسم المقروء "${P.patientName}" مختلف عن المسجّل بالرقم الطبي ده ("${owner.name}")`);
+    } else if(P.patientName){ set('fPatient', P.patientName); }
+    updatePatientStatus(); updateMedNumStatus(false);
+    if(P.date) set('fDate', P.date);
+    if(P.date){ const diff = (Date.now() - new Date(P.date).getTime())/86400000; if(diff > 45 || diff < -1) notes.push('تاريخ الإيصال مختلف عن النهارده — اتأكد منه'); }
+    if(P.doctor) set('fDoctor', P.doctor); else if(P.doctorText) notes.push(`الطبيب المقروء "${P.doctorText}" مش مطابق لأي طبيب مسجّل — اختاره بإيدك`);
+    if(P.type) set('fType', P.type);
+    if(P.receipt) set('fReceipt', P.receipt);
+    const paid = (P.amount!==null && !isNaN(P.amount)) ? P.amount : null;
+    const p = owner || patients.find(x=>normName(x.name)===normName(document.getElementById('fPatient').value));
+    if(P.continuation && P.items.length){
+      const it = P.items[0];
+      const g = ocrFindContinuationGroup(p, it.name);
+      if(g){
+        startContinuePayment(g.key);
+        if(paid!==null) set('fPaid', paid);
+        if(P.receipt) set('fReceipt', P.receipt);
+        if(P.date) set('fDate', P.date);
+        notes.push('الإيصال استكمال — اتربط بالإجراء السابق: ' + (g.root||g.members[0]).proc);
+      } else {
+        set('fProc', 'دفعة إضافية — ' + it.name); fValue.value = 0; if(paid!==null) set('fPaid', paid);
+        notes.push('الإيصال استكمال لإجراء سابق ("' + it.name + '") ومعرفتش أربطه تلقائيًا — لو عايز تربطه اختار الإجراء من قائمة المريض تحت الاسم');
+      }
+    } else if(P.items.length){
+      cartItems = P.items.slice(0,-1).map(it=>({ name: it.name, value: it.total, qty: it.qty, unitPrice: it.qty ? it.total/it.qty : it.total }));
+      renderCartList();
+      const last = P.items[P.items.length-1];
+      set('fProc', last.name); set('fQty', last.qty); set('fValue', last.qty ? (Math.round(last.total/last.qty*100)/100) : last.total);
+      if(paid!==null) set('fPaid', paid);
+    } else if(paid!==null){ set('fPaid', paid); }
+    if(typeof checkReceiptDuplicate==='function') checkReceiptDuplicate();
+    if(P.receipt && entries.some(e=>String(e.receipt)===String(P.receipt))) notes.push('رقم الإيصال ' + P.receipt + ' متسجّل قبل كده — راجع احتمال التكرار');
+    ocrState.active = true; ocrState.phone = P.phone || '';
+    const box = document.getElementById('ocrReview'); box.style.display = 'block';
+    box.innerHTML = `
+      <div style="font-weight:900;color:var(--gold);margin-bottom:6px;">📷 البيانات اتقرت من الإيصال — راجعها قبل الحفظ</div>
+      ${ocrState.previewUrl ? `<img src="${ocrState.previewUrl}" alt="الإيصال" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;border:1px solid var(--line);margin-bottom:8px;">` : ''}
+      <div class="stat-sub">الخانات الملوّنة بالأصفر اتملت من الصورة. عدّل أي خطأ، وبعدها أكّد المراجعة.</div>
+      ${[...P.warnings, ...notes].map(w=>`<div class="stat-sub" style="color:var(--rose);margin-top:4px;">⚠️ ${escapeHtml(w)}</div>`).join('')}
+      ${P.phone ? `<div class="stat-sub" style="margin-top:4px;">رقم هاتف المريض المقروء: ${escapeHtml(P.phone)} (هيتسجّل في ملفه لو مفيش رقم)</div>` : ''}
+      <label style="display:flex;gap:8px;align-items:center;margin:10px 0 4px;font-weight:700;"><input type="checkbox" id="ocrConfirm"> راجعت البيانات وهي مطابقة للإيصال</label>
+      <details style="margin-top:6px;"><summary class="stat-sub" style="cursor:pointer;">النص الخام اللي اتقرا من الصورة</summary><pre style="white-space:pre-wrap;font-size:11px;direction:rtl;">${escapeHtml(rawText||'')}</pre></details>
+      <button type="button" class="btn-mini" id="ocrDiscardBtn" style="margin-top:8px;">إلغاء القراءة ومسح النموذج</button>`;
+    document.getElementById('ocrDiscardBtn').addEventListener('click', ()=>{ resetForm(); clearOcrState(); });
+    box.scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+  async function runReceiptOcr(file){
+    const prog = document.getElementById('ocrProgress');
+    const setProg = t=>{ prog.style.display = t ? 'block' : 'none'; prog.textContent = t || ''; };
+    clearOcrState();
+    try{
+      setProg('جاري تجهيز الصورة…');
+      const canvas = await ocrPrepareImage(file);
+      ocrState.previewUrl = URL.createObjectURL(file);
+      setProg('جاري تحميل أداة القراءة (أول مرة بس، محتاجة إنترنت)…');
+      const T = await loadTesseractLib();
+      const res = await T.recognize(canvas, 'ara+eng', { logger: m=>{ if(m && m.status){ const pct = (typeof m.progress==='number') ? (' ' + Math.round(m.progress*100) + '٪') : ''; setProg('القراءة: ' + m.status + pct); } } });
+      const raw = (res && res.data && res.data.text) || '';
+      setProg('');
+      const P = parseReceiptText(raw, { doctorNames: doctorNames(), normName, nameSimilarity });
+      applyOcrToForm(P, raw);
+    }catch(e){
+      console.error('ocr failed', e);
+      setProg('');
+      toast(e && e.message==='load-failed' ? 'تعذر تحميل أداة القراءة — تأكد من الإنترنت أو سجّل الإيصال يدويًا' : 'تعذرت قراءة الصورة — جرّب صورة أوضح أو سجّل يدويًا');
+    }
+  }
+  // ---------- /Receipt OCR ----------
+
+  document.getElementById('ocrPickBtn').addEventListener('click', ()=> document.getElementById('ocrFile').click());
+  document.getElementById('ocrFile').addEventListener('change', e=>{ const f = e.target.files[0]; e.target.value = ''; if(f) runReceiptOcr(f); });
   // ---------- Treatment plans ----------
   let currentPlanPatientId = null;
   let currentPlanDraft = null;
@@ -5889,14 +6318,14 @@ window.__firestoreClinicId = '';
 
   // يحدد وضع العيادة (أعضاء / قديم) ويرجّع المستخدم لو هو عضو
   async function establishMembership(fbUser){
-    detachDocs(); docMode = false;
+    detachDocs(); docMode = false; servicesInDocs = false;
     labsSnap = {}; membersSnap = {};
     const me = await readMemberDoc(fbUser.uid);
     if(me){
       // لو الترحيل اتسجّل إنه ما خلصش (محاولة قديمة ناقصة) نكمل بالنظام القديم بدل ما نعرض بيانات ناقصة
-      let incomplete = false, docsFlag = false;
-      try{ const r = await clinicRef().get(); if(r.exists){ if(r.data().labsMigrated===false) incomplete = true; docsFlag = r.data().docsMigrated===true; } }catch(e){}
-      if(!incomplete){ memberMode = true; docMode = docsFlag; return me; }
+      let incomplete = false, docsFlag = false, svcFlag = false;
+      try{ const r = await clinicRef().get(); if(r.exists){ if(r.data().labsMigrated===false) incomplete = true; docsFlag = r.data().docsMigrated===true; svcFlag = r.data().servicesDocs===true; } }catch(e){}
+      if(!incomplete){ memberMode = true; docMode = docsFlag; servicesInDocs = docsFlag && svcFlag; return me; }
       const legacyUsers = await fetchLegacyUsers();
       const legacyMe = legacyUsers.find(u=>u.uid===fbUser.uid);
       memberMode = false;
@@ -5935,10 +6364,10 @@ window.__firestoreClinicId = '';
     if(legacy.length) return { error:'taken' };
     try{ const ex = await clinicRef().get(); if(ex.exists) return { error:'taken' }; }catch(e){}
     try{
-      await clinicRef().set({ ownerUid: fbUser.uid, createdAt: new Date().toISOString(), migrationVersion: 3, labsMigrated: true, docsMigrated: true });
+      await clinicRef().set({ ownerUid: fbUser.uid, createdAt: new Date().toISOString(), migrationVersion: 4, labsMigrated: true, docsMigrated: true, servicesDocs: true });
     }catch(e){ console.error(e); return { error:'taken' }; }
     const me = { id: fbUser.uid, uid: fbUser.uid, name: displayName, email: fbUser.email, role:'manager', linkedDoctor:'', approved: isSup ? undefined : 'pending' };
-    memberMode = true; docMode = true; labsSnap = {}; membersSnap = {};
+    memberMode = true; docMode = true; servicesInDocs = true; labsSnap = {}; membersSnap = {};
     users = [me]; currentUser = me;
     const saved = await saveUsers();
     if(!saved) return { error:'failed' };
@@ -6057,7 +6486,7 @@ window.__firestoreClinicId = '';
     document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
     document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
     stopRealtimeSync();
-    detachDocs(); docMode = false;
+    detachDocs(); docMode = false; servicesInDocs = false;
     __auth.signOut();
     showAuthScreen('login');
   }
@@ -6184,8 +6613,9 @@ window.__firestoreClinicId = '';
         doctors = data.doctors || [];
         patients = data.patients || [];
         settings = data.settings || { me:'' };
-        labsData = data.labsData || { labs:[], items:[], work:[], invoices:[] };
+        labsData = data.labsData || { labs:[], items:[], work:[], invoices:[], payments:[] };
         if(!labsData.invoices) labsData.invoices = [];
+        if(!labsData.payments) labsData.payments = [];
         services = data.services || [];
         adjustments = data.adjustments || [];
         if(Array.isArray(data.expenses)) expenses = data.expenses;
