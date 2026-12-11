@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261209-0554">
+<meta name="app-build" content="20261210-0739">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -5462,6 +5462,47 @@ window.__firestoreClinicId = '';
     });
     out.items.forEach(it=>{ if(/يستكمل|استكمال/.test(it.name)){ it.cont = true; } it.name = it.name.replace(/\(?\s*(يستكمل|استكمال)\s*\)?/g,' ').replace(/[()]/g,' ').replace(/\s+/g,' ').trim(); });
     out.items = out.items.filter(it=> !( /^عمل\s*اجراء$/.test(it.name) && !it.total ) && it.name);
+
+    // ---- بدائل لما قراءة العربي تفشل: الأرقام اللاتينية + قائمة الأسعار (كل اللي بيتخمّن بيتعلّم "مقترح") ----
+    const dlines = ocrNormalizeText(ctx.digitsText || '').split('\n').map(l=>l.trim()).filter(Boolean);
+    const all = joined + '\n' + dlines.join('\n');
+    const guessed = [];
+    if(!out.phone){ const p2 = all.match(/(?<!\d)01[0125]\d{8}(?!\d)/); if(p2) out.phone = p2[0]; }
+    if(!out.medNum){ const mm = all.match(/(?<![\d,.\/])(\d{3,7})(?![\d,.\/])\s*[-–—]/); if(mm){ out.medNum = mm[1]; guessed.push('medNum'); } }
+    if(!out.receipt){
+      for(const l of dlines.slice(0,12)){
+        const toks = l.match(/(?<![\d,.\/])\d{4,6}(?![\d,.\/])(?!\s*[-–—])/g) || [];
+        const t = toks.find(x=>x!==out.medNum);
+        if(t){ out.receipt = t; guessed.push('receipt'); break; }
+      }
+    }
+    if(!out.date){
+      const mm = all.match(/(20\d{2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{1,2})/);
+      if(mm){ const d = mkDate(mm[1],mm[2],mm[3]); if(d){ out.date = d; guessed.push('date'); } }
+    }
+    if(!out.patientName && out.medNum){
+      const mn = joined.match(new RegExp('(?<!\\d)' + out.medNum + '(?!\\d)\\s*[-–—ـ]?\\s*([\\u0600-\\u06FF][\\u0600-\\u06FF\\s]{3,90})'));
+      if(mn){ out.patientName = mn[1].replace(/\s+/g,' ').trim(); guessed.push('patientName'); }
+    }
+    if(out.amount===null || isNaN(out.amount)){
+      const freq = {};
+      (all.match(/(?<!\d)\d{1,6}[.,]\d{2}(?!\d)/g)||[]).map(ocrNum).filter(v=>v>1).forEach(v=>{ freq[v] = (freq[v]||0) + 1; });
+      const keys = Object.keys(freq).map(Number).sort((a,b)=> freq[b]-freq[a] || a-b);
+      if(keys.length){ out.amount = keys[0]; guessed.push('amount'); }
+    }
+    if(!out.items.some(it=>it.total>0) && !out.continuation && ctx.services && ctx.services.length && out.amount!==null && !isNaN(out.amount)){
+      const nraw = ctx.normName ? ctx.normName(all) : all;
+      const hits = ctx.services.filter(s=>{ const n = ctx.normName ? ctx.normName(s.name) : s.name; return n.length>=4 && nraw.includes(n); });
+      const hitSum = hits.reduce((s,x)=>s+Number(x.price||0),0);
+      if(hits.length && Math.abs(hitSum - out.amount) < 0.01){
+        out.items = hits.map(s=>({ name:s.name, qty:1, total:Number(s.price)||0, suggested:true })); guessed.push('items');
+      } else {
+        const byPrice = ctx.services.filter(s=>Math.abs(Number(s.price)-out.amount) < 0.01);
+        if(byPrice.length===1){ out.items = [{ name:byPrice[0].name, qty:1, total:Number(byPrice[0].price), suggested:true }]; guessed.push('items'); }
+        else if(byPrice.length>1){ out.warnings.push('أكتر من خدمة سعرها ' + out.amount + ' (' + byPrice.slice(0,4).map(s=>s.name).join('، ') + ') — اختار الإجراء بإيدك'); }
+      }
+    }
+    out.guessed = guessed;
     out.continuation = out.items.some(it=>it.cont);
     if(!out.type){
       if(out.items.length && out.items.every(it=>/^كشف/.test(it.name))) out.type = 'كشف';
@@ -5475,6 +5516,7 @@ window.__firestoreClinicId = '';
     if(!out.medNum) out.warnings.push('الرقم الطبي ما اتقراش');
     if(out.amount===null || isNaN(out.amount)) out.warnings.push('المبلغ المدفوع ما اتقراش');
     if(!out.items.length) out.warnings.push('بنود الإيصال ما اتقرتش');
+    if(out.guessed && out.guessed.length){ const L = { receipt:'رقم الإيصال', medNum:'الرقم الطبي', date:'التاريخ', patientName:'اسم المريض', amount:'المبلغ', items:'البنود (من قائمة الأسعار)' }; out.warnings.push('قراءة غير مؤكدة (اتخمّنت من الأرقام): ' + out.guessed.map(k=>L[k]||k).join('، ') + ' — راجعها كويس'); }
     if(out.items.some(it=>it.uncertain)) out.warnings.push('بعض البنود اتقرت بشكل غير مؤكد (عدد/سعر ناقص)');
     const itemsSum = out.items.reduce((s,it)=>s+it.total,0);
     if(!out.continuation && out.amount!==null && !isNaN(out.amount) && out.items.length && Math.abs(itemsSum - out.amount) > 0.009) out.warnings.push(`مجموع البنود (${itemsSum}) مش مطابق للمبلغ المقروء (${out.amount})`);
@@ -5592,6 +5634,7 @@ window.__firestoreClinicId = '';
       ${ocrState.previewUrl ? `<img src="${ocrState.previewUrl}" alt="الإيصال" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;border:1px solid var(--line);margin-bottom:8px;">` : ''}
       <div class="stat-sub">الخانات الملوّنة بالأصفر اتملت من الصورة. عدّل أي خطأ، وبعدها أكّد المراجعة.</div>
       ${[...P.warnings, ...notes].map(w=>`<div class="stat-sub" style="color:var(--rose);margin-top:4px;">⚠️ ${escapeHtml(w)}</div>`).join('')}
+      ${(P.items||[]).some(i=>i.suggested) ? '<div class="stat-sub" style="margin-top:4px;">💡 البنود اتقترحت من قائمة الأسعار بالمبلغ — اتأكد إنها الإجراءات الفعلية.</div>' : ''}
       ${P.phone ? `<div class="stat-sub" style="margin-top:4px;">رقم هاتف المريض المقروء: ${escapeHtml(P.phone)} (هيتسجّل في ملفه لو مفيش رقم)</div>` : ''}
       <label style="display:flex;gap:8px;align-items:center;margin:10px 0 4px;font-weight:700;"><input type="checkbox" id="ocrConfirm"> راجعت البيانات وهي مطابقة للإيصال</label>
       <details style="margin-top:6px;"><summary class="stat-sub" style="cursor:pointer;">النص الخام اللي اتقرا من الصورة</summary><pre style="white-space:pre-wrap;font-size:11px;direction:rtl;">${escapeHtml(rawText||'')}</pre></details>
@@ -5609,11 +5652,23 @@ window.__firestoreClinicId = '';
       ocrState.previewUrl = URL.createObjectURL(file);
       setProg('جاري تحميل أداة القراءة (أول مرة بس، محتاجة إنترنت)…');
       const T = await loadTesseractLib();
-      const res = await T.recognize(canvas, 'ara+eng', { logger: m=>{ if(m && m.status){ const pct = (typeof m.progress==='number') ? (' ' + Math.round(m.progress*100) + '٪') : ''; setProg('القراءة: ' + m.status + pct); } } });
+      const logger = label => m=>{ if(m && m.status){ const pct = (typeof m.progress==='number') ? (' ' + Math.round(m.progress*100) + '٪') : ''; setProg(label + ': ' + m.status + pct); } };
+      // المرحلة ١: الأرقام (رقم الإيصال، الرقم الطبي، الهاتف) — دقيقة جدًا وسريعة
+      let digitsText = '';
+      try{
+        if(T.createWorker){
+          const w1 = await T.createWorker('eng', 1, { logger: logger('قراءة الأرقام') });
+          try{ await w1.setParameters({ tessedit_char_whitelist:'0123456789-/:.,', tessedit_pageseg_mode: String((T.PSM && T.PSM.SINGLE_BLOCK) || 6) }); }catch(e){}
+          const r1 = await w1.recognize(canvas); digitsText = (r1 && r1.data && r1.data.text) || '';
+          await w1.terminate();
+        }
+      }catch(e){ console.warn('digits pass failed', e); }
+      // المرحلة ٢: النص العربي (الاسم، الخدمات، المبالغ)
+      const res = await T.recognize(canvas, 'ara+eng', { logger: logger('قراءة النص العربي') });
       const raw = (res && res.data && res.data.text) || '';
       setProg('');
-      const P = parseReceiptText(raw, { doctorNames: doctorNames(), normName, nameSimilarity });
-      applyOcrToForm(P, raw);
+      const P = parseReceiptText(raw, { doctorNames: doctorNames(), normName, nameSimilarity, digitsText, services });
+      applyOcrToForm(P, raw + (digitsText ? ('\n\n----- مرحلة الأرقام -----\n' + digitsText) : ''));
     }catch(e){
       console.error('ocr failed', e);
       setProg('');
