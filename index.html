@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261210-0739">
+<meta name="app-build" content="20261213-0505">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -1030,6 +1030,10 @@
         <div class="field" style="margin-bottom:8px;"><input type="number" min="1" id="lpQty" value="1" placeholder="العدد"></div>
         <div class="field" style="margin-bottom:8px;"><input type="text" id="lpNotes" maxlength="500" placeholder="ملاحظات (اختياري)"></div>
       </div>
+      <div class="row2">
+        <div class="field" style="margin-bottom:8px;"><label>تاريخ التسليم المتوقع (اختياري)</label><input type="date" id="lpExpected"></div>
+        <div></div>
+      </div>
       <button class="btn-mini" id="lpAddBtn" style="width:100%;">إرسال للعيادة للاعتماد</button>
     </div>
     <div id="labPortalList"></div>
@@ -1191,7 +1195,7 @@ window.__firestoreClinicId = '';
       adjustments:`dz-${clinicCode}-adjustments`, users:`dz-${clinicCode}-users`, audit:`dz-${clinicCode}-audit`,
       notifications:`dz-${clinicCode}-notifications`, expenses:`dz-${clinicCode}-expenses`,
       inventoryItems:`dz-${clinicCode}-inventoryItems`, inventoryTx:`dz-${clinicCode}-inventoryTx`,
-      treatmentPlans:`dz-${clinicCode}-treatmentPlans`, priceHistory:`dz-${clinicCode}-priceHistory`
+      treatmentPlans:`dz-${clinicCode}-treatmentPlans`, visits:`dz-${clinicCode}-visits`, priceHistory:`dz-${clinicCode}-priceHistory`
     };
   }
   function sanitizeClinicCode(raw){
@@ -1243,6 +1247,7 @@ window.__firestoreClinicId = '';
   let expenses = [];       // [{id, date, amount, category, description, recordedBy, createdAt}]
   let inventoryItems = []; // [{id,name,code,qty,unit,supplier,unitPrice,addedDate,minQty,notes}]
   let inventoryTx = [];    // [{id,itemId,type:'in'|'out',qty,date,note,recordedBy}]
+  let visits = [];         // الزيارات الفعلية: {id,patientId,date,time,doctor,procedures,notes,createdBy,createdByUid,createdAt}
   let priceHistory = [];   // سجل تغييرات الأسعار (إضافة فقط): {id,ts,kind,refId,name,oldPrice,newPrice,by,byUid}
   let treatmentPlans = []; // [{id,patientId,patientName,date,doctor,diagnosis,notes,procedures,medications,sessions,paid,createdBy,createdAt}]
 
@@ -1421,6 +1426,7 @@ window.__firestoreClinicId = '';
     invTx:         { arr:()=>inventoryTx,    set:v=>{ inventoryTx = v; },    blob:()=>K.inventoryTx },
     plans:         { arr:()=>treatmentPlans, set:v=>{ treatmentPlans = v; }, blob:()=>K.treatmentPlans },
     services:      { arr:()=>services,       set:v=>{ services = v; },       blob:()=>K.services },
+    visits:        { arr:()=>visits,         set:v=>{ visits = v; },         blob:()=>K.visits },
     priceHistory:  { arr:()=>priceHistory,   set:v=>{ priceHistory = v; },   blob:()=>K.priceHistory, byTs:true, limit:500, noDelete:true },
     notifications: { arr:()=>notifications,  set:v=>{ notifications = v; },  blob:()=>K.notifications, byTs:true, limit:200, noDelete:true },
     audit:         { arr:()=>auditLog,       set:v=>{ auditLog = v; },       blob:()=>K.audit,         byTs:true, limit:300, noDelete:true }
@@ -1428,7 +1434,7 @@ window.__firestoreClinicId = '';
   function readableDocCollections(){
     const role = currentUser ? currentUser.role : '';
     if(role==='manager') return (currentUser.approved && currentUser.approved!=='approved') ? ['services'] : Object.keys(DOC_COLLECTIONS);
-    if(role==='doctor' || role==='reception') return ['entries','patients','expenses','plans','services'];
+    if(role==='doctor' || role==='reception') return ['entries','patients','expenses','plans','services','visits'];
     if(role==='inventory' || role==='purchasing') return ['invItems','invTx'];
     return [];
   }
@@ -1977,6 +1983,7 @@ window.__firestoreClinicId = '';
       <div class="audit-item">
         <div class="a-top"><span class="a-user">${escapeHtml(w.patient||'—')}</span><span>${escapeHtml(w.date||'')}</span></div>
         ${escapeHtml(w.itemName||'')} × ${w.qty}${w.doctor?(' · د. '+escapeHtml(w.doctor)):''}${w.notes?(' · '+escapeHtml(w.notes)):''}
+        ${(w.expectedDelivery||w.deliveredAt||w.status==='تم التسليم')?`<div class="stat-sub">${labDeliveryHtml(w).replace(/<br>/g,' · ')}</div>`:''}
         <div class="stat-sub" style="margin:4px 0;">${apprLabel(w)}${w.approval==='rejected'&&w.rejectReason?(' — '+escapeHtml(w.rejectReason)):''}${(isCountedWork(w)&&w.total)?(' · الإجمالي '+fmt(w.total)+' ج.م'):''}</div>
         <div style="display:flex;gap:8px;align-items:center;">
           <select class="status-select lp-status" data-id="${w.id}">${LAB_STATUSES.map(s=>`<option ${(w.status||'جديد')===s?'selected':''}>${s}</option>`).join('')}</select>
@@ -1987,6 +1994,7 @@ window.__firestoreClinicId = '';
       const w = labsData.work.find(x=>x.id===s.dataset.id); if(!w) return;
       w.status = s.value; w.statusAt = new Date().toISOString(); w.statusBy = currentUser.name;
       if(await saveLabs()) toast('تم تحديث الحالة');
+      renderLabPortal();
     }));
     box.querySelectorAll('.lp-del').forEach(b=>b.addEventListener('click', async ()=>{
       if(!confirm('حذف العمل ده؟')) return;
@@ -2007,12 +2015,12 @@ window.__firestoreClinicId = '';
     labsData.work.push({
       id: genId(), labId: lab.id, date: document.getElementById('lpDate').value || new Date().toISOString().slice(0,10),
       patient, doctor: document.getElementById('lpDoctor').value, itemId: item.id, itemName: item.name, qty,
-      notes: document.getElementById('lpNotes').value.trim(), status:'جديد', approval:'pending',
+      notes: document.getElementById('lpNotes').value.trim(), status:'جديد', approval:'pending', expectedDelivery: document.getElementById('lpExpected').value || '',
       unitPrice:0, discPct:0, total:0, createdBy: currentUser.name, createdAt: new Date().toISOString()
     });
     if(await saveLabs()){
       toast('اتبعت للعيادة للاعتماد');
-      document.getElementById('lpPatient').value=''; document.getElementById('lpNotes').value=''; document.getElementById('lpQty').value=1;
+      document.getElementById('lpPatient').value=''; document.getElementById('lpNotes').value=''; document.getElementById('lpExpected').value=''; document.getElementById('lpQty').value=1;
     }
     renderLabPortal();
   });
@@ -2132,7 +2140,7 @@ window.__firestoreClinicId = '';
   async function loadData(opts){
     opts = opts || {};
     if(currentUser && currentUser.role==='lab'){
-      entries=[]; doctors=[]; patients=[]; settings={ me:'' }; services=[]; adjustments=[]; auditLog=[]; notifications=[]; expenses=[]; inventoryItems=[]; inventoryTx=[]; treatmentPlans=[]; priceHistory=[];
+      entries=[]; doctors=[]; patients=[]; settings={ me:'' }; services=[]; adjustments=[]; auditLog=[]; notifications=[]; expenses=[]; inventoryItems=[]; inventoryTx=[]; treatmentPlans=[]; priceHistory=[]; visits=[];
       await loadLabsData();
       return;
     }
@@ -2163,6 +2171,7 @@ window.__firestoreClinicId = '';
     if(!docMode){ try{ const r = await window.storage.get(K.inventoryTx, SHARED); inventoryTx = r ? JSON.parse(r.value) : []; }catch(e){ inventoryTx = []; } }
     if(!docMode){ try{ const r = await window.storage.get(K.treatmentPlans, SHARED); treatmentPlans = r ? JSON.parse(r.value) : []; }catch(e){ treatmentPlans = []; } }
     if(!docMode){ try{ const r = await window.storage.get(K.priceHistory, SHARED); priceHistory = r ? JSON.parse(r.value) : []; }catch(e){ priceHistory = []; } }
+    if(!docMode){ try{ const r = await window.storage.get(K.visits, SHARED); visits = r ? JSON.parse(r.value) : []; }catch(e){ visits = []; } }
     if(docMode && !docsAttached) await attachAllDocs();
     if(opts.labs!==false) await loadLabsData();
   }
@@ -2201,6 +2210,7 @@ window.__firestoreClinicId = '';
   async function saveInventoryTx(){ return saveColl('invTx'); }
   async function saveTreatmentPlans(){ return saveColl('plans'); }
   async function savePriceHistory(){ return saveColl('priceHistory'); }
+  async function saveVisits(){ return saveColl('visits'); }
   // حفظ الصنف والحركة مع تراجع لو أي واحد فشل (مش ذرّي بالكامل — ده في خطة P1)
   async function saveInvPair(snapItemsJson, snapTxJson){
     if(!(await saveInventoryItems())){ inventoryItems = JSON.parse(snapItemsJson); inventoryTx = JSON.parse(snapTxJson); renderInventory(); return false; }
@@ -2858,6 +2868,18 @@ window.__firestoreClinicId = '';
   }
 
   // ---------- حساب المعمل: المستحق والمدفوع للمعمل ----------
+  // التسليم: المتوقع، والفعلي (يدوي، أو من حالة "تم التسليم" اللي المعمل بيسجّلها)، والتأخير
+  function labDeliveryInfo(w){
+    const actual = w.deliveredAt || ((w.status==='تم التسليم' && w.statusAt) ? w.statusAt.slice(0,10) : '');
+    const exp = w.expectedDelivery || '';
+    const today = new Date().toISOString().slice(0,10);
+    return { actual, exp, late: !actual && !!exp && exp < today };
+  }
+  function labDeliveryHtml(w){
+    const d = labDeliveryInfo(w);
+    if(!d.exp && !d.actual) return '—';
+    return `${d.exp?('متوقع '+escapeHtml(d.exp)):''}${d.actual?(`<br>سُلّم ${escapeHtml(d.actual)}`):''}${d.late?'<br><b style="color:var(--rose);">⚠️ متأخر</b>':''}`;
+  }
   function labDue(labId){ return labsData.work.filter(w=>w.labId===labId && isCountedWork(w)).reduce((s,w)=>s+w.total,0); }
   function labPaidTotal(labId){ return (labsData.payments||[]).filter(p=>p.labId===labId).reduce((s,p)=>s+p.amount,0); }
   function labCasePaid(workId){ return (labsData.payments||[]).filter(p=>p.workId===workId).reduce((s,p)=>s+p.amount,0); }
@@ -3482,7 +3504,8 @@ window.__firestoreClinicId = '';
     ['phone','birthDate','age'].forEach(f=>{ if(!keep[f] && drop[f]) keep[f] = drop[f]; });
     ['notes','medicalHistory'].forEach(f=>{ if(drop[f]) keep[f] = keep[f] ? (keep[f] + '\n' + drop[f]) : drop[f]; });
     patients = patients.filter(p=>p.id!==drop.id);
-    await saveEntries(); await savePatients(); await saveTreatmentPlans();
+    visits.forEach(v=>{ if(v.patientId===drop.id) v.patientId = keep.id; });
+    await saveEntries(); await savePatients(); await saveTreatmentPlans(); await saveVisits();
     const who = currentUser ? currentUser.name : '—';
     logAction(`دمج مريض "${drop.name}" في "${keep.name}" (${nDrop} إيصال)`);
     notifyManagers(`${who} دمج المريض "${drop.name}" في "${keep.name}" (${nDrop} إيصال اتنقلوا)`);
@@ -3699,6 +3722,7 @@ window.__firestoreClinicId = '';
     if(qtyInp) qtyInp.value = 1;
     const discInp = box.querySelector(`.lab-work-disc[data-lid="${lid}"]`);
     if(discInp) discInp.value = '';
+    ['expected','delivered'].forEach(k=>{ const el = box.querySelector(`.lab-work-${k}[data-lid="${lid}"]`); if(el) el.value = ''; });
     const banner = box.querySelector(`.lab-work-edit-banner[data-lid="${lid}"]`);
     if(banner) banner.style.display = 'none';
     const addBtn = box.querySelector(`.lab-add-work[data-lid="${lid}"]`);
@@ -3785,16 +3809,20 @@ window.__firestoreClinicId = '';
             <div class="field" style="margin-bottom:8px;"><input type="number" class="lab-work-disc" data-lid="${lab.id}" placeholder="خصم% (اختياري)" min="0" max="100"></div>
             <button class="btn-mini lab-add-work" data-lid="${lab.id}">إضافة</button>
           </div>
+          <div class="row2">
+            <div class="field" style="margin-bottom:8px;"><label>التسليم المتوقع</label><input type="date" class="lab-work-expected" data-lid="${lab.id}"></div>
+            <div class="field" style="margin-bottom:8px;"><label>التسليم الفعلي</label><input type="date" class="lab-work-delivered" data-lid="${lab.id}"></div>
+          </div>
           <div class="edit-banner lab-work-edit-banner" data-lid="${lab.id}" style="display:none;">
             <span>وضع التعديل: بتعدل صف موجود</span>
             <button type="button" class="cancel-lab-work-edit" data-lid="${lab.id}">إلغاء</button>
           </div>
           <table class="mini-table responsive">
-            <thead><tr><th>التاريخ</th><th>المريض</th><th>الطبيب</th><th>الصنف</th><th>العدد</th><th>خصم%</th><th>الإجمالي</th><th></th></tr></thead>
+            <thead><tr><th>التاريخ</th><th>المريض</th><th>الطبيب</th><th>الصنف</th><th>العدد</th><th>خصم%</th><th>الإجمالي</th><th>التسليم</th><th></th></tr></thead>
             <tbody>
-              ${work.map(w=>`<tr><td data-label="التاريخ">${escapeHtml(w.date)}</td><td data-label="المريض">${escapeHtml(w.patient||'')}</td><td data-label="الطبيب">${escapeHtml(w.doctor||'—')}</td><td data-label="الصنف">${escapeHtml(w.itemName)}</td><td data-label="العدد">${w.qty}</td><td data-label="خصم%">${w.discPct?w.discPct+'٪':'—'}</td><td data-label="الإجمالي">${fmt(w.total)}</td><td data-label=""><button class="row-edit lab-work-edit" data-id="${w.id}" data-lid="${lab.id}" aria-label="تعديل">✎ تعديل</button> <button class="row-del lab-work-del" data-id="${w.id}" aria-label="حذف">✕ حذف</button></td></tr>`).join('') || '<tr><td colspan="8" data-label="" style="text-align:center;color:var(--ink-soft);">لا يوجد شغل مسجل بعد</td></tr>'}
+              ${work.map(w=>`<tr><td data-label="التاريخ">${escapeHtml(w.date)}</td><td data-label="المريض">${escapeHtml(w.patient||'')}</td><td data-label="الطبيب">${escapeHtml(w.doctor||'—')}</td><td data-label="الصنف">${escapeHtml(w.itemName)}</td><td data-label="العدد">${w.qty}</td><td data-label="خصم%">${w.discPct?w.discPct+'٪':'—'}</td><td data-label="الإجمالي">${fmt(w.total)}</td><td data-label="التسليم">${labDeliveryHtml(w)}</td><td data-label=""><button class="row-edit lab-work-edit" data-id="${w.id}" data-lid="${lab.id}" aria-label="تعديل">✎ تعديل</button> <button class="row-del lab-work-del" data-id="${w.id}" aria-label="حذف">✕ حذف</button></td></tr>`).join('') || '<tr><td colspan="9" data-label="" style="text-align:center;color:var(--ink-soft);">لا يوجد شغل مسجل بعد</td></tr>'}
             </tbody>
-            <tfoot><tr><td colspan="6" class="sum-label" data-label="">الإجمالي</td><td colspan="2" class="sum-value" data-label="">${fmt(total)}</td></tr></tfoot>
+            <tfoot><tr><td colspan="7" class="sum-label" data-label="">الإجمالي</td><td colspan="2" class="sum-value" data-label="">${fmt(total)}</td></tr></tfoot>
           </table>
           <div class="row2" style="margin-top:8px;">
             <select class="lab-invoice-period" data-lid="${lab.id}"><option value="all">كل الفترات</option>${buildPeriodOptionsHtml()}</select>
@@ -3937,6 +3965,8 @@ window.__firestoreClinicId = '';
         const itemSel = box.querySelector(`.lab-work-item[data-lid="${lid}"]`);
         const qtyInp = box.querySelector(`.lab-work-qty[data-lid="${lid}"]`);
         const discInp = box.querySelector(`.lab-work-disc[data-lid="${lid}"]`);
+        const expectedVal = box.querySelector(`.lab-work-expected[data-lid="${lid}"]`).value || '';
+        const deliveredVal = box.querySelector(`.lab-work-delivered[data-lid="${lid}"]`).value || '';
         const itemId = itemSel.value;
         if(!itemId){ toast('اختر صنف من القائمة'); return; }
         const item = labsData.items.find(it=>it.id===itemId);
@@ -3950,7 +3980,7 @@ window.__firestoreClinicId = '';
             labsData.work[idx] = Object.assign({}, labsData.work[idx], {
               date: dateInp.value || new Date().toISOString().slice(0,10),
               patient: patientInp.value.trim(), doctor: doctorSel.value||'', itemId: item.id, itemName: item.name,
-              qty, unitPrice: item.price, discPct, total,
+              qty, unitPrice: item.price, discPct, total, expectedDelivery: expectedVal, deliveredAt: deliveredVal,
               editedBy: currentUser?currentUser.name:'—', editedAt: new Date().toISOString()
             });
           }
@@ -3962,7 +3992,7 @@ window.__firestoreClinicId = '';
         } else {
           labsData.work.push({
             id: genId(), labId: lid, date: dateInp.value || new Date().toISOString().slice(0,10),
-            patient: patientInp.value.trim(), doctor: doctorSel.value||'', itemId: item.id, itemName: item.name, qty, unitPrice: item.price, discPct, total
+            patient: patientInp.value.trim(), doctor: doctorSel.value||'', itemId: item.id, itemName: item.name, qty, unitPrice: item.price, discPct, total, expectedDelivery: expectedVal, deliveredAt: deliveredVal
           });
           toast('تمت إضافة الصنف لسجل المعمل');
         }
@@ -3982,6 +4012,8 @@ window.__firestoreClinicId = '';
         box.querySelector(`.lab-work-item[data-lid="${lid}"]`).value = w.itemId;
         box.querySelector(`.lab-work-qty[data-lid="${lid}"]`).value = w.qty;
         box.querySelector(`.lab-work-disc[data-lid="${lid}"]`).value = w.discPct||'';
+        box.querySelector(`.lab-work-expected[data-lid="${lid}"]`).value = w.expectedDelivery||'';
+        box.querySelector(`.lab-work-delivered[data-lid="${lid}"]`).value = w.deliveredAt||'';
         editingLabWorkId[lid] = w.id;
         const banner = box.querySelector(`.lab-work-edit-banner[data-lid="${lid}"]`);
         if(banner) banner.style.display = 'flex';
@@ -5178,6 +5210,17 @@ window.__firestoreClinicId = '';
   const PROFILE_TABS = [['basic','الأساسية'],['plan','الخطة العلاجية'],['sessions','الجلسات'],['finance','المالية'],['lab','المعمل'],['timeline','السجل الزمني']];
   const PROC_STATUS_LABEL = { 'مخطط':'مخطط له', 'جارٍ':'جارٍ تنفيذه', 'تم':'مكتمل', 'مؤجل':'مؤجل', 'ملغي':'ملغي' };
   const TOOTH_STATUS_LABEL = { 'Pending':'مخطط له', 'In Progress':'جارٍ تنفيذه', 'Completed':'مكتمل' };
+  // أرقام الأسنان بترقيم FDI: دائمة 11–18/21–28/31–38/41–48، ولبنية 51–55/61–65/71–75/81–85. بترجّع مصفوفة، أو null لو فيه رقم غلط.
+  function parseTeethInput(s){
+    const t = String(s||'').trim(); if(!t) return [];
+    const valid = n => (n>=11&&n<=18)||(n>=21&&n<=28)||(n>=31&&n<=38)||(n>=41&&n<=48)||(n>=51&&n<=55)||(n>=61&&n<=65)||(n>=71&&n<=75)||(n>=81&&n<=85);
+    const out = [];
+    for(const tok of toEnDigits(t).split(/[\s,،;؛]+/).filter(Boolean)){
+      if(!/^\d{2}$/.test(tok) || !valid(Number(tok))) return null;
+      if(!out.includes(Number(tok))) out.push(Number(tok));
+    }
+    return out.sort((a,b)=>a-b);
+  }
   function patientAge(p){
     if(p.birthDate){
       const b = new Date(p.birthDate);
@@ -5204,6 +5247,7 @@ window.__firestoreClinicId = '';
     const sessions = [];
     plans.forEach(pl=>(pl.sessions||[]).forEach(s=>sessions.push(Object.assign({ planDate: pl.date }, s))));
     sessions.sort((a,b)=> (a.date+(a.time||''))>(b.date+(b.time||''))?1:-1);
+    const pVisits = visits.filter(v=>v.patientId===p.id).sort((a,b)=> (b.date+(b.time||''))>(a.date+(a.time||''))?1:-1);
     const visitsByDate = {};
     pEntries.filter(e=>!isContinuationEntry(e)).forEach(e=>{ (visitsByDate[e.date] = visitsByDate[e.date] || []).push(e); });
     const first = pEntries.length ? pEntries[pEntries.length-1].date : '';
@@ -5223,9 +5267,12 @@ window.__firestoreClinicId = '';
       const lab = labsData.labs.find(l=>l.id===w.labId);
       ev.push({ at: w.date+'T10:00', icon:'🦷', title:'طلب معمل: '+(w.itemName||'')+' × '+w.qty, detail:`${lab?lab.name:''}${w.approval==='pending'?' · بانتظار الاعتماد':''}` });
       if(w.statusAt) ev.push({ at:w.statusAt, icon:'🔔', title:'حالة المعمل: '+(w.status||''), detail:`${w.itemName||''}${w.statusBy?(' · '+w.statusBy):''}` });
+      const dl = labDeliveryInfo(w); if(dl.actual) ev.push({ at: dl.actual+'T16:00', icon:'📦', title:'تسليم من المعمل: '+(w.itemName||''), detail: lab?lab.name:'' });
     });
     ev.sort((a,b)=> (b.at||'')>(a.at||'')?1:((b.at||'')<(a.at||'')?-1:0));
-    return { p, pEntries, plans, planTotals, sessions, today, visitsByDate, labWork, registered, ev,
+    pVisits.forEach(v=>ev.push({ at: v.date+'T'+(v.time||'12:00'), icon:'🩺', title:'زيارة'+(v.procedures?(': '+v.procedures):''), detail: `${v.doctor?(docLabel(v.doctor)+' · '):''}${v.notes||''}` }));
+    ev.sort((a,b)=> (b.at||'')>(a.at||'')?1:((b.at||'')<(a.at||'')?-1:0));
+    return { p, pEntries, pVisits, plans, planTotals, sessions, today, visitsByDate, labWork, registered, ev,
              finance:{ value, discount, paid, remaining: value-discount-paid } };
   }
 
@@ -5265,6 +5312,7 @@ window.__firestoreClinicId = '';
           ${row('تاريخ التسجيل', escapeHtml(P.registered||'—'))}
           ${row('عدد الإيصالات', P.pEntries.length)}
           ${row('عدد الزيارات (أيام فيها إيصالات)', Object.keys(P.visitsByDate).length)}
+          ${row('الزيارات المسجلة بالتفصيل', P.pVisits.length)}
         </div>
         <div class="row2">
           <div class="field" style="margin-bottom:8px;"><label>رقم الهاتف</label><input type="tel" id="pfPhone" maxlength="20" value="${escapeHtml(p.phone||'')}" placeholder="01xxxxxxxxx"></div>
@@ -5287,7 +5335,7 @@ window.__firestoreClinicId = '';
           ${pl.diagnosis?`<div class="stat-sub">التشخيص: ${escapeHtml(pl.diagnosis)}</div>`:''}
           ${pl.notes?`<div class="stat-sub">${escapeHtml(pl.notes)}</div>`:''}
           <div style="margin-top:6px;">
-            ${(pl.procedures||[]).map(x=>`<div class="proc-line"><div><b>${escapeHtml(x.name)}</b><div class="stat-sub">${x.qty} × ${fmt(x.price)} = ${fmt(x.total)}</div></div><span class="proc-status st-${escapeHtml(x.status||'')}">${escapeHtml(PROC_STATUS_LABEL[x.status]||x.status||'')}</span></div>`).join('') || '<div class="empty-note">لا توجد إجراءات</div>'}
+            ${(pl.procedures||[]).map(x=>`<div class="proc-line"><div><b>${escapeHtml(x.name)}</b><div class="stat-sub">${x.qty} × ${fmt(x.price)} = ${fmt(x.total)}${(x.teethNums&&x.teethNums.length)?(' · سن '+x.teethNums.join('، ')):''}</div></div><span class="proc-status st-${escapeHtml(x.status||'')}">${escapeHtml(PROC_STATUS_LABEL[x.status]||x.status||'')}</span></div>`).join('') || '<div class="empty-note">لا توجد إجراءات</div>'}
           </div>
           ${(pl.teeth&&pl.teeth.length)?`<div class="stat-sub" style="margin-top:8px;"><b>الأسنان:</b></div>${pl.teeth.slice().sort((a,b)=>a.tooth-b.tooth).map(t=>`<div class="stat-sub">سن ${t.tooth} — ${escapeHtml(t.procedure)} — ${escapeHtml(TOOTH_STATUS_LABEL[t.status]||t.status)}</div>`).join('')}`:''}
           <div class="fin-table" style="margin-top:8px;">
@@ -5305,11 +5353,64 @@ window.__firestoreClinicId = '';
       const up = P.sessions.filter(s=>s.date>=P.today), past = P.sessions.filter(s=>s.date<P.today).reverse();
       const sLine = s=>`<div class="audit-item"><div class="a-top"><span class="a-user">${escapeHtml(s.date)} ${escapeHtml(s.time||'')}</span><span>${escapeHtml(s.status||'')}</span></div>${escapeHtml(s.proc||'')}${s.doctor?(' · '+escapeHtml(docLabel(s.doctor))):''}</div>`;
       const visitDates = Object.keys(P.visitsByDate).sort().reverse();
+      const canEditVisit = v => currentUser && (currentUser.role==='manager' || (v.createdByUid && v.createdByUid===(currentUser.uid||currentUser.id)));
+      const isDoc = currentUser && currentUser.role==='doctor';
+      const defDoc = isDoc ? (currentUser.linkedDoctor||'') : '';
+      const visitsHtml = `
+        <div class="approval-card">
+          <div style="font-weight:900;margin-bottom:6px;" id="pvFormTitle">تسجيل زيارة</div>
+          <div class="row2">
+            <div class="field" style="margin-bottom:8px;"><label>التاريخ</label><input type="date" id="pvDate" value="${P.today}"></div>
+            <div class="field" style="margin-bottom:8px;"><label>الوقت (اختياري)</label><input type="time" id="pvTime"></div>
+          </div>
+          <div class="field" style="margin-bottom:8px;"><label>الطبيب</label><select id="pvDoctor" ${isDoc&&defDoc?'disabled':''}><option value="">—</option>${doctorNames().map(n=>`<option value="${escapeHtml(n)}" ${n===defDoc?'selected':''}>${escapeHtml(n)}</option>`).join('')}</select></div>
+          <div class="field" style="margin-bottom:8px;"><label>الإجراءات اللي اتعملت</label><input type="text" id="pvProcs" maxlength="300" placeholder="مثال: حشو سن 16 + تنظيف"></div>
+          <div class="field" style="margin-bottom:8px;"><label>ملاحظات الجلسة</label><textarea id="pvNotes" rows="3" maxlength="2000" style="width:100%;font-family:inherit;font-size:14px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);"></textarea></div>
+          <button class="btn-mini gold" id="pvSaveBtn" style="width:100%;">💾 حفظ الزيارة</button>
+          <button class="btn-mini" id="pvCancelBtn" style="width:100%;margin-top:6px;display:none;">إلغاء التعديل</button>
+        </div>
+        ${P.pVisits.map(v=>`<div class="audit-item"><div class="a-top"><span class="a-user">${escapeHtml(v.date)} ${escapeHtml(v.time||'')}</span><span>${v.doctor?escapeHtml(docLabel(v.doctor)):''}</span></div>${escapeHtml(v.procedures||'')}${v.notes?`<div class="stat-sub">${escapeHtml(v.notes)}</div>`:''}<div class="stat-sub">سجّلها ${escapeHtml(v.createdBy||'')}${v.updatedBy?(' · عدّلها '+escapeHtml(v.updatedBy)):''}</div>${canEditVisit(v)?`<div style="display:flex;gap:10px;"><button class="row-edit pv-edit" data-id="${v.id}">✎ تعديل</button><button class="row-del pv-del" data-id="${v.id}">✕ حذف</button></div>`:''}</div>`).join('') || '<div class="empty-note">لا توجد زيارات مسجلة بالتفصيل</div>'}`;
       body.innerHTML =
+        sec('سجل الزيارات (بملاحظات كل جلسة)', visitsHtml) +
         sec('المواعيد القادمة', up.map(sLine).join('') || '<div class="empty-note">لا توجد مواعيد قادمة</div>') +
         sec('الجلسات السابقة (من الخطط)', past.map(sLine).join('') || '<div class="empty-note">لا توجد جلسات سابقة مسجلة</div>') +
         sec('الزيارات (من الإيصالات)', visitDates.map(d=>`<div class="audit-item"><div class="a-top"><span class="a-user">${escapeHtml(d)}</span><span>${P.visitsByDate[d].length} إيصال</span></div>${P.visitsByDate[d].map(e=>escapeHtml(e.proc||'')+(e.doctor?(' ('+escapeHtml(e.doctor)+')'):'')).join(' · ')}</div>`).join('') || '<div class="empty-note">لا توجد زيارات</div>') +
-        `<div class="stat-sub">ملاحظات كل جلسة وإجراءاتها التفصيلية هتتسجل في مرحلة لاحقة (سجل الزيارات).</div>`;
+        `<div class="stat-sub">"الزيارات (من الإيصالات)" مشتقة تلقائيًا من الإيصالات. سجل الزيارات اللي فوق للتفاصيل والملاحظات.</div>`;
+      let editingVisit = null;
+      const resetVisitForm = ()=>{ editingVisit = null; document.getElementById('pvFormTitle').textContent = 'تسجيل زيارة'; document.getElementById('pvProcs').value=''; document.getElementById('pvNotes').value=''; document.getElementById('pvTime').value=''; document.getElementById('pvDate').value = P.today; document.getElementById('pvCancelBtn').style.display='none'; };
+      document.getElementById('pvCancelBtn').addEventListener('click', resetVisitForm);
+      document.getElementById('pvSaveBtn').addEventListener('click', async ()=>{
+        const date = document.getElementById('pvDate').value;
+        const procs = document.getElementById('pvProcs').value.trim(), notes = document.getElementById('pvNotes').value.trim();
+        if(!date){ toast('اختار التاريخ'); return; }
+        if(!procs && !notes){ toast('اكتب الإجراءات أو الملاحظات'); return; }
+        const snap = JSON.stringify(visits);
+        const who = actorInfo(); const now = new Date().toISOString();
+        const fields = { date, time: document.getElementById('pvTime').value||'', doctor: document.getElementById('pvDoctor').value||defDoc, procedures: procs, notes };
+        if(editingVisit){
+          const v = visits.find(x=>x.id===editingVisit); if(!v) return;
+          Object.assign(v, fields, { updatedBy: who.name, updatedByUid: who.uid, updatedAt: now });
+        } else {
+          visits.unshift(Object.assign({ id: genId(), patientId: p.id }, fields, { createdBy: who.name, createdByUid: who.uid, createdAt: now }));
+        }
+        if(!(await saveVisits())){ visits = JSON.parse(snap); toast('الزيارة ما اتحفظتش — تعذر الحفظ'); renderProfile(); return; }
+        logAction(`${editingVisit?'تعديل':'تسجيل'} زيارة للمريض ${p.name}`);
+        toast('تم حفظ الزيارة');
+        renderProfile();
+      });
+      body.querySelectorAll('.pv-edit').forEach(b=>b.addEventListener('click', ()=>{
+        const v = visits.find(x=>x.id===b.dataset.id); if(!v) return;
+        editingVisit = v.id; document.getElementById('pvFormTitle').textContent = 'تعديل زيارة';
+        document.getElementById('pvDate').value = v.date; document.getElementById('pvTime').value = v.time||''; document.getElementById('pvDoctor').value = v.doctor||'';
+        document.getElementById('pvProcs').value = v.procedures||''; document.getElementById('pvNotes').value = v.notes||'';
+        document.getElementById('pvCancelBtn').style.display = 'block'; document.getElementById('pvDate').scrollIntoView({ behavior:'smooth', block:'center' });
+      }));
+      body.querySelectorAll('.pv-del').forEach(b=>b.addEventListener('click', async ()=>{
+        const v = visits.find(x=>x.id===b.dataset.id); if(!v || !confirm('حذف الزيارة دي؟')) return;
+        const snap = JSON.stringify(visits); visits = visits.filter(x=>x.id!==v.id);
+        if(!(await saveVisits())){ visits = JSON.parse(snap); toast('تعذر الحذف'); return; }
+        logAction(`حذف زيارة للمريض ${p.name}`); renderProfile();
+      }));
     }
     else if(profileTab==='finance'){
       const F = P.finance;
@@ -5324,7 +5425,7 @@ window.__firestoreClinicId = '';
       const total = P.labWork.filter(isCountedWork).reduce((s,w)=>s+w.total,0);
       body.innerHTML = (P.labWork.map(w=>{
         const lab = labsData.labs.find(l=>l.id===w.labId);
-        return `<div class="audit-item"><div class="a-top"><span class="a-user">${escapeHtml(lab?lab.name:'معمل')}</span><span>${escapeHtml(w.date||'')}</span></div>${escapeHtml(w.itemName||'')} × ${w.qty}${w.doctor?(' · '+escapeHtml(docLabel(w.doctor))):''}<div class="stat-sub">${w.approval==='pending'?'⏳ بانتظار الاعتماد':('التكلفة '+fmt(w.total)+' ج.م · مدفوع للمعمل '+fmt(labCasePaid(w.id))+' · متبقي '+fmt(w.total-labCasePaid(w.id)))} · حالة التنفيذ: ${escapeHtml(w.status||'—')}</div></div>`;
+        return `<div class="audit-item"><div class="a-top"><span class="a-user">${escapeHtml(lab?lab.name:'معمل')}</span><span>${escapeHtml(w.date||'')}</span></div>${escapeHtml(w.itemName||'')} × ${w.qty}${w.doctor?(' · '+escapeHtml(docLabel(w.doctor))):''}<div class="stat-sub">${w.approval==='pending'?'⏳ بانتظار الاعتماد':('التكلفة '+fmt(w.total)+' ج.م · مدفوع للمعمل '+fmt(labCasePaid(w.id))+' · متبقي '+fmt(w.total-labCasePaid(w.id)))} · حالة التنفيذ: ${escapeHtml(w.status||'—')}</div>${(w.expectedDelivery||w.deliveredAt||w.status==='تم التسليم')?`<div class="stat-sub">التسليم: ${labDeliveryHtml(w).replace(/<br>/g,' · ')}</div>`:''}</div>`;
       }).join('') || '<div class="empty-note">لا توجد حالات معمل مرتبطة بالمريض</div>') +
         (P.labWork.length ? `<div class="fin-table" style="margin-top:8px;">${row('إجمالي تكلفة المعمل لهذا المريض', fmt(total), 'total')}</div>` : '') +
         `<div class="stat-sub" style="margin-top:8px;">الربط بين المريض والمعمل بالاسم. تواريخ التسليم المتوقع والفعلي هتتسجّل في مرحلة لاحقة.</div>`;
@@ -5762,6 +5863,7 @@ window.__firestoreClinicId = '';
         <div class="field" style="margin-bottom:8px;"><input type="number" min="1" id="planProcQty" placeholder="العدد" value="1"></div>
         <button class="btn-mini" id="addPlanProcBtn">إضافة</button>
       </div>
+      <div class="field" style="margin-bottom:8px;"><input type="text" id="planProcTeeth" placeholder="أرقام الأسنان للإجراء (اختياري) مثال: 16، 26 — أو حدّدهم من المخطط فوق"></div>
       <div class="plan-sub-list" id="planProcList"></div>
 
       <h3 class="sub-title">العلاج الدوائي</h3>
@@ -5798,7 +5900,7 @@ window.__firestoreClinicId = '';
     function refreshSubLists(){
       document.getElementById('planProcList').innerHTML = currentPlanDraft.procedures.map((p,i)=>`
         <div class="plan-sub-item">
-          <span class="psi-main">${escapeHtml(p.name)} — ${p.qty} × ${fmt(p.price)} = <b>${fmt(p.total)}</b></span>
+          <span class="psi-main">${escapeHtml(p.name)}${(p.teethNums&&p.teethNums.length)?(' (سن '+p.teethNums.join('، ')+')'):''} — ${p.qty} × ${fmt(p.price)} = <b>${fmt(p.total)}</b></span>
           <select class="status-select" data-i="${i}">
             ${['مخطط','جارٍ','تم','مؤجل','ملغي'].map(s=>`<option ${p.status===s?'selected':''}>${s}</option>`).join('')}
           </select>
@@ -5920,8 +6022,11 @@ window.__firestoreClinicId = '';
       const svc = services.find(s=>s.id===sel.value);
       if(!svc){ toast('اختر إجراء من القائمة'); return; }
       const qty = parseFloat(document.getElementById('planProcQty').value)||1;
-      currentPlanDraft.procedures.push({ id: genId(), name: svc.name, price: svc.price, qty, total: svc.price*qty, status:'مخطط' });
-      sel.value=''; document.getElementById('planProcQty').value=1;
+      let teethNums = parseTeethInput(document.getElementById('planProcTeeth').value);
+      if(teethNums===null){ toast('أرقام الأسنان غير صحيحة (مثال: 16، 26)'); return; }
+      if(!teethNums.length && selectedTeeth.size){ teethNums = Array.from(selectedTeeth).sort((a,b)=>a-b); selectedTeeth.clear(); renderTeeth(); }
+      currentPlanDraft.procedures.push({ id: genId(), name: svc.name, price: svc.price, qty, total: svc.price*qty, status:'مخطط', teethNums });
+      sel.value=''; document.getElementById('planProcQty').value=1; document.getElementById('planProcTeeth').value='';
       refreshSubLists(); refreshSummary();
     });
     document.getElementById('addPlanMedBtn').addEventListener('click', ()=>{
@@ -6635,7 +6740,7 @@ window.__firestoreClinicId = '';
       clinicCode: clinicCode,
       backupVersion: 2, appBuild: (typeof CURRENT_BUILD!=='undefined' ? CURRENT_BUILD : ''),
       entries, doctors, patients, settings, labsData, services, adjustments,
-      expenses, inventoryItems, inventoryTx, treatmentPlans, notifications, auditLog, priceHistory,
+      expenses, inventoryItems, inventoryTx, treatmentPlans, notifications, auditLog, priceHistory, visits,
       users: users.map(u=>({ id:u.id, name:u.name, role:u.role, linkedDoctor:u.linkedDoctor, pin:'' }))
     };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type:'application/json' });
@@ -6680,11 +6785,12 @@ window.__firestoreClinicId = '';
         if(Array.isArray(data.notifications)) notifications = data.notifications;
         if(Array.isArray(data.auditLog)) auditLog = data.auditLog;
         if(Array.isArray(data.priceHistory)) priceHistory = data.priceHistory;
+        if(Array.isArray(data.visits)) visits = data.visits;
         const results = [
           await saveEntries(), await saveDoctors(), await savePatients(), await saveSettings(),
           await saveLabs({ noReload:true }), await saveServices(), await saveAdjustments(),
           await saveExpenses(), await saveInventoryItems(), await saveInventoryTx(), await saveTreatmentPlans(), await saveNotifications(),
-          await saveColl('audit', true), await savePriceHistory()
+          await saveColl('audit', true), await savePriceHistory(), await saveVisits()
         ];
         if(results.some(r=>!r)){ toast('الاستعادة ما كملتش بالكامل — بعض الأقسام ما اتحفظتش. راجع الاتصال وحاول تاني'); }
         renderAll();
