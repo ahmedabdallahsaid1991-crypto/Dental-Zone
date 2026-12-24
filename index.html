@@ -536,6 +536,7 @@
       <button type="button" class="btn-mini gold" id="ocrPickBtn" style="width:100%;">📷 تصوير / اختيار صورة الإيصال</button>
       <div class="stat-sub" id="ocrProgress" style="display:none;margin-top:8px;"></div>
       <div id="ocrReview" style="display:none;margin-top:10px;padding:10px;border:1px dashed var(--gold);border-radius:10px;"></div>
+      <button type="button" class="btn-mini" id="ocrCamBtn" style="width:100%;margin-top:8px;">📷 فتح الكاميرا (سكانر)</button>
     </div>
     <div class="edit-banner" id="editBanner">
       <span>وضع التعديل: بتعدل عملية موجودة</span>
@@ -5532,7 +5533,7 @@ window.__firestoreClinicId = '';
 
     // البنود: بين رأس الجدول وإجماليات المريض
     let start = lines.findIndex(l=>/الخدمة/.test(l)); if(start<0) start = lines.findIndex(l=>/ذلك\s*قيمة/.test(l));
-    let end = lines.findIndex((l,i)=> i>start && /مبلغ\s*المريض|حساب\s*المريض|المريض\s*[:：]|المدفوع/.test(l));
+    let end = lines.findIndex((l,i)=> i>start && /مبلغ\s*المريض|حساب\s*المريض|المريض\s*[:：]|المدفوع|مبلغ\s*وقدره/.test(l));
     if(end<0) end = lines.length;
     const region = start>=0 ? lines.slice(start+1, end) : [];
     const numRe = /\d+[.,]\d{2}(?!\d)/g;
@@ -5603,6 +5604,8 @@ window.__firestoreClinicId = '';
         else if(byPrice.length>1){ out.warnings.push('أكتر من خدمة سعرها ' + out.amount + ' (' + byPrice.slice(0,4).map(s=>s.name).join('، ') + ') — اختار الإجراء بإيدك'); }
       }
     }
+    // اسم المريض: نقطع أي كلمة عنوان جاية بعده على نفس السطر (هاتف/الطبيب/الترتيب…)
+    if(out.patientName) out.patientName = out.patientName.replace(/\s+(هاتف|تليفون|موبايل|الطبيب|الترتيب|التاريخ|الاجمالي|الخدمة)\s*.*$/, '').trim();
     out.guessed = guessed;
     out.continuation = out.items.some(it=>it.cont);
     if(!out.type){
@@ -5658,8 +5661,12 @@ window.__firestoreClinicId = '';
     const hist = new Uint32Array(256);
     for(let i=0;i<d.length;i+=4){ const g = (d[i]*0.299 + d[i+1]*0.587 + d[i+2]*0.114)|0; d[i]=d[i+1]=d[i+2]=g; hist[g]++; }
     const total = cv.width*cv.height; let acc=0, lo=0, hi=255;
-    for(let v=0;v<256;v++){ acc+=hist[v]; if(acc>=total*0.02){ lo=v; break; } }
-    acc=0; for(let v=255;v>=0;v--){ acc+=hist[v]; if(acc>=total*0.02){ hi=v; break; } }
+    // قص ٠٫٥٪ بدل ٢٪: الإيصال اللي بيملا الكادر بيبقى أكتر من ٩٨٪ ورق أبيض، والقص عند ٢٪
+    // كان بيطلع lo=255 فيحوّل الصورة كلها سودة (قراءة فاضية تمامًا). ولو المدى لسه ضيق
+    // بنرجع لأغمق/أفتح مستوى موجود فعلًا في الصورة.
+    for(let v=0;v<256;v++){ acc+=hist[v]; if(acc>=total*0.005){ lo=v; break; } }
+    acc=0; for(let v=255;v>=0;v--){ acc+=hist[v]; if(acc>=total*0.005){ hi=v; break; } }
+    if(hi-lo < 24){ lo=0; for(let v=0;v<256;v++){ if(hist[v]){ lo=v; break; } } hi=255; for(let v=255;v>=0;v--){ if(hist[v]){ hi=v; break; } } }
     const span = Math.max(1, hi-lo);
     for(let i=0;i<d.length;i+=4){ const g = Math.max(0, Math.min(255, ((d[i]-lo)*255/span)|0)); d[i]=d[i+1]=d[i+2]=g; }
     ctx.putImageData(img,0,0);
@@ -5765,8 +5772,15 @@ window.__firestoreClinicId = '';
         }
       }catch(e){ console.warn('digits pass failed', e); }
       // المرحلة ٢: النص العربي (الاسم، الخدمات، المبالغ)
-      const res = await T.recognize(canvas, 'ara+eng', { logger: logger('قراءة النص العربي') });
-      const raw = (res && res.data && res.data.text) || '';
+      // PSM 4 (عمود نص متغيّر الأحجام) بدل الوضع التلقائي: التلقائي كان بيرمي بلوك الجدول
+      // (الخدمة/العدد/الاجمالي) فبنود الإيصال ما كانتش بتتقرا خالص.
+      const w2 = await T.createWorker('ara+eng', 1, { logger: logger('قراءة النص العربي') });
+      let raw = '';
+      try{
+        try{ await w2.setParameters({ tessedit_pageseg_mode: String((T.PSM && T.PSM.SINGLE_COLUMN) || 4) }); }catch(e){}
+        const res = await w2.recognize(canvas);
+        raw = (res && res.data && res.data.text) || '';
+      } finally { try{ await w2.terminate(); }catch(e){} }
       setProg('');
       const P = parseReceiptText(raw, { doctorNames: doctorNames(), normName, nameSimilarity, digitsText, services });
       applyOcrToForm(P, raw + (digitsText ? ('\n\n----- مرحلة الأرقام -----\n' + digitsText) : ''));
@@ -5780,6 +5794,117 @@ window.__firestoreClinicId = '';
 
   document.getElementById('ocrPickBtn').addEventListener('click', ()=> document.getElementById('ocrFile').click());
   document.getElementById('ocrFile').addEventListener('change', e=>{ const f = e.target.files[0]; e.target.value = ''; if(f) runReceiptOcr(f); });
+  // ---------- كاميرا الإيصال (سكانر) ----------
+  const ocrCamState = { stream:null, shotUrl:'', imgRect:null, box:null };
+  function camShow(id, on){ const el = document.getElementById(id); if(el) el.style.display = on ? 'block' : 'none'; }
+  async function ocrCamOpen(){
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ toast('المتصفح ده مش بيدعم الكاميرا — استخدم رفع صورة'); return; }
+    try{
+      ocrCamState.stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ ideal:'environment' }, width:{ ideal:1920 }, height:{ ideal:1080 } }, audio:false });
+      const v = document.getElementById('ocrCamVideo'); v.srcObject = ocrCamState.stream;
+      try{ await v.play(); }catch(e){}
+      camShow('ocrCamModal', true);
+    }catch(e){
+      const m = (e && (e.name==='NotAllowedError')) ? 'المتصفح مش سامح بالكاميرا — اسمح بالوصول من إعدادات الموقع' : 'مش قادر أفتح الكاميرا — استخدم رفع صورة';
+      toast(m);
+    }
+  }
+  function ocrCamClose(){
+    if(ocrCamState.stream){ try{ ocrCamState.stream.getTracks().forEach(t=>t.stop()); }catch(e){} ocrCamState.stream = null; }
+    const v = document.getElementById('ocrCamVideo'); if(v) v.srcObject = null;
+    camShow('ocrCamModal', false);
+  }
+  function ocrCamShot(){
+    const v = document.getElementById('ocrCamVideo');
+    if(!v || !v.videoWidth){ toast('الكاميرا لسه بتفتح — جرّب تاني'); return; }
+    const cv = document.createElement('canvas'); cv.width = v.videoWidth; cv.height = v.videoHeight;
+    cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+    cv.toBlob(b=>{
+      if(!b){ toast('تعذر التصوير — جرّب تاني'); return; }
+      ocrCamState.shotUrl = URL.createObjectURL(b);
+      ocrCamClose();
+      ocrCropOpen(ocrCamState.shotUrl);
+    }, 'image/jpeg', 0.92);
+  }
+  function ocrCropOpen(url){
+    const img = document.getElementById('ocrCropImg');
+    img.onload = ()=>{
+      const r = img.getBoundingClientRect();
+      ocrCamState.imgRect = r;
+      // البداية: إطار الكاميرا الإرشادي (٩٠٪ عرض × ٦٨٪ ارتفاع في النص)
+      const w = r.width*0.9, h = r.height*0.68;
+      ocrCamState.box = { x:(r.width-w)/2, y:(r.height-h)/2, w, h };
+      ocrCropRender();
+    };
+    img.src = url;
+    camShow('ocrCropModal', true);
+  }
+  function ocrCropRender(){
+    const img = document.getElementById('ocrCropImg');
+    const box = document.getElementById('ocrCropBox');
+    if(!img || !box || !ocrCamState.box) return;
+    const r = img.getBoundingClientRect();
+    const b = ocrCamState.box;
+    box.style.left = (r.left + b.x) + 'px';
+    box.style.top = (r.top + b.y) + 'px';
+    box.style.width = b.w + 'px';
+    box.style.height = b.h + 'px';
+  }
+  function ocrCropCancel(){
+    camShow('ocrCropModal', false);
+    if(ocrCamState.shotUrl){ try{ URL.revokeObjectURL(ocrCamState.shotUrl); }catch(e){} ocrCamState.shotUrl=''; }
+  }
+  function ocrCropUse(){
+    const img = document.getElementById('ocrCropImg');
+    const b = ocrCamState.box;
+    if(!img || !b) return;
+    const nw = img.naturalWidth, nh = img.naturalHeight;
+    const sx = nw / img.getBoundingClientRect().width, sy = nh / img.getBoundingClientRect().height;
+    const x = Math.max(0, Math.round(b.x*sx)), y = Math.max(0, Math.round(b.y*sy));
+    const w = Math.min(nw-x, Math.round(b.w*sx)), h = Math.min(nh-y, Math.round(b.h*sy));
+    const cv = document.createElement('canvas'); cv.width = Math.max(1,w); cv.height = Math.max(1,h);
+    cv.getContext('2d').drawImage(img, x, y, w, h, 0, 0, cv.width, cv.height);
+    cv.toBlob(bl=>{
+      if(!bl){ toast('تعذر قص الصورة — جرّب تاني'); return; }
+      const file = new File([bl], 'receipt.jpg', { type:'image/jpeg' });
+      camShow('ocrCropModal', false);
+      if(ocrCamState.shotUrl){ try{ URL.revokeObjectURL(ocrCamState.shotUrl); }catch(e){} ocrCamState.shotUrl=''; }
+      runReceiptOcr(file);
+    }, 'image/jpeg', 0.92);
+  }
+  function bindOcrCam(){
+    const camBtn = document.getElementById('ocrCamBtn'); if(camBtn) camBtn.addEventListener('click', ocrCamOpen);
+    const shot = document.getElementById('ocrCamShot'); if(shot) shot.addEventListener('click', ocrCamShot);
+    const close = document.getElementById('ocrCamClose'); if(close) close.addEventListener('click', ocrCamClose);
+    const cu = document.getElementById('ocrCropUse'); if(cu) cu.addEventListener('click', ocrCropUse);
+    const cc = document.getElementById('ocrCropCancel'); if(cc) cc.addEventListener('click', ocrCropCancel);
+    const box = document.getElementById('ocrCropBox');
+    if(box){
+      let drag = null;
+      const start = (corner, ev)=>{ ev.preventDefault(); drag = { corner, x:ev.clientX, y:ev.clientY, b:Object.assign({}, ocrCamState.box) }; };
+      box.querySelectorAll('[data-corner]').forEach(h=>{
+        h.addEventListener('pointerdown', ev=>start(h.dataset.corner, ev));
+      });
+      box.addEventListener('pointerdown', ev=>{ if(ev.target===box) start('move', ev); });
+      window.addEventListener('pointermove', ev=>{
+        if(!drag || !ocrCamState.box) return;
+        const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+        const r = document.getElementById('ocrCropImg').getBoundingClientRect();
+        const min = 60; let b = { x:drag.b.x, y:drag.b.y, w:drag.b.w, h:drag.b.h };
+        if(drag.corner==='move'){ b.x = Math.max(0, Math.min(r.width-b.w, drag.b.x+dx)); b.y = Math.max(0, Math.min(r.height-b.h, drag.b.y+dy)); }
+        if(drag.corner==='nw'){ b.x = Math.max(0, Math.min(drag.b.x+drag.b.w-min, drag.b.x+dx)); b.y = Math.max(0, Math.min(drag.b.y+drag.b.h-min, drag.b.y+dy)); b.w = drag.b.w - (b.x-drag.b.x); b.h = drag.b.h - (b.y-drag.b.y); }
+        if(drag.corner==='ne'){ const w = Math.max(min, Math.min(r.width-drag.b.x, drag.b.w+dx)); b.w = w; b.y = Math.max(0, Math.min(drag.b.y+drag.b.h-min, drag.b.y+dy)); b.h = drag.b.h - (b.y-drag.b.y); }
+        if(drag.corner==='sw'){ b.x = Math.max(0, Math.min(drag.b.x+drag.b.w-min, drag.b.x+dx)); b.w = drag.b.w - (b.x-drag.b.x); b.h = Math.max(min, Math.min(r.height-drag.b.y, drag.b.h+dy)); }
+        if(drag.corner==='se'){ b.w = Math.max(min, Math.min(r.width-drag.b.x, drag.b.w+dx)); b.h = Math.max(min, Math.min(r.height-drag.b.y, drag.b.h+dy)); }
+        ocrCamState.box = b; ocrCropRender();
+      });
+      window.addEventListener('pointerup', ()=>{ drag = null; });
+    }
+    window.addEventListener('resize', ()=>{ if(document.getElementById('ocrCropModal').style.display==='block') ocrCropRender(); });
+  }
+  // الأزرار دي في آخر الصفحة (بعد السكريبت)، فبنربطها بعد ما الصفحة تخلص تحميل
+  if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded', bindOcrCam); } else { bindOcrCam(); }
+  // ---------- /كاميرا الإيصال ----------
   // ---------- Treatment plans ----------
   let currentPlanPatientId = null;
   let currentPlanDraft = null;
@@ -6988,5 +7113,31 @@ window.__firestoreClinicId = '';
 
 })();
 </script>
+
+  <!-- كاميرا الإيصال + قص الصورة -->
+  <div id="ocrCamModal" style="display:none;position:fixed;inset:0;z-index:9999;background:#000;">
+    <video id="ocrCamVideo" playsinline autoplay muted style="width:100%;height:100%;object-fit:cover;"></video>
+    <div style="position:absolute;left:5%;right:5%;top:16%;bottom:16%;border:2px dashed var(--gold);border-radius:14px;pointer-events:none;box-shadow:0 0 0 9999px rgba(0,0,0,.45);"></div>
+    <div style="position:absolute;left:0;right:0;bottom:0;padding:16px;display:flex;gap:12px;justify-content:center;align-items:center;background:linear-gradient(transparent,rgba(0,0,0,.75));">
+      <button type="button" class="btn-mini" id="ocrCamClose" style="min-width:96px;">إلغاء</button>
+      <button type="button" class="btn-mini gold" id="ocrCamShot" style="min-width:130px;font-size:16px;">تصوير</button>
+    </div>
+  </div>
+  <div id="ocrCropModal" style="display:none;position:fixed;inset:0;z-index:9999;background:#0b0b0b;">
+    <div id="ocrCropWrap" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none;">
+      <img id="ocrCropImg" alt="" style="max-width:100%;max-height:100%;display:block;">
+      <div id="ocrCropBox" style="position:absolute;border:2px solid var(--gold);box-shadow:0 0 0 9999px rgba(0,0,0,.55);">
+        <span data-corner="nw" style="position:absolute;width:34px;height:34px;left:-17px;top:-17px;cursor:nwse-resize;"></span>
+        <span data-corner="ne" style="position:absolute;width:34px;height:34px;right:-17px;top:-17px;cursor:nesw-resize;"></span>
+        <span data-corner="sw" style="position:absolute;width:34px;height:34px;left:-17px;bottom:-17px;cursor:nesw-resize;"></span>
+        <span data-corner="se" style="position:absolute;width:34px;height:34px;right:-17px;bottom:-17px;cursor:nwse-resize;"></span>
+      </div>
+    </div>
+    <div style="position:absolute;left:0;right:0;top:0;padding:10px;text-align:center;color:#f2ecd9;font-size:13px;background:linear-gradient(rgba(0,0,0,.75),transparent);">اسحب الأركان لحدود الإيصال</div>
+    <div style="position:absolute;left:0;right:0;bottom:0;padding:16px;display:flex;gap:12px;justify-content:center;background:linear-gradient(transparent,rgba(0,0,0,.75));">
+      <button type="button" class="btn-mini" id="ocrCropCancel" style="min-width:96px;">رجوع</button>
+      <button type="button" class="btn-mini gold" id="ocrCropUse" style="min-width:130px;">استخدم الصورة</button>
+    </div>
+  </div>
 </body>
 </html>
