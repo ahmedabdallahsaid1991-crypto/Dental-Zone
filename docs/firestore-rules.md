@@ -1,15 +1,21 @@
 # قواعد Firestore المنشورة — Dental Zone
 
-> **دي نسخة القواعد المنشورة في الكونسول بتاريخ ١٤ ديسمبر ٢٠٢٦ — الكونسول هو المرجع.**
+> **دي نسخة القواعد المنشورة في الكونسول — آخر نشر: ٢٦ ديسمبر ٢٠٢٦ (النسخة اللي قبلها كانت ١٤ ديسمبر ٢٠٢٦) — الكونسول هو المرجع.**
 >
 > المشروع: `dental-zone-941e4` · المسار: Firebase Console ← Firestore Database ← Rules.
 > الملف ده نسخة مراجَعة للمراجعة وتاريخ التغييرات بس. أي تعديل بيتم ويُنشر من الكونسول، وبعد النشر يتحدّث الملف ده.
 > المقترح اللي كان هنا قبل كده (نسخة أضعف، فيها `match /{document=**}` بيسمح لأي عضو يكتب أي حاجة) اتشال — **متلصقوش في الكونسول**.
 
+## آخر تحديث: ٢٦ ديسمبر ٢٠٢٦ — الاعتماد قبل قراءة بيانات المرضى والحركات
+
+اتنشر تعديل واحد بس (٥ أسطر + تعليق): دالتين جداد `isClinicOwner` و`activeMember` (العضو الفعال = معتمد أو مالك العيادة)، و`isMgr` · `isStaffRole` · `isStockRole` · `isLabUser` بقوا يستخدموا `activeMember` بدل `isMember`. التفاصيل والفرق الكامل في `docs/firestore-rules-proposed.md`. **مفيش أي قاعدة تانية اتغيرت** — اتأكدت بمقارنة النص المنشور قبل وبعد.
+
 ```javascript
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+
 
 
     // ===== مساعدات =====
@@ -22,18 +28,27 @@ service cloud.firestore {
     function legacyUsersPath(c) { return /databases/$(database)/documents/clinics/$(c)/kv/$('dz-' + c + '-users'); }
 
 
+
+
     function isMember(c) { return signedIn() && exists(memberPath(c, request.auth.uid)); }
     function me(c) { return get(memberPath(c, request.auth.uid)).data; }
     function role(c) { return me(c).role; }
     function approval(c) { return me(c).get('approved', 'approved'); }
+    // (مقترح) العضو «الفعال»: معتمد، أو مالك العيادة نفسه (عضوية المالك بتتعمل pending وقت التسجيل)
+    function isClinicOwner(c) { return signedIn() && get(clinicPath(c)).data.ownerUid == request.auth.uid; }
+    function activeMember(c) { return isMember(c) && (approval(c) == 'approved' || isClinicOwner(c)); }
 
 
-    function isMgr(c)   { return isMember(c) && role(c) == 'manager'; }
+
+
+    function isMgr(c)   { return activeMember(c) && role(c) == 'manager'; }
     function isMgrOk(c) { return isMgr(c) && approval(c) == 'approved'; }
-    function isStaffRole(c) { return isMember(c) && role(c) in ['doctor', 'reception']; }
-    function isStockRole(c) { return isMember(c) && role(c) in ['inventory', 'purchasing']; }
-    function isLabUser(c) { return isMember(c) && role(c) == 'lab'; }
+    function isStaffRole(c) { return activeMember(c) && role(c) in ['doctor', 'reception']; }
+    function isStockRole(c) { return activeMember(c) && role(c) in ['inventory', 'purchasing']; }
+    function isLabUser(c) { return activeMember(c) && role(c) == 'lab'; }
     function ownLab(c, labId) { return isLabUser(c) && me(c).get('labId', '') == labId; }
+
+
 
 
     function isFin(c) { return isMgrOk(c) || isStaffRole(c); }
@@ -49,11 +64,15 @@ service cloud.firestore {
     function isDocBlobKey(k) { return k.matches('.*-(entries|patients|expenses|inventoryItems|inventoryTx|treatmentPlans|notifications|audit|priceHistory|visits)(__chunk_[0-9]+)?'); }
 
 
+
+
     // ===== مفاتيح kv حسب الاسم =====
     function isInventoryKey(k) { return k.matches('.*-(inventoryItems|inventoryTx)(__chunk_[0-9]+)?'); }
     function isMgrOnlyKey(k)   { return k.matches('.*-(users|labs|priceHistory)(__chunk_[0-9]+)?'); }
     function isSetupKey(k)     { return k.matches('.*-(doctors|services|settings)(__chunk_[0-9]+)?'); }
     function isStaffWriteBlocked(k) { return k.matches('.*-(doctors|services|settings|adjustments|users|labs|priceHistory)(__chunk_[0-9]+)?'); }
+
+
 
 
     // ===== جذر العيادة =====
@@ -67,9 +86,13 @@ service cloud.firestore {
     }
 
 
+
+
     // ===== الأعضاء =====
     match /clinics/{c}/members/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isMgr(c) || isSupervisor());
+
+
 
 
       allow create: if isSupervisor()
@@ -83,13 +106,19 @@ service cloud.firestore {
             && request.resource.data.get('approved', 'x') == 'pending');
 
 
+
+
       allow update: if isSupervisor()
         || (isMgrOk(c)
             && request.resource.data.get('approved', 'approved') == resource.data.get('approved', 'approved'));
 
 
+
+
       allow delete: if isSupervisor() || (isMgrOk(c) && uid != request.auth.uid);
     }
+
+
 
 
     // ===== بيانات العيادة (kv) =====
@@ -107,6 +136,8 @@ service cloud.firestore {
         || (isStockRole(c) && isInventoryKey(key))
       );
     }
+
+
 
 
     // ===== بيانات العيادة كمستندات منفصلة =====
@@ -148,6 +179,8 @@ service cloud.firestore {
     }
 
 
+
+
     // ===== الخدمات =====
     match /clinics/{c}/services/{id} {
       allow read: if isFin(c) || isMgr(c);
@@ -163,6 +196,8 @@ service cloud.firestore {
     }
 
 
+
+
     // ===== الزيارات =====
     match /clinics/{c}/visits/{id} {
       allow read: if isFin(c);
@@ -171,11 +206,15 @@ service cloud.firestore {
     }
 
 
+
+
     // ===== سجل تغييرات الأسعار =====
     match /clinics/{c}/priceHistory/{id} {
       allow read: if isMgrOk(c);
       allow create: if isMgrOk(c) && request.resource.data.byUid == request.auth.uid;
     }
+
+
 
 
     // ===== المعامل =====
@@ -202,6 +241,8 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastActivityAt']));
 
 
+
+
       match /work/{wid} {
         allow read: if labReadOk(c, labId);
         allow create: if isMgr(c)
@@ -226,6 +267,8 @@ service cloud.firestore {
     }
 
 
+
+
     // ===== طلبات تسجيل العيادات =====
     match /platformRegistry/{cid} {
       allow read: if isSupervisor() || (signedIn() && resource.data.uid == request.auth.uid);
@@ -233,6 +276,8 @@ service cloud.firestore {
         || (signedIn() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'pending');
       allow update, delete: if isSupervisor();
     }
+
+
 
 
     match /clinics/__platform__/{document=**} {
