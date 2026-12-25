@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261225-2030">
+<meta name="app-build" content="20261225-2110">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -381,6 +381,43 @@
   #clinicCodeInput:focus{outline:none;border-color:var(--gold);}
   #setupScreen .btn-primary{max-width:280px;}
   .setup-hint{color:var(--ink-soft);font-size:11px;margin-top:16px;max-width:280px;line-height:1.7;}
+  /* عناصر شكلها لينك لكنها أزرار حقيقية: بتتوصل بالكيبورد وبتتنقل بالتاب */
+  button.linklike{
+    display:block;width:auto;max-width:280px;margin:16px auto 0;padding:0;
+    background:none;border:none;font-family:inherit;font-size:11px;line-height:1.7;
+    color:var(--ink-soft);text-decoration:underline;cursor:pointer;text-align:center;
+  }
+  button.linklike.small{font-size:10.5px;margin-top:10px;opacity:.9;}
+  button.linklike:hover{color:var(--gold);}
+  button.linklike:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:4px;}
+  #authConsentRow{display:none;align-items:flex-start;gap:8px;width:100%;max-width:280px;margin:2px 0 12px;text-align:right;}
+  #authConsentRow.show{display:flex;}
+  #authConsentRow input[type=checkbox]{
+    width:18px;height:18px;min-width:18px;margin:2px 0 0;padding:0;
+    accent-color:var(--gold);cursor:pointer;
+  }
+  #authConsentRow .consent-text{flex:1;color:var(--ink-soft);font-size:11.5px;line-height:1.7;}
+  #authConsentRow label{cursor:pointer;}
+  button.terms-link{
+    display:block;padding:0;margin-top:4px;background:none;border:none;font-family:inherit;
+    font-size:11.5px;color:var(--gold);text-decoration:underline;cursor:pointer;text-align:right;
+  }
+  button.terms-link:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:4px;}
+  #termsScreen{display:none;position:fixed;inset:0;z-index:1300;background:#000;overflow-y:auto;padding:20px 20px 44px;}
+  #termsScreen.show{display:block;}
+  #termsScreen .terms-wrap{max-width:540px;margin:0 auto;text-align:right;}
+  #termsScreen .terms-back{
+    position:sticky;top:0;display:inline-block;margin:0 0 14px;padding:6px 0;
+    background:#000;border:none;font-family:inherit;font-size:12.5px;font-weight:700;
+    color:var(--gold);cursor:pointer;
+  }
+  #termsScreen .terms-back:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:4px;}
+  #termsScreen h2{color:var(--gold);font-size:20px;font-weight:900;margin:0 0 4px;}
+  #termsScreen .terms-date{color:var(--ink-soft);font-size:10.5px;margin:0 0 6px;}
+  #termsScreen h3{color:var(--gold);font-size:13.5px;font-weight:900;margin:22px 0 6px;}
+  #termsScreen p,#termsScreen li{color:var(--ink-soft);font-size:12.5px;line-height:1.95;margin:6px 0;}
+  #termsScreen ul{padding-right:18px;margin:6px 0;}
+  #termsScreen .terms-note{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-top:22px;}
 
   .clinic-badge{
     display:inline-flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);
@@ -444,7 +481,7 @@
   #printReceipt{display:none;}
   @media print{
     html, body{ height:auto !important; margin:0; padding:0; background:#fff !important; }
-    #splashScreen, #authScreen, #setupScreen, #app, .toast, #updateBanner, #planModal, #labImportModal, #profileModal, #pendingBanner{ display:none !important; }
+    #termsScreen, #splashScreen, #authScreen, #setupScreen, #app, .toast, #updateBanner, #planModal, #labImportModal, #profileModal, #pendingBanner{ display:none !important; }
     #printReceipt{
       display:block !important;
       position:static; width:100%;
@@ -496,10 +533,55 @@
   <input type="text" id="authName" placeholder="اسمك" style="display:none;">
   <input type="email" id="authEmail" placeholder="البريد الإلكتروني">
   <input type="password" id="authPassword" placeholder="كلمة المرور (٦ أحرف على الأقل)">
+  <div id="authConsentRow">
+    <input type="checkbox" id="authConsentCheck">
+    <div class="consent-text">
+      <label for="authConsentCheck">موافق على الشروط وسياسة الخصوصية، وإن العيادة هي المسؤولة عن بيانات المرضى اللي بتتسجل.</label>
+      <button type="button" class="terms-link" id="authConsentTermsLink">اقرأ الشروط وسياسة الخصوصية</button>
+    </div>
+  </div>
   <div class="auth-error" id="authError"></div>
   <button class="btn-primary" id="authSubmitBtn">دخول</button>
-  <div class="setup-hint" id="authToggleMode" style="cursor:pointer;text-decoration:underline;">لسه معندكش حساب؟ سجّل عيادة جديدة</div>
-  <div class="setup-hint" id="authForgotPassword" style="cursor:pointer;text-decoration:underline;">نسيت كلمة المرور؟</div>
+  <button type="button" class="linklike" id="authToggleMode">لسه معندكش حساب؟ سجّل عيادة جديدة</button>
+  <button type="button" class="linklike" id="authForgotPassword">نسيت كلمة المرور؟</button>
+  <button type="button" class="linklike small" id="authTermsLink">الشروط وسياسة الخصوصية</button>
+</div>
+<div id="termsScreen" role="dialog" aria-modal="true" aria-labelledby="termsTitle">
+  <div class="terms-wrap">
+    <button type="button" class="terms-back" id="termsCloseBtn">✕ رجوع</button>
+    <h2 id="termsTitle">الشروط وسياسة الخصوصية</h2>
+    <p class="terms-date">آخر تحديث: ٢٥ ديسمبر ٢٠٢٥</p>
+
+    <h3>التطبيق بيعمل إيه</h3>
+    <p>Dental Zone برنامج لإدارة حسابات عيادة أسنان: تسجيل الحالات والمصروفات والمخزن والأسعار والتقارير، وحساب نسب الأطباء والمعامل. التطبيق مش جهاز طبي، ومش بيعمل تشخيص ولا بياخد قرار علاج.</p>
+
+    <h3>البيانات اللي بتتسجل</h3>
+    <ul>
+      <li>بيانات العيادة: اسمها، وحساب المدير، وحسابات الموظفين اللي المدير بيضيفهم.</li>
+      <li>بيانات المرضى اللي بتتكتب بنفسك: الاسم، التليفون، الزيارات والعلاج، والمبالغ.</li>
+      <li>بيانات الأطباء والمعامل والمخزن والأسعار.</li>
+      <li>أي صور أو مرفقات تترفع على التطبيق (زي الإيصالات أو المستندات).</li>
+    </ul>
+
+    <h3>البيانات بتتخزن فين</h3>
+    <p>البيانات بتتخزن على Google Firebase (قواعد بيانات مستضافة عند جوجل)، وبيبقى فيه نسخة على جهازك عشان التطبيق يفتح من غير نت. الاتصال بين التطبيق والسيرفر مشفّر.</p>
+
+    <h3>مين بيشوف البيانات</h3>
+    <p>الوصول لبيانات العيادة محتاج تسجيل دخول بحساب عضو في العيادة، وكل موظف بيشوف على حسب الصلاحيات اللي مدير العيادة بيحددها من تبويب «المستخدمون» و«الموافقات». القراءة من غير تسجيل دخول مرفوضة.</p>
+
+    <h3>مسؤولية العيادة</h3>
+    <p>مدير العيادة هو المسؤول عن دقة البيانات، وعن موافقة المريض على تسجيل بياناته، وعن صلاحيات الموظفين وإلغاء حساب أي موظف مشي من العيادة. كلمة المرور شخصية، ومتتشاركش.</p>
+
+    <h3>الحفظ والحذف</h3>
+    <p>البيانات بتفضل محفوظة طول ما الحساب شغال. أي حالة مريض أو صنف أو مصروف تقدر تمسحه من التطبيق. لو عايز تحذف بيانات العيادة كلها من السيرفر، كلّم مطوّر التطبيق على بريد العيادة، وهنمسحها.</p>
+
+    <h3>حاجات تستاهل تعرفها</h3>
+    <p>التطبيق بيستخدم مكتبات خارجية (Firebase وChart.js وSheetJS)، وبيحمّل جزء منها من شبكات CDN، فمحتاج نت أول مرة وبعد كده بيشتغل أوفلاين. الصفحة دي مكتوبة بلغة بسيطة ومش استشارة قانونية؛ لو العيادة محتاجة صياغة قانونية رسمية، لازم مراجعة محامي.</p>
+
+    <div class="terms-note">
+      <p>باستخدامك التطبيق، انت بتقر وتوافق على اللي فوق. لو مش موافق، متستخدمش التطبيق.</p>
+    </div>
+  </div>
 </div>
 <div id="setupScreen">
   <div class="splash-logo">
@@ -6698,11 +6780,33 @@ window.__firestoreClinicId = '';
       : 'ادخل باسم عيادتك وبريدك الإلكتروني وكلمة المرور';
     document.getElementById('authSubmitBtn').textContent = mode==='signup' ? 'إنشاء الحساب' : 'دخول';
     document.getElementById('authToggleMode').textContent = mode==='signup' ? 'عندك حساب بالفعل؟ سجّل دخول' : 'لسه معندكش حساب؟ سجّل عيادة جديدة';
+    const consentRow = document.getElementById('authConsentRow');
+    if(consentRow) consentRow.classList.toggle('show', mode==='signup');
+    const consentCheck = document.getElementById('authConsentCheck');
+    if(consentCheck) consentCheck.checked = false;
     document.getElementById('authError').textContent = '';
     if(prefillEmail) document.getElementById('authEmail').value = prefillEmail;
     document.getElementById('authScreen').style.display = 'flex';
   }
   document.getElementById('authToggleMode').addEventListener('click', ()=> showAuthScreen(authMode==='signup' ? 'login' : 'signup'));
+
+  // ---------- الشروط وسياسة الخصوصية ----------
+  function openTerms(){
+    const t = document.getElementById('termsScreen');
+    t.classList.add('show');
+    t.scrollTop = 0;
+    const back = document.getElementById('termsCloseBtn');
+    if(back) back.focus();
+  }
+  function closeTerms(){
+    document.getElementById('termsScreen').classList.remove('show');
+  }
+  document.getElementById('authTermsLink').addEventListener('click', openTerms);
+  document.getElementById('authConsentTermsLink').addEventListener('click', openTerms);
+  document.getElementById('termsCloseBtn').addEventListener('click', closeTerms);
+  document.addEventListener('keydown', (e)=>{
+    if(e.key==='Escape' && document.getElementById('termsScreen').classList.contains('show')) closeTerms();
+  });
 
   async function fetchLegacyUsers(){
     try{ const r = await window.storage.get(K.users, SHARED); return r ? JSON.parse(r.value) : []; }catch(e){ return []; }
@@ -6801,6 +6905,10 @@ window.__firestoreClinicId = '';
     if(!sanitized){ errEl.textContent = 'اكتب اسم العيادة'; return; }
     if(!email || !password){ errEl.textContent = 'اكتب البريد الإلكتروني وكلمة المرور'; return; }
     if(authMode==='signup' && !name){ errEl.textContent = 'اكتب اسمك'; return; }
+    if(authMode==='signup' && !document.getElementById('authConsentCheck').checked){
+      errEl.textContent = 'لازم توافق على الشروط وسياسة الخصوصية الأول';
+      return;
+    }
 
     clinicCode = sanitized;
     buildKeys();
