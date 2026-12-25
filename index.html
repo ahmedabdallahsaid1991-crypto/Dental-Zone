@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261225-2110">
+<meta name="app-build" content="20261225-2125">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -388,6 +388,9 @@
     color:var(--ink-soft);text-decoration:underline;cursor:pointer;text-align:center;
   }
   button.linklike.small{font-size:10.5px;margin-top:10px;opacity:.9;}
+  /* التطبيق اللي ورا شاشات الدخول بيتقفل بـ inert + aria-hidden من الـJS،
+     فمش بيتنقل بالتاب ومش بيتقرا بقارئ الشاشة. مش بنخفي الشكل نفسه عشان لو حصل أي خلل
+     التطبيق يفضل ظاهر ومشتغل بدل ما يقفل على المستخدمين. */
   button.linklike:hover{color:var(--gold);}
   button.linklike:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:4px;}
   #authConsentRow{display:none;align-items:flex-start;gap:8px;width:100%;max-width:280px;margin:2px 0 12px;text-align:right;}
@@ -532,7 +535,7 @@
   <input type="text" id="authClinicName" placeholder="اسم عيادتك">
   <input type="text" id="authName" placeholder="اسمك" style="display:none;">
   <input type="email" id="authEmail" placeholder="البريد الإلكتروني">
-  <input type="password" id="authPassword" placeholder="كلمة المرور (٦ أحرف على الأقل)">
+  <input type="password" id="authPassword" placeholder="كلمة المرور">
   <div id="authConsentRow">
     <input type="checkbox" id="authConsentCheck">
     <div class="consent-text">
@@ -593,7 +596,7 @@
   <button class="btn-primary" id="clinicEnterBtn">دخول</button>
   <div class="setup-hint" id="cancelClinicSwitch" style="cursor:pointer;text-decoration:underline;">إلغاء والرجوع</div>
 </div>
-<div id="app">
+<div id="app" inert aria-hidden="true">
 
   <div class="topbar">
     <div class="topbar-row">
@@ -6757,7 +6760,7 @@ window.__firestoreClinicId = '';
     const map = {
       'auth/email-already-in-use': 'البريد الإلكتروني ده مسجل بحساب قبل كده',
       'auth/invalid-email': 'صيغة البريد الإلكتروني مش صحيحة',
-      'auth/weak-password': 'كلمة المرور ضعيفة، لازم ٦ أحرف على الأقل',
+      'auth/weak-password': 'كلمة المرور ضعيفة، لازم ٨ أحرف على الأقل',
       'auth/wrong-password': 'كلمة المرور غلط',
       'auth/user-not-found': 'مفيش حساب بالبريد ده',
       'auth/invalid-credential': 'البريد الإلكتروني أو كلمة المرور غلط',
@@ -6768,9 +6771,27 @@ window.__firestoreClinicId = '';
   }
 
   // ---------- Boot / auth flow ----------
+  // شجرة التطبيق بتتقفل (inert + aria-hidden + مخفية) طول ما شاشة دخول/تبديل عيادة/شروط ظاهرة،
+  // عشان التاب وقارئ الشاشة ميعدّوش على محتوى مش مسموح بيه قبل الدخول.
+  function setAppInert(on){
+    const app = document.getElementById('app');
+    if(!app) return;
+    if(on){ app.setAttribute('inert',''); app.setAttribute('aria-hidden','true'); }
+    else { app.removeAttribute('inert'); app.removeAttribute('aria-hidden'); }
+  }
+  function setAuthScreensInert(on){
+    ['authScreen','setupScreen'].forEach(function(id){
+      const el = document.getElementById(id);
+      if(!el) return;
+      if(on){ el.setAttribute('inert',''); el.setAttribute('aria-hidden','true'); }
+      else { el.removeAttribute('inert'); el.removeAttribute('aria-hidden'); }
+    });
+  }
+
   let authMode = 'login';
   function showAuthScreen(mode, prefillEmail){
     authMode = mode;
+    setAppInert(true);
     document.getElementById('splashScreen').classList.add('hide');
     document.getElementById('setupScreen').style.display = 'none';
     document.getElementById('authName').style.display = mode==='signup' ? 'block' : 'none';
@@ -6779,6 +6800,8 @@ window.__firestoreClinicId = '';
       ? 'اكتب اسم عيادتك وبياناتك — هتبقى مديرها'
       : 'ادخل باسم عيادتك وبريدك الإلكتروني وكلمة المرور';
     document.getElementById('authSubmitBtn').textContent = mode==='signup' ? 'إنشاء الحساب' : 'دخول';
+    const pwField = document.getElementById('authPassword');
+    if(pwField) pwField.placeholder = mode==='signup' ? 'كلمة المرور (٨ أحرف على الأقل)' : 'كلمة المرور';
     document.getElementById('authToggleMode').textContent = mode==='signup' ? 'عندك حساب بالفعل؟ سجّل دخول' : 'لسه معندكش حساب؟ سجّل عيادة جديدة';
     const consentRow = document.getElementById('authConsentRow');
     if(consentRow) consentRow.classList.toggle('show', mode==='signup');
@@ -6793,6 +6816,7 @@ window.__firestoreClinicId = '';
   // ---------- الشروط وسياسة الخصوصية ----------
   function openTerms(){
     const t = document.getElementById('termsScreen');
+    setAuthScreensInert(true);
     t.classList.add('show');
     t.scrollTop = 0;
     const back = document.getElementById('termsCloseBtn');
@@ -6800,6 +6824,7 @@ window.__firestoreClinicId = '';
   }
   function closeTerms(){
     document.getElementById('termsScreen').classList.remove('show');
+    setAuthScreensInert(false);
   }
   document.getElementById('authTermsLink').addEventListener('click', openTerms);
   document.getElementById('authConsentTermsLink').addEventListener('click', openTerms);
@@ -6851,6 +6876,8 @@ window.__firestoreClinicId = '';
     if(memberMode) users = await fetchUsersFor();
     document.getElementById('authScreen').style.display = 'none';
     document.getElementById('setupScreen').style.display = 'none';
+    setAuthScreensInert(false);
+    setAppInert(false);
     document.getElementById('splashScreen').classList.remove('hide');
     try{ await window.storage.set(PERSONAL_KEY, clinicCode, false); }catch(e){}
     await loadAll();
@@ -6907,6 +6934,11 @@ window.__firestoreClinicId = '';
     if(authMode==='signup' && !name){ errEl.textContent = 'اكتب اسمك'; return; }
     if(authMode==='signup' && !document.getElementById('authConsentCheck').checked){
       errEl.textContent = 'لازم توافق على الشروط وسياسة الخصوصية الأول';
+      return;
+    }
+    // الحد الأدنى ٨ أحرف للحساب الجديد بس — الدخول بحساب موجود مش بيتأثر
+    if(authMode==='signup' && password.length < 8){
+      errEl.textContent = 'كلمة المرور لازم ٨ أحرف على الأقل';
       return;
     }
 
@@ -6984,10 +7016,12 @@ window.__firestoreClinicId = '';
   document.getElementById('switchClinicBtn').addEventListener('click', ()=>{
     document.getElementById('clinicCodeInput').value = clinicCode;
     document.getElementById('clinicSwitchError').textContent = '';
+    setAppInert(true);
     document.getElementById('setupScreen').style.display = 'flex';
   });
   document.getElementById('cancelClinicSwitch').addEventListener('click', ()=>{
     document.getElementById('setupScreen').style.display = 'none';
+    setAppInert(false);
   });
 
   function logout(){
