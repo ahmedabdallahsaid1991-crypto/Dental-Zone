@@ -1,0 +1,103 @@
+/* Dental Zone — service worker
+   بيخلي التطبيق يفتح من غير نت: الصفحة + الأيقونات + المانيفست + مكتبات CDN + خطوط جوجل.
+   نسخة الكاش بتتغير لوحدها مع باراميتر ?b= اللي بيتحط وقت التسجيل (بياخده من build التطبيق)،
+   فأي build جديد بيعمل كاش جديد ويمسح القديم. مفيش داعي تعدّل الرقم هنا بإيدك. */
+var VERSION = (function () {
+  try { return new URL(self.location.href).searchParams.get('b') || '1'; } catch (e) { return '1'; }
+})();
+var CACHE = 'dz-' + VERSION;
+
+var SHELL = [
+  './',
+  './index.html',
+  './site.webmanifest',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-512-maskable.png',
+  './apple-touch-icon-180.png',
+  './favicon-32.png',
+  './favicon-16.png',
+  'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js',
+  'https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js',
+  'https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js',
+  'https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js'
+];
+
+var CDN_HOSTS = ['cdnjs.cloudflare.com', 'www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+
+self.addEventListener('install', function (e) {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then(function (c) {
+    /* ملف ملف لوحده: لو واحد فشل (شبكة/CDN) الباقي يتكاش برضه */
+    return Promise.all(SHELL.map(function (u) {
+      return c.add(new Request(u, { cache: 'reload' })).catch(function () {});
+    }));
+  }));
+});
+
+self.addEventListener('activate', function (e) {
+  e.waitUntil(caches.keys().then(function (keys) {
+    return Promise.all(keys.filter(function (k) { return k.indexOf('dz-') === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+  }).then(function () { return self.clients.claim(); }));
+});
+
+function putCopy(req, res) {
+  try {
+    var copy = res.clone();
+    caches.open(CACHE).then(function (c) { c.put(req, copy); }).catch(function () {});
+  } catch (e) {}
+}
+
+self.addEventListener('fetch', function (e) {
+  var req = e.request;
+  if (req.method !== 'GET') return;
+  var url;
+  try { url = new URL(req.url); } catch (err) { return; }
+
+  /* ١) فتح التطبيق: الشبكة الأول عشان التحديثات توصل، والكاش بديل لما مفيش نت */
+  if (req.mode === 'navigate') {
+    e.respondWith(
+      fetch(req).then(function (r) {
+        if (r && r.ok) putCopy(new Request('./index.html', { mode: 'same-origin' }), r);
+        return r;
+      }).catch(function () {
+        return caches.match('./index.html', { ignoreSearch: true }).then(function (r) { return r || caches.match('./'); });
+      })
+    );
+    return;
+  }
+
+  /* ٢) نفس الموقع: الصفحة شبكة-أول، وأي ملف تاني كاش-أول مع تحديث في الخلفية */
+  if (url.origin === self.location.origin) {
+    if (/\/$/.test(url.pathname) || /\/index\.html$/.test(url.pathname)) {
+      e.respondWith(fetch(req).then(function (r) {
+        /* بنخزنه بمفتاح واحد ثابت مهما كانت ?cb= أو ?v=، عشان الكاش مايتضخمش */
+        if (r && r.ok) putCopy(new Request('./index.html', { mode: 'same-origin' }), r);
+        return r;
+      }).catch(function () {
+        return caches.match(req, { ignoreSearch: true }).then(function (r) { return r || caches.match('./index.html'); });
+      }));
+      return;
+    }
+    e.respondWith(caches.match(req, { ignoreSearch: true }).then(function (hit) {
+      var net = fetch(req).then(function (r) { if (r && r.ok) putCopy(req, r); return r; }).catch(function () { return hit; });
+      return hit || net;
+    }));
+    return;
+  }
+
+  /* ٣) مكتبات CDN والخطوط: كاش-أول (روابطها بإصدار ثابت) */
+  if (CDN_HOSTS.indexOf(url.hostname) > -1) {
+    e.respondWith(caches.match(req, { ignoreSearch: true }).then(function (hit) {
+      if (hit) return hit;
+      return fetch(req).then(function (r) {
+        if (r && (r.ok || r.type === 'opaque')) putCopy(req, r);
+        return r;
+      });
+    }));
+    return;
+  }
+
+  /* ٤) أي حاجة تانية (Firestore / Auth) تعدي زي ما هي */
+});

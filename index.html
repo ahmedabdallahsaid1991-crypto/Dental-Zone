@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261213-0505">
+<meta name="app-build" content="20261225-2030">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -9,6 +9,61 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Dental Zone">
 <title>Dental Zone</title>
+<script>
+/* ===== تثبيت التطبيق على الشاشة الرئيسية =====
+   بنلتقط عرض التثبيت من المتصفح في أبكر لحظة، والزرار بيظهر بس لما المتصفح فعلاً بيعرض تثبيت.
+   على الآيفون مفيش عرض تثبيت، فبنعرض سطر تعليمات بدل زرار ميت. */
+(function () {
+  var evt = null;
+  function standalone() {
+    try { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; } catch (e) { return false; }
+  }
+  function isIOS() {
+    var ua = navigator.userAgent || '';
+    return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+  function sync() {
+    var btn = document.getElementById('dzInstallBtn');
+    var line = document.getElementById('dzIosInstall');
+    var stand = standalone();
+    if (btn) btn.style.display = (evt && !stand) ? 'inline-flex' : 'none';
+    if (line) line.style.display = (isIOS() && !stand && !evt) ? 'block' : 'none';
+  }
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    evt = e;
+    sync();
+  });
+  window.addEventListener('appinstalled', function () {
+    evt = null;
+    sync();
+  });
+  document.addEventListener('DOMContentLoaded', function () {
+    var btn = document.getElementById('dzInstallBtn');
+    if (btn) btn.addEventListener('click', function () {
+      if (!evt) { btn.style.display = 'none'; return; }
+      var e = evt; evt = null;
+      try { e.prompt(); } catch (err) {}
+      btn.style.display = 'none';
+    });
+    sync();
+  });
+  window.__dzInstallSync = sync;
+})();
+</script>
+<script>
+/* ===== service worker: يخلي التطبيق يفتح من غير نت =====
+   نسخة الكاش بتتبني من رقم الـbuild، فأي build جديد بينضّف الكاش القديم لوحده. */
+(function () {
+  if (!('serviceWorker' in navigator)) return;
+  var build = (document.querySelector('meta[name="app-build"]') || {}).content || '1';
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./sw.js?b=' + encodeURIComponent(build)).then(function (reg) {
+      try { setInterval(function () { reg.update(); }, 30 * 60 * 1000); } catch (e) {}
+    }).catch(function () {});
+  });
+})();
+</script>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-180.png">
@@ -43,6 +98,9 @@
   .topbar-sub{margin-top:16px;font-size:13.5px;color:rgba(255,255,255,.68);}
   .topbar-tagline{margin-top:14px;font-size:11.5px;color:rgba(212,175,55,.8);line-height:1.7;}
 
+  #dzInstallBtn{margin-inline-start:auto;display:none;align-items:center;gap:6px;border:1px solid rgba(212,175,55,.7);background:rgba(212,175,55,.14);color:#f3e3a8;font-family:inherit;font-size:11.5px;font-weight:700;padding:8px 12px;border-radius:999px;cursor:pointer;white-space:nowrap;}
+  #dzInstallBtn:active{background:rgba(212,175,55,.26);}
+  #dzIosInstall{display:none;margin-top:12px;font-size:11.5px;line-height:1.7;color:rgba(212,175,55,.85);}
   .tabs{position:sticky;top:0;z-index:20;display:flex;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--line);padding:0 6px;}
   .tab-btn{flex:none;min-width:70px;border:none;background:none;font-family:inherit;font-size:12.5px;font-weight:700;color:var(--ink-soft);padding:14px 8px 12px;cursor:pointer;border-bottom:3px solid transparent;transition:color .15s;white-space:nowrap;}
   .tab-btn.active{color:var(--teal);border-bottom-color:var(--teal);}
@@ -352,6 +410,8 @@
   #updateBanner{position:fixed;left:12px;right:12px;bottom:14px;z-index:1200;background:var(--gold);color:#000;border-radius:12px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.45);}
   #updateBanner button{border:none;background:#000;color:var(--gold);border-radius:8px;padding:8px 14px;font-family:inherit;font-weight:700;cursor:pointer;}
   #pendingBanner{background:var(--rose-soft);color:var(--rose);font-size:12.5px;text-align:center;padding:10px 16px;line-height:1.7;}
+  #offlineBar{background:var(--gold-soft);color:var(--gold);font-size:12.5px;text-align:center;padding:9px 16px;line-height:1.8;}
+  #offlineBar b{color:#f3e3a8;}
   .approval-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px;}
   .approval-status{font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;display:inline-block;margin-top:4px;}
   .approval-status.pending{background:var(--gold-soft);color:var(--gold);}
@@ -461,12 +521,15 @@
         <span class="brand-en">Dental Zone</span>
         <span class="brand-ar">إدارة حسابات العيادة</span>
       </div>
+      <button id="dzInstallBtn" type="button" aria-label="تثبيت التطبيق على الشاشة الرئيسية" title="تثبيت التطبيق على الشاشة الرئيسية"><span aria-hidden="true">📲</span> تثبيت التطبيق</button>
     </div>
     <div class="topbar-tagline">برنامج متكامل لإدارة حسابات عيادات الأسنان — يحسب نسب الأطباء والمعامل تلقائيًا، ويساعدك تتابع اتجاه نمو العيادة شهرًا بعد شهر</div>
+    <div id="dzIosInstall">ثبّت التطبيق على الشاشة الرئيسية: من زر المشاركة ⬆️ في سفاري ← «إضافة إلى الشاشة الرئيسية».</div>
     <div class="topbar-sub" id="topbarSub">جاري تحميل البيانات…</div>
     <div class="topbar-user" id="topbarUser" style="display:none;"></div>
   </div>
   <div id="pendingBanner" style="display:none;"></div>
+<div id="offlineBar" style="display:none;"></div>
 
   <div class="tabs">
     <button class="tab-btn active" data-view="dash">الرئيسية</button>
@@ -1121,6 +1184,18 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const __db = firebase.firestore();
 try{ __db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); }catch(e){ console.warn(e); }
+/* ===== كاش أوفلاين للبيانات =====
+   القراءة بتشتغل من غير نت من نسخة محفوظة على الجهاز، وأي كتابة وانتم أوفلاين بتتخزن في طابور
+   وترفع لوحدها أول ما النت يرجع. شكل التخزين نفسه ما اتغيّرش: نفس مستندات Firestore بالظبط. */
+const __persistenceReady = (function(){
+  try{
+    return __db.enablePersistence({ synchronizeTabs: true }).then(function(){ return true; }).catch(function(err){
+      console.warn('offline cache غير متاح:', err && err.code);
+      return false;
+    });
+  }catch(e){ console.warn(e); return Promise.resolve(false); }
+})();
+window.__dzPersistence = __persistenceReady;
 const __auth = firebase.auth();
 // تطبيق ثانوي منفصل يُستخدم بس لما المدير يعمل حساب لموظف جديد،
 // عشان إنشاء الحساب الجديد ميسجّلش خروج المدير من حسابه الحالي.
@@ -1148,6 +1223,7 @@ window.__firestoreClinicId = '';
 
   window.storage = {
     async get(key, shared){
+      try{ await __persistenceReady; }catch(e){}
       if(!shared){
         const v = localStorage.getItem(key);
         return v!==null ? { key, value:v, shared:false } : null;
@@ -1164,6 +1240,7 @@ window.__firestoreClinicId = '';
       return { key, value: parts.join(''), shared:true };
     },
     async set(key, value, shared){
+      try{ await __persistenceReady; }catch(e){}
       if(!shared){
         localStorage.setItem(key, value);
         return { key, value, shared:false };
@@ -1179,12 +1256,47 @@ window.__firestoreClinicId = '';
       return { key, value, shared:true };
     },
     async delete(key, shared){
+      try{ await __persistenceReady; }catch(e){}
       if(!shared){ localStorage.removeItem(key); return { key, deleted:true, shared:false }; }
       await kvDoc(key).delete();
       return { key, deleted:true, shared:true };
     },
     async list(){ return { keys: [] }; }
   };
+})();
+
+/* ===== حالة النت والمزامنة ===== */
+(function(){
+  var pending = 0;
+  function barEl(){ return document.getElementById('offlineBar'); }
+  function render(){
+    var b = barEl(); if(!b) return;
+    if(!navigator.onLine){
+      b.style.display = 'block';
+      b.innerHTML = '📴 مفيش نت — التطبيق شغال من النسخة المحفوظة على الجهاز. أي تعديل بيتحفظ هنا' + (pending ? ' (<b>' + pending + '</b> عملية مستنية الرفع)' : '') + ' وهيروح لوحده أول ما النت يرجع.';
+    } else if(pending){
+      b.style.display = 'block';
+      b.innerHTML = '⏳ فيه <b>' + pending + '</b> عملية مستنية المزامنة…';
+    } else {
+      b.style.display = 'none'; b.innerHTML = '';
+    }
+  }
+  window.dzPendingWrite = function(){ pending++; render(); };
+  window.dzQueued = function(){ if(!navigator.onLine) window.dzPendingWrite(); };
+  window.dzSyncNow = function(){
+    if(!navigator.onLine){ render(); return; }
+    var p;
+    try { p = __db.waitForPendingWrites(); } catch(e){ p = null; }
+    function done(){
+      if(pending){ pending = 0; try{ if(typeof toast === 'function') toast('تمت المزامنة ✅ — كل التعديلات اترفعت'); }catch(e){} }
+      render();
+    }
+    if(p && p.then) p.then(done, done); else done();
+  };
+  window.addEventListener('offline', render);
+  window.addEventListener('online', function(){ setTimeout(window.dzSyncNow, 700); });
+  document.addEventListener('DOMContentLoaded', render);
+  setInterval(function(){ if(navigator.onLine && pending) window.dzSyncNow(); }, 20000);
 })();
 </script>
 
@@ -1530,7 +1642,7 @@ window.__firestoreClinicId = '';
           const part = ops.slice(i, i+400);
           const batch = __db.batch();
           part.forEach(o=>{ if(o.t==='set') batch.set(o.ref, o.data); else batch.delete(o.ref); });
-          await batch.commit();
+          await batch.commit(); try{ window.dzQueued && window.dzQueued(); }catch(e){}
           part.forEach(o=>{ if(o.t==='set') snap[o.id] = o.j; else delete snap[o.id]; });
         }
         return true;
@@ -1587,7 +1699,7 @@ window.__firestoreClinicId = '';
         for(let i=0;i<ops.length;i+=400){
           const batch = __db.batch();
           ops.slice(i, i+400).forEach(o=>{ if(o.t==='set') batch.set(o.ref, o.data); else batch.delete(o.ref); });
-          await batch.commit();
+          await batch.commit(); try{ window.dzQueued && window.dzQueued(); }catch(e){}
         }
       }
       stage = 'flag';
@@ -1618,7 +1730,7 @@ window.__firestoreClinicId = '';
       stage = 'write';
       const col = clinicRef().collection('services');
       const ex = await col.get();                                  // بقايا محاولة سابقة: نمسحها الأول عشان قاعدة السعر ما تعترضش
-      const runBatches = async ops=>{ for(let i=0;i<ops.length;i+=400){ const b = __db.batch(); ops.slice(i,i+400).forEach(o=>{ if(o.t==='set') b.set(o.ref,o.data); else b.delete(o.ref); }); await b.commit(); } };
+      const runBatches = async ops=>{ for(let i=0;i<ops.length;i+=400){ const b = __db.batch(); ops.slice(i,i+400).forEach(o=>{ if(o.t==='set') b.set(o.ref,o.data); else b.delete(o.ref); }); await b.commit(); try{ window.dzQueued && window.dzQueued(); }catch(e){} } };
       await runBatches(ex.docs.map(d=>({ t:'del', ref:d.ref })));
       await runBatches(arr.map(o=>({ t:'set', ref: col.doc(o.id), data: docOut(DOC_COLLECTIONS.services, o) })));
       stage = 'flag';
@@ -1687,7 +1799,7 @@ window.__firestoreClinicId = '';
           if(membersSnap[u.uid]!==JSON.stringify(data)){ batch.set(base.doc(u.uid), data); n++; }
         });
         Object.keys(membersSnap).forEach(uid=>{ if(!users.some(u=>u.uid===uid)){ batch.delete(base.doc(uid)); n++; } });
-        if(n) await batch.commit();
+        if(n){ await batch.commit(); try{ window.dzQueued && window.dzQueued(); }catch(e){} }
         membersSnap = {};
         users.forEach(u=>{ membersSnap[u.uid] = JSON.stringify(cleanJson(memberData(u))); });
       }catch(e){ console.error(e); ok = false; toast('تعذر حفظ المستخدمين — راجع الصلاحيات'); }
@@ -1842,7 +1954,7 @@ window.__firestoreClinicId = '';
           else if(o.t==='upd') batch.update(o.ref, o.data);
           else batch.delete(o.ref);
         });
-        await batch.commit();
+        await batch.commit(); try{ window.dzQueued && window.dzQueued(); }catch(e){}
       }
       ops.forEach(o=>{
         if(o.t==='set') labsSnap[o.path] = o.j;
@@ -2506,7 +2618,7 @@ window.__firestoreClinicId = '';
         const batch = __db.batch();
         batch.set(clinicRef().collection('services').doc(obj.id), sdata);
         batch.set(clinicRef().collection('priceHistory').doc(rec.id), hdata);
-        await batch.commit();
+        await batch.commit(); try{ window.dzQueued && window.dzQueued(); }catch(e){}
         (docSnap.services = docSnap.services || {})[obj.id] = JSON.stringify(sdata);
         (docSnap.priceHistory = docSnap.priceHistory || {})[rec.id] = JSON.stringify(hdata);
         priceHistory.unshift(rec);
