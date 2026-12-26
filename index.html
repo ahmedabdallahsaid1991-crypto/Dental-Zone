@@ -7825,7 +7825,7 @@ window.__firestoreClinicId = '';
           <button class="btn-mini gold pk-act" data-id="${p.id}" data-act="use" ${rem?'':'disabled style="opacity:.4"'}>➕ تسجيل جلسة</button>
           <button class="btn-mini pk-act" data-id="${p.id}" data-act="undo" ${Number(p.used)>0?'':'disabled style="opacity:.4"'}>↩ رجّع جلسة</button>
           <button class="btn-mini pk-act" data-id="${p.id}" data-act="pay">💵 تسجيل دفعة</button>
-          <button class="btn-mini pk-act" data-id="${p.id}" data-act="del">✕ حذف</button>
+          ${(currentUser && currentUser.role==='manager') ? '<button class="btn-mini pk-act" data-id="' + p.id + '" data-act="del">✕ حذف</button>' : ''}
         </div>
       </div>`;
     }).join('');
@@ -7842,7 +7842,7 @@ window.__firestoreClinicId = '';
           const amt = parseFloat(v); if(!(amt>0)){ toast('قيمة غير صحيحة'); return; }
           p.paid = (Number(p.paid)||0) + amt;
         }
-        else if(act==='del'){ if(!confirm('حذف الباكدج؟')) return; pkgList = pkgList.filter(x=>x.id!==p.id); }
+        else if(act==='del'){ if(!(currentUser && currentUser.role==='manager')){ toast('حذف الباكدج للمدير بس'); return; } if(!confirm('حذف الباكدج؟')) return; pkgList = pkgList.filter(x=>x.id!==p.id); }
         if(await savePkgs()){ renderPackages(); } else { toast('ما اتحفظش'); }
       });
     });
@@ -7876,7 +7876,7 @@ window.__firestoreClinicId = '';
     const box = document.getElementById('govInstructionsCard');
     if(!box) return;
     const cur = govActiveInstruction();
-    const canEdit = currentUser && govPerm(currentUser,'dash')==='edit';
+    const canEdit = !!(currentUser && currentUser.role === 'manager');
     box.innerHTML = `<div class="approval-card" style="margin-bottom:14px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
         <div style="font-weight:900;font-size:13.5px;">📌 تعليمات الفريق</div>
