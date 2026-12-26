@@ -7509,7 +7509,7 @@ window.__firestoreClinicId = '';
     box.innerHTML = `<div class="stat-sub" style="margin-bottom:10px;">مستنية المراجعة: <b>${pend.length}</b> · تمت مراجعتها: <b>${done.length}</b></div>`
       + (pend.length ? pend.map(r=>cardHtml(r,false)).join('')
                      : '<div class="empty-note">مفيش عيادات مستنية مراجعة دلوقتي — اللي قبلتها أو رفضتها تحت في «عيادات تمت مراجعتها»</div>')
-      + (done.length ? `<details class="gov-vers" style="margin-top:14px;"${pend.length?'':' open'}><summary>🗂️ عيادات تمت مراجعتها (${done.length})</summary><div style="margin-top:8px;">${done.map(r=>cardHtml(r,true)).join('')}</div></details>` : '');
+      + (done.length ? `<div class="import-step" style="margin-top:14px;"><h3>🗂️ عيادات تمت مراجعتها (${done.length})</h3>${done.map(r=>cardHtml(r,true)).join('')}</div>` : '');
     box.querySelectorAll('.approve-btn, .reject-btn').forEach(btn=>{
       btn.addEventListener('click', ()=> decideClinicApproval(btn.dataset.cid, btn.dataset.decision));
     });
