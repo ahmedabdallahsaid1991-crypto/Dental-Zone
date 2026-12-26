@@ -5496,7 +5496,7 @@ window.__firestoreClinicId = '';
   // بتجمع كل الموجود عن المريض في مكان واحد: بياناته، خطة العلاج، الجلسات، الماليات، المعمل، والسجل الزمني.
   let profilePid = null, profileTab = 'basic';
   const docLabel = n => { n = String(n||'').trim(); return /^د[\s.]/.test(n) ? n : ('د. ' + n); };
-  const PROFILE_TABS = [['basic','الأساسية'],['plan','الخطة العلاجية'],['sessions','الجلسات'],['finance','المالية'],['lab','المعمل'],['timeline','السجل الزمني']];
+  const PROFILE_TABS = [['overview','نظرة عامة'],['diagnoses','التشخيصات'],['plan','الخطة العلاجية'],['payments','الوصولات'],['visits','الزيارات'],['lab','المعمل'],['timeline','السجل الزمني']];
   const PROC_STATUS_LABEL = { 'مخطط':'مخطط له', 'جارٍ':'جارٍ تنفيذه', 'تم':'مكتمل', 'مؤجل':'مؤجل', 'ملغي':'ملغي' };
   const TOOTH_STATUS_LABEL = { 'Pending':'مخطط له', 'In Progress':'جارٍ تنفيذه', 'Completed':'مكتمل' };
   // أرقام الأسنان بترقيم FDI: دائمة 11–18/21–28/31–38/41–48، ولبنية 51–55/61–65/71–75/81–85. بترجّع مصفوفة، أو null لو فيه رقم غلط.
@@ -5521,6 +5521,28 @@ window.__firestoreClinicId = '';
     }
     return p.age ? Number(p.age) : null;
   }
+
+  // ---------- تشخيصات المريض (أكتر من تشخيص) ----------
+  function patientDiagnoses(p){
+    if(!Array.isArray(p.diagnoses)) p.diagnoses = [];
+    return p.diagnoses.slice().sort((a,b)=> (b.date||'')>(a.date||'')?1:((b.date||'')<(a.date||'')?-1:0));
+  }
+  // ترحيل لمرة واحدة: تشخيص الخطة القديمة يتحول لتشخيص في الملف (من غير ما يتشال من الخطة)
+  async function migrateLegacyDiagnoses(p){
+    if(p.migratedDiagnoses) return false;
+    if(Array.isArray(p.diagnoses) && p.diagnoses.length){ p.migratedDiagnoses = true; return false; }
+    const legacy = treatmentPlans.filter(pl=>pl.patientId===p.id && (pl.diagnosis||'').trim());
+    if(!legacy.length) return false;
+    const now = new Date().toISOString();
+    p.diagnoses = legacy.map(pl=>({
+      id: genId(), date: pl.date||'', tooth:'', text: (pl.diagnosis||'').trim(),
+      doctor: pl.doctor||'', status:'active', notes:'مرحّل من خطة علاج سابقة', createdAt: now
+    }));
+    p.migratedDiagnoses = true;
+    await savePatients();
+    return true;
+  }
+
   function buildPatientProfile(p){
     const pEntries = entries.filter(e=>e.patientId===p.id).sort((a,b)=> a.date<b.date?1:(a.date>b.date?-1:0));
     const plans = treatmentPlans.filter(pl=>pl.patientId===p.id).sort((a,b)=> (b.date||'')>(a.date||'')?1:-1);
@@ -5568,9 +5590,10 @@ window.__firestoreClinicId = '';
   function openPatientProfile(pid){
     if(!currentUser || !['manager','doctor','reception'].includes(currentUser.role)) return;
     const p = patients.find(x=>x.id===pid); if(!p) return;
-    profilePid = pid; profileTab = 'basic';
+    profilePid = pid; profileTab = 'overview';
     document.getElementById('profileModal').classList.add('open');
     renderProfile();
+    migrateLegacyDiagnoses(p).then(changed=>{ if(changed && profilePid===pid && profileTab==='diagnoses') renderProfile(); });
   }
   function closeProfile(){ document.getElementById('profileModal').classList.remove('open'); profilePid = null; }
   document.getElementById('closeProfileBtn').addEventListener('click', closeProfile);
@@ -5592,7 +5615,7 @@ window.__firestoreClinicId = '';
     const body = document.getElementById('profileBody');
     const sec = (t,h)=>`<h3 class="sub-title">${t}</h3>${h}`;
     const row = (a,b,cls)=>`<div class="fin-row ${cls||''}"><span>${a}</span><b>${b}</b></div>`;
-    if(profileTab==='basic'){
+    if(profileTab==='overview'){
       const age = patientAge(p);
       body.innerHTML = `
         <div class="fin-table" style="margin-bottom:12px;">
@@ -5617,6 +5640,86 @@ window.__firestoreClinicId = '';
         ${p.profileUpdatedBy?`<div class="stat-sub" style="margin-top:6px;">آخر تعديل: ${escapeHtml(p.profileUpdatedBy)} ${escapeHtml((p.profileUpdatedAt||'').slice(0,10))}</div>`:''}`;
       document.getElementById('pfSaveBtn').addEventListener('click', saveProfileFields);
     }
+
+    else if(profileTab==='diagnoses'){
+      const list = patientDiagnoses(p);
+      const ST = { active:'نشط', resolved:'اتحل' };
+      body.innerHTML = `
+        <div class="approval-card">
+          <div style="font-weight:900;margin-bottom:6px;" id="dgFormTitle">إضافة تشخيص</div>
+          <div class="row2">
+            <div class="field" style="margin-bottom:8px;"><label>التاريخ</label><input type="date" id="dgDate" value="${P.today}"></div>
+            <div class="field" style="margin-bottom:8px;"><label>السن (اختياري)</label><input type="text" id="dgTooth" maxlength="40" placeholder="مثال: 16، 24"></div>
+          </div>
+          <div class="field" style="margin-bottom:8px;"><label>التشخيص</label><input type="text" id="dgText" maxlength="200" placeholder="مثال: تسوس عميق في الضرس 16"></div>
+          <div class="row2">
+            <div class="field" style="margin-bottom:8px;"><label>الطبيب</label><select id="dgDoctor"><option value="">—</option>${doctorNames().map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}</select></div>
+            <div class="field" style="margin-bottom:8px;"><label>الحالة</label><select id="dgStatus"><option value="active">نشط</option><option value="resolved">اتحل</option></select></div>
+          </div>
+          <div class="field" style="margin-bottom:8px;"><label>ملاحظات</label><textarea id="dgNotes" rows="2" maxlength="1000" style="width:100%;font-family:inherit;font-size:14px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);"></textarea></div>
+          <button class="btn-mini gold" id="dgSaveBtn" style="width:100%;">💾 حفظ التشخيص</button>
+          <button class="btn-mini" id="dgCancelBtn" style="width:100%;margin-top:6px;display:none;">إلغاء التعديل</button>
+        </div>
+        <h3 class="sub-title">التشخيصات المسجلة (${list.length})</h3>
+        ${list.map(d=>`
+          <div class="approval-card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+              <div style="font-weight:900;">${escapeHtml(d.text||'')}</div>
+              <span class="proc-status ${d.status==='resolved'?'st-تم':'st-جارٍ'}">${ST[d.status]||ST.active}</span>
+            </div>
+            <div class="stat-sub">${escapeHtml(d.date||'—')}${d.tooth?(' · سن '+escapeHtml(d.tooth)):''}${d.doctor?(' · '+escapeHtml(docLabel(d.doctor))):''}</div>
+            ${d.notes?`<div class="stat-sub">${escapeHtml(d.notes)}</div>`:''}
+            <div style="display:flex;gap:10px;margin-top:4px;">
+              <button class="row-edit dg-edit" data-id="${d.id}">✎ تعديل</button>
+              <button class="row-del dg-del" data-id="${d.id}">✕ حذف</button>
+            </div>
+          </div>`).join('') || '<div class="empty-note">مفيش تشخيصات مسجلة لسه</div>'}
+      `;
+      let editingDg = null;
+      const resetDg = ()=>{ editingDg = null; document.getElementById('dgFormTitle').textContent='إضافة تشخيص';
+        document.getElementById('dgText').value=''; document.getElementById('dgTooth').value='';
+        document.getElementById('dgNotes').value=''; document.getElementById('dgDate').value=P.today;
+        document.getElementById('dgStatus').value='active'; document.getElementById('dgDoctor').value='';
+        document.getElementById('dgCancelBtn').style.display='none'; };
+      document.getElementById('dgCancelBtn').addEventListener('click', resetDg);
+      document.getElementById('dgSaveBtn').addEventListener('click', async ()=>{
+        const text = document.getElementById('dgText').value.trim();
+        if(!text){ toast('اكتب التشخيص'); return; }
+        if(!Array.isArray(p.diagnoses)) p.diagnoses = [];
+        const snap = JSON.stringify(patients);
+        const who = actorInfo();
+        const fields = { date: document.getElementById('dgDate').value||'', tooth: document.getElementById('dgTooth').value.trim(),
+          text, doctor: document.getElementById('dgDoctor').value||'', status: document.getElementById('dgStatus').value||'active',
+          notes: document.getElementById('dgNotes').value.trim() };
+        if(editingDg){
+          const d = p.diagnoses.find(x=>x.id===editingDg); if(!d) return;
+          Object.assign(d, fields, { updatedBy: who.name, updatedAt: new Date().toISOString() });
+        } else {
+          p.diagnoses.unshift(Object.assign({ id: genId() }, fields, { createdBy: who.name, createdAt: new Date().toISOString() }));
+        }
+        if(!(await savePatients())){ patients = JSON.parse(snap); toast('التشخيص ما اتحفظش — تعذر الحفظ'); renderProfile(); return; }
+        logAction(`${editingDg?'تعديل':'إضافة'} تشخيص للمريض ${p.name}`);
+        toast('تم حفظ التشخيص');
+        renderProfile();
+      });
+      body.querySelectorAll('.dg-edit').forEach(b=>b.addEventListener('click', ()=>{
+        const d = (p.diagnoses||[]).find(x=>x.id===b.dataset.id); if(!d) return;
+        editingDg = d.id;
+        document.getElementById('dgFormTitle').textContent='تعديل تشخيص';
+        document.getElementById('dgDate').value = d.date||''; document.getElementById('dgTooth').value = d.tooth||'';
+        document.getElementById('dgText').value = d.text||''; document.getElementById('dgDoctor').value = d.doctor||'';
+        document.getElementById('dgStatus').value = d.status||'active'; document.getElementById('dgNotes').value = d.notes||'';
+        document.getElementById('dgCancelBtn').style.display='block';
+      }));
+      body.querySelectorAll('.dg-del').forEach(b=>b.addEventListener('click', async ()=>{
+        if(!confirm('تأكيد حذف التشخيص؟')) return;
+        const snap = JSON.stringify(patients);
+        p.diagnoses = (p.diagnoses||[]).filter(x=>x.id!==b.dataset.id);
+        if(!(await savePatients())){ patients = JSON.parse(snap); toast('ماحصلش حذف — تعذر الحفظ'); }
+        else { logAction(`حذف تشخيص للمريض ${p.name}`); toast('تم حذف التشخيص'); }
+        renderProfile();
+      }));
+    }
     else if(profileTab==='plan'){
       const parts = P.planTotals.map(({plan:pl,total,paid,remaining,done,open})=>`
         <div class="approval-card">
@@ -5638,7 +5741,7 @@ window.__firestoreClinicId = '';
         `<button class="btn-mini gold" id="pfOpenPlanBtn" style="width:100%;margin-top:8px;">📋 فتح / تعديل خطط العلاج</button>`;
       document.getElementById('pfOpenPlanBtn').addEventListener('click', ()=>{ const nm = p.name, id = p.id; closeProfile(); openPatientPlansModal(id, nm); });
     }
-    else if(profileTab==='sessions'){
+    else if(profileTab==='visits'){
       const up = P.sessions.filter(s=>s.date>=P.today), past = P.sessions.filter(s=>s.date<P.today).reverse();
       const sLine = s=>`<div class="audit-item"><div class="a-top"><span class="a-user">${escapeHtml(s.date)} ${escapeHtml(s.time||'')}</span><span>${escapeHtml(s.status||'')}</span></div>${escapeHtml(s.proc||'')}${s.doctor?(' · '+escapeHtml(docLabel(s.doctor))):''}</div>`;
       const visitDates = Object.keys(P.visitsByDate).sort().reverse();
@@ -5701,7 +5804,27 @@ window.__firestoreClinicId = '';
         logAction(`حذف زيارة للمريض ${p.name}`); renderProfile();
       }));
     }
-    else if(profileTab==='finance'){
+    else if(profileTab==='payments'){
+      const receipts = P.pEntries.slice().sort((a,b)=> (b.date||'')>(a.date||'')?1:-1);
+      const receiptsHtml = `
+        <h3 class="sub-title">الوصولات المدفوعة (${receipts.length})</h3>
+        ${receipts.map(e=>`
+          <div class="record">
+            <div class="record-top">
+              <div>
+                <div class="record-name">إيصال ${escapeHtml(e.receipt||'—')}</div>
+                <div class="record-date">${escapeHtml(e.date||'')}${e.doctor?(' · '+escapeHtml(docLabel(e.doctor))):''}</div>
+              </div>
+              <span class="record-badge badge-${escapeHtml(e.type||'كشف')}">${escapeHtml(e.type||'')}</span>
+            </div>
+            <div class="record-proc">${escapeHtml(e.proc||'')}</div>
+            <div class="record-nums">
+              <span>القيمة <b>${fmt(e.value)}</b></span>
+              <span>المدفوع <b>${fmt(e.paid)}</b></span>
+              <span>المتبقي <b>${fmt(Math.max(0,(e.value||0)-(e.discount||0)-(e.paid||0)))}</b></span>
+            </div>
+          </div>`).join('') || '<div class="empty-note">مفيش وصولات مسجلة للمريض</div>'}`;
+
       const F = P.finance;
       const payments = P.pEntries.filter(e=>e.paid>0).map(e=>({ d:e.date, amt:e.paid, r:e.receipt, proc:e.proc }));
       body.innerHTML =
@@ -7223,7 +7346,7 @@ window.__firestoreClinicId = '';
     if(!window.__DZ_DEMO__) return;
     try{
       authBusy = true;                      // يمنع شاشة الدخول
-      const D = {"users": [{"id": "demo-user-1", "name": "د. هدى ش.", "email": "demo@example.com", "role": "manager", "approved": "approved", "linkedDoctor": ""}], "patients": [{"id": "p1", "name": "محمد س.", "medNum": "1042", "createdAt": "2026-11-02T09:10:00.000Z"}, {"id": "p2", "name": "سارة م.", "medNum": "1043", "createdAt": "2026-11-14T11:30:00.000Z"}, {"id": "p3", "name": "خالد إ.", "medNum": "1044", "createdAt": "2026-12-01T10:05:00.000Z"}, {"id": "p4", "name": "نورا ح.", "medNum": "1045", "createdAt": "2026-12-19T12:40:00.000Z"}], "doctors": [{"name": "د. طارق س.", "splits": {"checkup": {"doctor": 50, "me": 25, "hospital": 25}, "crown": {"doctor": 40, "me": 10, "hospital": 50}}}, {"name": "د. هبة م.", "splits": {"checkup": {"doctor": 45, "me": 25, "hospital": 30}, "crown": {"doctor": 35, "me": 15, "hospital": 50}}}], "services": [{"id": "s1", "name": "كشف وتشخيص", "type": "كشف", "price": 300, "category": "كشف"}, {"id": "s2", "name": "حشو عصب", "type": "اجراءات", "price": 1800, "category": "حشو"}, {"id": "s3", "name": "تنظيف جير", "type": "اجراءات", "price": 900, "category": "وقائي"}, {"id": "s4", "name": "خلع", "type": "اجراءات", "price": 700, "category": "جراحة"}, {"id": "s5", "name": "زيركون", "type": "تركيبات", "price": 3000, "category": "تركيبات"}, {"id": "s6", "name": "تلبيسة", "type": "تركيبات", "price": 3500, "category": "تركيبات"}], "entries": [{"id": "e1", "date": "2026-12-26", "patient": "نورا ح.", "patientId": "p4", "medNum": "1045", "receipt": "1048", "doctor": "د. هبة م.", "type": "اجراءات", "proc": "حشو تجميلي", "value": 1200, "discount": 0, "paid": 1000, "items": [{"name": "حشو تجميلي", "qty": 1, "unitPrice": 1200, "value": 1200, "serviceId": "", "category": "حشو"}]}, {"id": "e2", "date": "2026-12-25", "patient": "خالد إ.", "patientId": "p3", "medNum": "1044", "receipt": "1047", "doctor": "د. طارق س.", "type": "تركيبات", "proc": "تلبيسة", "value": 3500, "discount": 0, "paid": 3500, "items": [{"name": "تلبيسة", "qty": 1, "unitPrice": 3500, "value": 3500, "serviceId": "s6", "category": "تركيبات"}]}, {"id": "e3", "date": "2026-12-24", "patient": "سارة م.", "patientId": "p2", "medNum": "1043", "receipt": "1046", "doctor": "د. هبة م.", "type": "تركيبات", "proc": "زيركون", "value": 6000, "discount": 0, "paid": 4000, "items": [{"name": "زيركون", "qty": 2, "unitPrice": 3000, "value": 6000, "serviceId": "s5", "category": "تركيبات"}]}, {"id": "e4", "date": "2026-12-24", "patient": "محمد س.", "patientId": "p1", "medNum": "1042", "receipt": "1045", "doctor": "د. طارق س.", "type": "اجراءات", "proc": "تنظيف جير", "value": 900, "discount": 0, "paid": 600, "items": [{"name": "تنظيف جير", "qty": 1, "unitPrice": 900, "value": 900, "serviceId": "s3", "category": "وقائي"}]}, {"id": "e5", "date": "2026-12-23", "patient": "خالد إ.", "patientId": "p3", "medNum": "1044", "receipt": "1044", "doctor": "د. طارق س.", "type": "اجراءات", "proc": "حشو عصب", "value": 1800, "discount": 0, "paid": 1800, "items": [{"name": "حشو عصب", "qty": 1, "unitPrice": 1800, "value": 1800, "serviceId": "s2", "category": "حشو"}]}, {"id": "e6", "date": "2026-12-23", "patient": "نورا ح.", "patientId": "p4", "medNum": "1045", "receipt": "1043", "doctor": "د. هبة م.", "type": "كشف", "proc": "كشف وتشخيص", "value": 250, "discount": 0, "paid": 250, "items": [{"name": "كشف وتشخيص", "qty": 1, "unitPrice": 250, "value": 250, "serviceId": "s1", "category": "كشف"}]}, {"id": "e7", "date": "2026-12-22", "patient": "سارة م.", "patientId": "p2", "medNum": "1043", "receipt": "1042", "doctor": "د. هبة م.", "type": "اجراءات", "proc": "خلع", "value": 700, "discount": 0, "paid": 700, "items": [{"name": "خلع", "qty": 1, "unitPrice": 700, "value": 700, "serviceId": "s4", "category": "جراحة"}]}, {"id": "e8", "date": "2026-12-22", "patient": "محمد س.", "patientId": "p1", "medNum": "1042", "receipt": "1041", "doctor": "د. طارق س.", "type": "كشف", "proc": "كشف وتشخيص", "value": 300, "discount": 0, "paid": 300, "items": [{"name": "كشف وتشخيص", "qty": 1, "unitPrice": 300, "value": 300, "serviceId": "s1", "category": "كشف"}]}], "expenses": [{"id": "x1", "date": "2026-12-22", "amount": 450, "category": "مستلزمات", "description": "حشو ضوئي ومواد تعقيم", "recordedBy": "د. هدى ش.", "createdAt": "2026-12-22T10:00:00.000Z"}, {"id": "x2", "date": "2026-12-24", "amount": 1200, "category": "إيجار", "description": "دفعة إيجار العيادة", "recordedBy": "د. هدى ش.", "createdAt": "2026-12-24T09:00:00.000Z"}, {"id": "x3", "date": "2026-12-26", "amount": 180, "category": "كهرباء", "description": "فاتورة كهرباء", "recordedBy": "د. هدى ش.", "createdAt": "2026-12-26T08:00:00.000Z"}], "inventoryItems": [{"id": "i1", "name": "قفازات لاتكس", "code": "GL-01", "category": "وقاية", "qty": 24, "unit": "علبة", "supplier": "الشركة الطبية", "unitPrice": 95, "salePrice": 0, "minQty": 10, "notes": "", "addedDate": "2026-11-20"}, {"id": "i2", "name": "حشو ضوئي", "code": "CM-04", "category": "حشو", "qty": 6, "unit": "سرنجة", "supplier": "دلتا دنت", "unitPrice": 180, "salePrice": 0, "minQty": 8, "notes": "بيخلص بسرعة", "addedDate": "2026-11-25"}, {"id": "i3", "name": "إبر بنج", "code": "AN-02", "category": "تخدير", "qty": 40, "unit": "علبة", "supplier": "الشركة الطبية", "unitPrice": 60, "salePrice": 0, "minQty": 12, "notes": "", "addedDate": "2026-12-02"}, {"id": "i4", "name": "محلول تعقيم", "code": "ST-07", "category": "تعقيم", "qty": 9, "unit": "لتر", "supplier": "ميديكال سبلاي", "unitPrice": 120, "salePrice": 0, "minQty": 5, "notes": "", "addedDate": "2026-12-10"}], "inventoryTx": [{"id": "t1", "itemId": "i1", "type": "in", "qty": 30, "date": "2026-12-22", "note": "توريد", "recordedBy": "د. هدى ش."}, {"id": "t2", "itemId": "i1", "type": "out", "qty": 6, "date": "2026-12-25", "note": "صرف للعيادة", "recordedBy": "د. هدى ش."}, {"id": "t3", "itemId": "i2", "type": "out", "qty": 2, "date": "2026-12-24", "note": "حالات", "recordedBy": "د. هدى ش."}], "labsData": {"labs": [{"id": "l1", "name": "معمل النور"}, {"id": "l2", "name": "معمل الشفاء"}], "items": [{"id": "li1", "labId": "l1", "name": "زيركون", "price": 900}, {"id": "li2", "labId": "l2", "name": "تلبيسة", "price": 600}], "work": [{"id": "w1", "labId": "l1", "itemId": "li1", "itemName": "زيركون", "date": "2026-12-23", "patient": "سارة م.", "qty": 2, "unitPrice": 900, "total": 1800, "discPct": 0, "doctor": "د. هبة م.", "status": "تم"}, {"id": "w2", "labId": "l2", "itemId": "li2", "itemName": "تلبيسة", "date": "2026-12-25", "patient": "خالد إ.", "qty": 1, "unitPrice": 600, "total": 600, "discPct": 0, "doctor": "د. طارق س.", "status": "تم"}]}, "notifications": [{"id": "n1", "ts": "2026-12-26T09:20:00.000Z", "message": "تعديل على إيصال رقم 1046 — القيمة اتغيرت من 5,500 إلى 6,000", "read": false}, {"id": "n2", "ts": "2026-12-25T14:05:00.000Z", "message": "إيصال جديد رقم 1047 — خالد إ.", "read": true}], "auditLog": [{"id": "a1", "ts": "2026-12-26T09:20:00.000Z", "user": "د. هدى ش.", "role": "manager", "action": "تعديل إيصال رقم 1046"}, {"id": "a2", "ts": "2026-12-25T14:05:00.000Z", "user": "د. هدى ش.", "role": "manager", "action": "إضافة إيصال رقم 1047"}, {"id": "a3", "ts": "2026-12-24T11:00:00.000Z", "user": "د. هدى ش.", "role": "manager", "action": "تسجيل مصروف: إيجار العيادة"}], "adjustments": [{"id": "adj1", "doctorName": "د. طارق س.", "date": "2026-12-24", "amount": 250, "note": "بدل انتظار"}], "treatmentPlans": []};
+      const D = {"users": [{"id": "demo-user-1", "name": "د. هدى ش.", "email": "demo@example.com", "role": "manager", "approved": "approved", "linkedDoctor": ""}], "patients": [{"id": "p1", "name": "محمد س.", "medNum": "1042", "createdAt": "2026-11-02T09:10:00.000Z"}, {"id": "p2", "name": "سارة م.", "medNum": "1043", "createdAt": "2026-11-14T11:30:00.000Z", "diagnoses": [{"id": "dg1", "date": "2026-12-23", "tooth": "26", "text": "تسوس عميق في الضرس 26", "doctor": "د. هبة م.", "status": "active", "notes": "محتاج زيركون", "createdBy": "د. هدى ش.", "createdAt": "2026-12-23T10:00:00.000Z"}, {"id": "dg2", "date": "2026-12-22", "tooth": "", "text": "التهاب لثة موضعي", "doctor": "د. هبة م.", "status": "resolved", "notes": "اتحل بعد تنظيف الجير", "createdBy": "د. هدى ش.", "createdAt": "2026-12-22T09:00:00.000Z"}]}, {"id": "p3", "name": "خالد إ.", "medNum": "1044", "createdAt": "2026-12-01T10:05:00.000Z"}, {"id": "p4", "name": "نورا ح.", "medNum": "1045", "createdAt": "2026-12-19T12:40:00.000Z"}], "doctors": [{"name": "د. طارق س.", "splits": {"checkup": {"doctor": 50, "me": 25, "hospital": 25}, "crown": {"doctor": 40, "me": 10, "hospital": 50}}}, {"name": "د. هبة م.", "splits": {"checkup": {"doctor": 45, "me": 25, "hospital": 30}, "crown": {"doctor": 35, "me": 15, "hospital": 50}}}], "services": [{"id": "s1", "name": "كشف وتشخيص", "type": "كشف", "price": 300, "category": "كشف"}, {"id": "s2", "name": "حشو عصب", "type": "اجراءات", "price": 1800, "category": "حشو"}, {"id": "s3", "name": "تنظيف جير", "type": "اجراءات", "price": 900, "category": "وقائي"}, {"id": "s4", "name": "خلع", "type": "اجراءات", "price": 700, "category": "جراحة"}, {"id": "s5", "name": "زيركون", "type": "تركيبات", "price": 3000, "category": "تركيبات"}, {"id": "s6", "name": "تلبيسة", "type": "تركيبات", "price": 3500, "category": "تركيبات"}], "entries": [{"id": "e1", "date": "2026-12-26", "patient": "نورا ح.", "patientId": "p4", "medNum": "1045", "receipt": "1048", "doctor": "د. هبة م.", "type": "اجراءات", "proc": "حشو تجميلي", "value": 1200, "discount": 0, "paid": 1000, "items": [{"name": "حشو تجميلي", "qty": 1, "unitPrice": 1200, "value": 1200, "serviceId": "", "category": "حشو"}]}, {"id": "e2", "date": "2026-12-25", "patient": "خالد إ.", "patientId": "p3", "medNum": "1044", "receipt": "1047", "doctor": "د. طارق س.", "type": "تركيبات", "proc": "تلبيسة", "value": 3500, "discount": 0, "paid": 3500, "items": [{"name": "تلبيسة", "qty": 1, "unitPrice": 3500, "value": 3500, "serviceId": "s6", "category": "تركيبات"}]}, {"id": "e3", "date": "2026-12-24", "patient": "سارة م.", "patientId": "p2", "medNum": "1043", "receipt": "1046", "doctor": "د. هبة م.", "type": "تركيبات", "proc": "زيركون", "value": 6000, "discount": 0, "paid": 4000, "items": [{"name": "زيركون", "qty": 2, "unitPrice": 3000, "value": 6000, "serviceId": "s5", "category": "تركيبات"}]}, {"id": "e4", "date": "2026-12-24", "patient": "محمد س.", "patientId": "p1", "medNum": "1042", "receipt": "1045", "doctor": "د. طارق س.", "type": "اجراءات", "proc": "تنظيف جير", "value": 900, "discount": 0, "paid": 600, "items": [{"name": "تنظيف جير", "qty": 1, "unitPrice": 900, "value": 900, "serviceId": "s3", "category": "وقائي"}]}, {"id": "e5", "date": "2026-12-23", "patient": "خالد إ.", "patientId": "p3", "medNum": "1044", "receipt": "1044", "doctor": "د. طارق س.", "type": "اجراءات", "proc": "حشو عصب", "value": 1800, "discount": 0, "paid": 1800, "items": [{"name": "حشو عصب", "qty": 1, "unitPrice": 1800, "value": 1800, "serviceId": "s2", "category": "حشو"}]}, {"id": "e6", "date": "2026-12-23", "patient": "نورا ح.", "patientId": "p4", "medNum": "1045", "receipt": "1043", "doctor": "د. هبة م.", "type": "كشف", "proc": "كشف وتشخيص", "value": 250, "discount": 0, "paid": 250, "items": [{"name": "كشف وتشخيص", "qty": 1, "unitPrice": 250, "value": 250, "serviceId": "s1", "category": "كشف"}]}, {"id": "e7", "date": "2026-12-22", "patient": "سارة م.", "patientId": "p2", "medNum": "1043", "receipt": "1042", "doctor": "د. هبة م.", "type": "اجراءات", "proc": "خلع", "value": 700, "discount": 0, "paid": 700, "items": [{"name": "خلع", "qty": 1, "unitPrice": 700, "value": 700, "serviceId": "s4", "category": "جراحة"}]}, {"id": "e8", "date": "2026-12-22", "patient": "محمد س.", "patientId": "p1", "medNum": "1042", "receipt": "1041", "doctor": "د. طارق س.", "type": "كشف", "proc": "كشف وتشخيص", "value": 300, "discount": 0, "paid": 300, "items": [{"name": "كشف وتشخيص", "qty": 1, "unitPrice": 300, "value": 300, "serviceId": "s1", "category": "كشف"}]}], "expenses": [{"id": "x1", "date": "2026-12-22", "amount": 450, "category": "مستلزمات", "description": "حشو ضوئي ومواد تعقيم", "recordedBy": "د. هدى ش.", "createdAt": "2026-12-22T10:00:00.000Z"}, {"id": "x2", "date": "2026-12-24", "amount": 1200, "category": "إيجار", "description": "دفعة إيجار العيادة", "recordedBy": "د. هدى ش.", "createdAt": "2026-12-24T09:00:00.000Z"}, {"id": "x3", "date": "2026-12-26", "amount": 180, "category": "كهرباء", "description": "فاتورة كهرباء", "recordedBy": "د. هدى ش.", "createdAt": "2026-12-26T08:00:00.000Z"}], "inventoryItems": [{"id": "i1", "name": "قفازات لاتكس", "code": "GL-01", "category": "وقاية", "qty": 24, "unit": "علبة", "supplier": "الشركة الطبية", "unitPrice": 95, "salePrice": 0, "minQty": 10, "notes": "", "addedDate": "2026-11-20"}, {"id": "i2", "name": "حشو ضوئي", "code": "CM-04", "category": "حشو", "qty": 6, "unit": "سرنجة", "supplier": "دلتا دنت", "unitPrice": 180, "salePrice": 0, "minQty": 8, "notes": "بيخلص بسرعة", "addedDate": "2026-11-25"}, {"id": "i3", "name": "إبر بنج", "code": "AN-02", "category": "تخدير", "qty": 40, "unit": "علبة", "supplier": "الشركة الطبية", "unitPrice": 60, "salePrice": 0, "minQty": 12, "notes": "", "addedDate": "2026-12-02"}, {"id": "i4", "name": "محلول تعقيم", "code": "ST-07", "category": "تعقيم", "qty": 9, "unit": "لتر", "supplier": "ميديكال سبلاي", "unitPrice": 120, "salePrice": 0, "minQty": 5, "notes": "", "addedDate": "2026-12-10"}], "inventoryTx": [{"id": "t1", "itemId": "i1", "type": "in", "qty": 30, "date": "2026-12-22", "note": "توريد", "recordedBy": "د. هدى ش."}, {"id": "t2", "itemId": "i1", "type": "out", "qty": 6, "date": "2026-12-25", "note": "صرف للعيادة", "recordedBy": "د. هدى ش."}, {"id": "t3", "itemId": "i2", "type": "out", "qty": 2, "date": "2026-12-24", "note": "حالات", "recordedBy": "د. هدى ش."}], "labsData": {"labs": [{"id": "l1", "name": "معمل النور"}, {"id": "l2", "name": "معمل الشفاء"}], "items": [{"id": "li1", "labId": "l1", "name": "زيركون", "price": 900}, {"id": "li2", "labId": "l2", "name": "تلبيسة", "price": 600}], "work": [{"id": "w1", "labId": "l1", "itemId": "li1", "itemName": "زيركون", "date": "2026-12-23", "patient": "سارة م.", "qty": 2, "unitPrice": 900, "total": 1800, "discPct": 0, "doctor": "د. هبة م.", "status": "تم"}, {"id": "w2", "labId": "l2", "itemId": "li2", "itemName": "تلبيسة", "date": "2026-12-25", "patient": "خالد إ.", "qty": 1, "unitPrice": 600, "total": 600, "discPct": 0, "doctor": "د. طارق س.", "status": "تم"}]}, "notifications": [{"id": "n1", "ts": "2026-12-26T09:20:00.000Z", "message": "تعديل على إيصال رقم 1046 — القيمة اتغيرت من 5,500 إلى 6,000", "read": false}, {"id": "n2", "ts": "2026-12-25T14:05:00.000Z", "message": "إيصال جديد رقم 1047 — خالد إ.", "read": true}], "auditLog": [{"id": "a1", "ts": "2026-12-26T09:20:00.000Z", "user": "د. هدى ش.", "role": "manager", "action": "تعديل إيصال رقم 1046"}, {"id": "a2", "ts": "2026-12-25T14:05:00.000Z", "user": "د. هدى ش.", "role": "manager", "action": "إضافة إيصال رقم 1047"}, {"id": "a3", "ts": "2026-12-24T11:00:00.000Z", "user": "د. هدى ش.", "role": "manager", "action": "تسجيل مصروف: إيجار العيادة"}], "adjustments": [{"id": "adj1", "doctorName": "د. طارق س.", "date": "2026-12-24", "amount": 250, "note": "بدل انتظار"}], "treatmentPlans": [{"id": "tp1", "patientId": "p1", "patientName": "محمد س.", "date": "2026-12-22", "doctor": "د. طارق س.", "diagnosis": "تسوس عميق في الضرس 16", "notes": "يحتاج حشو عصب", "procedures": [{"name": "حشو عصب", "qty": 1, "price": 1800, "total": 1800, "status": "تم", "teethNums": [16]}], "sessions": [], "paid": 1800, "createdBy": "د. هدى ش.", "createdAt": "2026-12-22T10:00:00.000Z"}]};
       clinicCode = 'demo-preview'; buildKeys();
       users = D.users; currentUser = D.users[0];
       patients = D.patients; doctors = D.doctors; services = D.services;
