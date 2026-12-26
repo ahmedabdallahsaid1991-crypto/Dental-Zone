@@ -1211,6 +1211,8 @@ img,canvas,table{max-width:100%;}
     <div class="import-drop">
       <div class="hint">ارفع ملف الشهر السابق (.xlsx) عشان تكمل عليه في التطبيق</div>
       <input type="file" id="importFile" accept=".xlsx,.xls">
+      <button class="btn-mini" id="govImportTplBtn" style="width:100%;margin-top:10px;">⬇ نزّل قالب الاستيراد (Excel)</button>
+      <div class="stat-sub" style="margin-top:6px;">القالب فيه نفس العناوين اللي المستورد بيدوّر عليها (تاريخ · مريض · إيصال · إجراء · قيمة · مدفوع).</div>
     </div>
 
     <div id="importMapArea" style="display:none;">
@@ -1238,7 +1240,6 @@ img,canvas,table{max-width:100%;}
         <div class="import-preview" id="importPreview"></div>
         <div class="import-summary" id="importCount"></div>
       </div>
-      <button class="btn-mini" id="govImportTplBtn" style="width:100%;margin-bottom:10px;">⬇ نزّل قالب الاستيراد (Excel)</button>
       <button class="btn-primary" id="importDoBtn">استيراد البيانات</button>
     </div>
   </div>
