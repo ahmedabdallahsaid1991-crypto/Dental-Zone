@@ -74,8 +74,8 @@
 <link rel="manifest" href="site.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
@@ -1139,6 +1139,15 @@ input[type=checkbox],input[type=radio]{accent-color:var(--dz-gold-2);width:18px;
   .tabs,.dz-more-sheet{display:none !important;}
 }
 
+</style>
+
+<style>
+/* أداء: الكروت الطويلة برّه الشاشة مش بتترسم (بتحافظ على نفس الحجم) */
+.record,.patient-card,.inv-card,.lab-card,.plan-card,.notif-item,.approval-card,.audit-item{
+  content-visibility:auto;
+  contain-intrinsic-size:auto 132px;
+}
+#recordsList,#patientsList,#expensesList,#inventoryList{contain:layout style;}
 </style>
 </head>
 <body>
@@ -3208,9 +3217,9 @@ window.__firestoreClinicId = '';
       updatePatientStatus(); updateMedNumStatus(false);
     });
   }
-  document.getElementById('fMedNum').addEventListener('input', ()=>updateMedNumStatus(true));
+  document.getElementById('fMedNum').addEventListener('input', (function(){let t=null;return function(){clearTimeout(t);t=setTimeout(()=>updateMedNumStatus(true),140);};})());
   document.getElementById('fMedNum').addEventListener('change', ()=>updateMedNumStatus(true));
-  document.getElementById('fPatient').addEventListener('input', ()=>updateMedNumStatus(false));
+  document.getElementById('fPatient').addEventListener('input', (function(){let t=null;return function(){clearTimeout(t);t=setTimeout(()=>updateMedNumStatus(false),140);};})());
   function updatePatientStatus(){
     const name = document.getElementById('fPatient').value.trim();
     const el = document.getElementById('patientStatus');
@@ -3246,7 +3255,7 @@ window.__firestoreClinicId = '';
       }
     }
   }
-  document.getElementById('fPatient').addEventListener('input', updatePatientStatus);
+  document.getElementById('fPatient').addEventListener('input', (function(){let t=null;return function(){clearTimeout(t);t=setTimeout(updatePatientStatus,140);};})());
 
   // ---------- Continue payment on an existing unfinished receipt ----------
   let continuingEntryId = null;
@@ -3472,7 +3481,7 @@ window.__firestoreClinicId = '';
     inputEl.classList.remove('err');
     return true;
   }
-  document.getElementById('fReceipt').addEventListener('input', checkReceiptDuplicate);
+  document.getElementById('fReceipt').addEventListener('input', (function(){let t=null;return function(){clearTimeout(t);t=setTimeout(checkReceiptDuplicate,140);};})());
 
   function resetForm(){
     document.getElementById('entryForm').reset();
@@ -4098,7 +4107,7 @@ window.__firestoreClinicId = '';
   document.getElementById('filterType').addEventListener('change', renderRecords);
   document.getElementById('filterFrom').addEventListener('change', renderRecords);
   document.getElementById('filterTo').addEventListener('change', renderRecords);
-  document.getElementById('recordSearch').addEventListener('input', renderRecords);
+  document.getElementById('recordSearch').addEventListener('input', (function(){let t=null;return function(){clearTimeout(t);t=setTimeout(renderRecords,140);};})());
 
   // ---------- Expenses ----------
   let editingExpenseId = null;
@@ -4189,7 +4198,7 @@ window.__firestoreClinicId = '';
     sel.value = prev;
   }
   document.getElementById('expenseFilterPeriod').addEventListener('change', renderExpenses);
-  document.getElementById('expenseSearch').addEventListener('input', renderExpenses);
+  document.getElementById('expenseSearch').addEventListener('input', (function(){let t=null;return function(){clearTimeout(t);t=setTimeout(renderExpenses,140);};})());
 
   document.addEventListener('click', function(e){
     const editBtn = e.target.closest('.edit-expense-btn');
@@ -4286,7 +4295,7 @@ window.__firestoreClinicId = '';
       });
     });
   }
-  document.getElementById('patientSearch').addEventListener('input', renderPatients);
+  document.getElementById('patientSearch').addEventListener('input', (function(){let t=null;return function(){clearTimeout(t);t=setTimeout(renderPatients,140);};})());
 
   // ---------- Merge duplicate / similar patients ----------
   function dupIgnoredKey(){ return `dz-${clinicCode}-dupIgnored`; }
@@ -7794,6 +7803,22 @@ window.__firestoreClinicId = '';
       auditLog = D.auditLog; adjustments = D.adjustments;
       treatmentPlans = D.treatmentPlans;
       selectedPeriod = currentPeriodKey();
+      if(/[?&]perf=1/.test(location.search)){
+        const NP=300, NE=2000;
+        const nm=['محمد س.','سارة م.','خالد إ.','نورا ح.','هدى ع.','أمين ط.','ليلى ف.','يوسف ن.'];
+        const pats=[];
+        for(let i=0;i<NP;i++) pats.push({id:'pp'+i,name:nm[i%nm.length]+' '+i,medNum:String(2000+i),createdAt:'2026-10-01T09:00:00.000Z'});
+        const docs=['د. طارق س.','د. هبة م.'], typs=['كشف','اجراءات','تركيبات'];
+        const prc=['كشف وتشخيص','حشو عصب','تنظيف جير','خلع','زيركون','تلبيسة','حشو تجميلي'];
+        const ents=[];
+        for(let i=0;i<NE;i++){
+          const pp=pats[i%NP], ty=typs[i%3], val=300+(i%12)*150;
+          ents.push({id:'pe'+i,date:'2026-12-'+String(1+(i%26)).padStart(2,'0'),patient:pp.name,patientId:pp.id,
+            medNum:pp.medNum,receipt:String(3000+i),doctor:docs[i%2],type:ty,proc:prc[i%prc.length],
+            value:val,discount:0,paid:(i%3===0?val-100:val),items:[]});
+        }
+        patients=pats; entries=ents; selectedPeriod='all';
+      }
       document.getElementById('splashScreen').style.display = 'none';
       document.getElementById('authScreen').style.display = 'none';
       document.getElementById('setupScreen').style.display = 'none';
