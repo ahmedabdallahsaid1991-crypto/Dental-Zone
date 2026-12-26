@@ -564,6 +564,9 @@
 .gov-pp-foot{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--line);}
 .gov-pp-foot button{min-height:44px;}
 
+
+#diarySummary{margin-top:8px;font-size:12px;line-height:1.9;}
+#diaryPane .import-step h3,#queuePane .import-step h3{font-size:13px;}
 </style>
 
 <style>
@@ -738,8 +741,7 @@ img,canvas,table{max-width:100%;}
     <button class="tab-btn" data-view="import">استيراد</button>
     <button class="tab-btn" data-view="users">المستخدمون</button>
     <button class="tab-btn" data-view="audit">سجل النشاط</button>
-    <button class="tab-btn" data-view="queue">الطابور</button>
-    <button class="tab-btn" data-view="packages">الباكدجات</button>
+    <button class="tab-btn" data-view="queue">يوميات العيادة</button>
     <button class="tab-btn" data-view="labportal">أعمال معملي</button>
     <button class="tab-btn" data-view="approvals">الموافقات <span id="approvalsBadge" class="notif-badge" style="display:none;position:static;margin-right:2px;"></span></button>
   </div>
@@ -1285,7 +1287,26 @@ img,canvas,table{max-width:100%;}
 
   <!-- QUEUE -->
   <div class="view" id="view-queue">
-    <h2 class="section-title">طابور اليوم</h2>
+    <h2 class="section-title">يوميات العيادة</h2>
+    <div class="stat-sub" style="margin-bottom:12px;">كل يوم لوحده: الحالات المحجوزة بمواعيدها وترتيبها، وإيصالات اليوم، والطابور كطريقة عرض جوه نفس التاب.</div>
+    <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+      <button class="btn-mini gold" id="diaryModeBtn">📅 اليوميات</button>
+      <button class="btn-mini" id="queueModeBtn">⏱️ الطابور</button>
+    </div>
+    <div id="diaryPane">
+      <div class="import-step" style="margin-bottom:12px;">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button class="btn-mini" id="diaryPrev">◀ اليوم السابق</button>
+          <input type="date" id="diaryDate" style="font-family:inherit;font-size:13px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);">
+          <button class="btn-mini" id="diaryNext">اليوم التالي ▶</button>
+          <button class="btn-mini gold" id="diaryToday">النهاردة</button>
+        </div>
+        <div id="diarySummary" class="stat-sub"></div>
+      </div>
+      <div id="diaryList"></div>
+    </div>
+    <div id="queuePane" style="display:none;">
+    <h3 class="section-title" style="font-size:14px;">طابور اليوم</h3>
     <div class="stat-sub" style="margin-bottom:12px;">مين منتظر دلوقتي، ومين جوه، ومين خلص — بوقت الانتظار. الطابور بيبدأ من أول اليوم وبينتهي آخره.</div>
     <div class="import-step">
       <h3>إضافة للطابور</h3>
@@ -1298,27 +1319,9 @@ img,canvas,table{max-width:100%;}
     </div>
     <div id="queueStats" class="stat-sub" style="margin:10px 0;"></div>
     <div id="queueList"></div>
+    </div>
   </div>
 
-  <!-- PACKAGES -->
-  <div class="view" id="view-packages">
-    <h2 class="section-title">الباكدجات</h2>
-    <div class="stat-sub" style="margin-bottom:12px;">باكدج مدفوع مقدمًا برصيد جلسات — كل جلسة بتتخصم من الرصيد، والمتبقي بيتحسب لوحده.</div>
-    <div class="import-step">
-      <h3>باكدج جديد</h3>
-      <div class="row2">
-        <div class="field"><label>المريض</label><input type="text" id="pkPatient" list="patientsDatalist" placeholder="اسم المريض" autocomplete="off"></div>
-        <div class="field"><label>اسم الباكدج</label><input type="text" id="pkName" maxlength="80" placeholder="مثال: تقويم ١٢ جلسة"></div>
-      </div>
-      <div class="row3">
-        <div class="field"><label>عدد الجلسات</label><input type="number" id="pkSessions" min="1" step="1" value="1"></div>
-        <div class="field"><label>السعر (ج.م)</label><input type="number" id="pkPrice" min="0" step="1" value="0"></div>
-        <div class="field"><label>المدفوع (ج.م)</label><input type="number" id="pkPaid" min="0" step="1" value="0"></div>
-      </div>
-      <button class="btn-primary" id="pkAddBtn">➕ حفظ الباكدج</button>
-    </div>
-    <div id="pkgsList"></div>
-  </div>
 
   <!-- AUDIT LOG -->
   <div class="view" id="view-audit">
@@ -1620,9 +1623,9 @@ window.__firestoreClinicId = '';
     }
   }
   const ROLE_TABS = {
-    manager: ['dash','add','records','expenses','patients','queue','packages','doctors','labs','prices','inventory','reports','compare','import','users','audit','notifications','approvals'],
-    doctor: ['dash','add','records','patients','queue','packages','compare'],
-    reception: ['add','records','expenses','patients','queue','packages'],
+    manager: ['dash','add','records','expenses','patients','queue','doctors','labs','prices','inventory','reports','compare','import','users','audit','notifications','approvals'],
+    doctor: ['dash','add','records','patients','queue','compare'],
+    reception: ['add','records','expenses','patients','queue'],
     purchasing: ['inventory'],
     inventory: ['inventory'],
     lab: ['labportal']
@@ -2656,7 +2659,7 @@ window.__firestoreClinicId = '';
     if(name==='audit') renderAuditLog();
     if(name==='notifications') renderNotifications();
     if(name==='approvals'){ renderApprovals(); try{ govRenderApprovalRequests(); }catch(e){} }
-    if(name==='queue'){ try{ renderQueue(); }catch(e){} }
+    if(name==='queue'){ try{ renderDiary(); }catch(e){} }
     if(name==='packages'){ try{ renderPackages(); }catch(e){} }
     if(name==='labportal') renderLabPortal();
     if(name==='reports') openReportsTab();
@@ -7445,6 +7448,7 @@ window.__firestoreClinicId = '';
     return list.sort((a,b)=> (b.requestedAt||'') > (a.requestedAt||'') ? 1 : -1);
   }
   async function decideClinicApproval(clinicId, decision){
+    if(decision==='pending' && !confirm('ترجّع العيادة لقيد المراجعة؟ هتتوقف عن استخدام البرنامج لحد ما توافق عليها تاني.')) return;
     const registry = await fetchRegistry();
     const entry = registry.find(r=>r.clinicId===clinicId);
     if(!entry) return;
@@ -7460,8 +7464,8 @@ window.__firestoreClinicId = '';
       const mgr = clinicUsers.find(u=>u.uid===entry.uid);
       if(mgr){ mgr.approved = decision; await setClinicKV(clinicId, usersKey, JSON.stringify(clinicUsers)); }
     }catch(e){ console.warn(e); }
-    toast(decision==='approved' ? 'تم قبول العيادة' : 'تم رفض العيادة');
-    logAction(`${decision==='approved'?'قبول':'رفض'} عيادة: ${entry.clinicName}`);
+    toast(decision==='approved' ? 'تم قبول العيادة' : (decision==='rejected' ? 'تم رفض العيادة' : 'رجعت لقيد المراجعة'));
+    logAction(`${decision==='approved'?'قبول':(decision==='rejected'?'رفض':'إرجاع')} عيادة: ${entry.clinicName}`);
     renderApprovals();
     refreshApprovalsBadge();
   }
@@ -7482,7 +7486,7 @@ window.__firestoreClinicId = '';
     const registry = await fetchRegistry();
     if(!registry.length){ box.innerHTML = '<div class="empty-note">لا توجد عيادات مسجلة بعد</div>'; return; }
     const statusLabel = { pending:'قيد المراجعة', approved:'مقبولة', rejected:'مرفوضة' };
-    box.innerHTML = registry.map(r=>{
+    const cardHtml = (r, decided)=>{
       const d = new Date(r.requestedAt);
       const dateStr = isNaN(d) ? r.requestedAt : d.toLocaleString('ar-EG');
       return `
@@ -7492,16 +7496,25 @@ window.__firestoreClinicId = '';
           <div class="stat-sub">تاريخ التسجيل: ${escapeHtml(dateStr)}</div>
           <div class="approval-status ${r.status}">${statusLabel[r.status]||r.status}</div>
           <div class="approval-actions">
-            <button class="approve-btn" data-cid="${escapeHtml(r.clinicId)}" data-decision="approved">✓ قبول</button>
-            <button class="reject-btn" data-cid="${escapeHtml(r.clinicId)}" data-decision="rejected">✕ رفض</button>
+            ${decided
+              ? `<button class="approve-btn" data-cid="${escapeHtml(r.clinicId)}" data-decision="pending">↩ رجّع لقيد المراجعة</button>`
+              : `<button class="approve-btn" data-cid="${escapeHtml(r.clinicId)}" data-decision="approved">✓ قبول</button>
+                 <button class="reject-btn" data-cid="${escapeHtml(r.clinicId)}" data-decision="rejected">✕ رفض</button>`}
           </div>
         </div>
       `;
-    }).join('');
+    };
+    const pend = registry.filter(r=>r.status==='pending');
+    const done = registry.filter(r=>r.status!=='pending');
+    box.innerHTML = `<div class="stat-sub" style="margin-bottom:10px;">مستنية المراجعة: <b>${pend.length}</b> · تمت مراجعتها: <b>${done.length}</b></div>`
+      + (pend.length ? pend.map(r=>cardHtml(r,false)).join('')
+                     : '<div class="empty-note">مفيش عيادات مستنية مراجعة دلوقتي — اللي قبلتها أو رفضتها تحت في «عيادات تمت مراجعتها»</div>')
+      + (done.length ? `<div class="import-step" style="margin-top:14px;"><h3>🗂️ عيادات تمت مراجعتها (${done.length})</h3>${done.map(r=>cardHtml(r,true)).join('')}</div>` : '');
     box.querySelectorAll('.approve-btn, .reject-btn').forEach(btn=>{
       btn.addEventListener('click', ()=> decideClinicApproval(btn.dataset.cid, btn.dataset.decision));
     });
   }
+
 
   function renderAuditLog(){
     const box = document.getElementById('auditList');
@@ -7563,7 +7576,7 @@ window.__firestoreClinicId = '';
   // ================= طبقة الإدارة والرقابة (إضافات) =================
   const GOV_MODULES = [
     ['dash','الرئيسية'],['add','إضافة عملية'],['records','السجل'],['expenses','المصروفات'],
-    ['patients','المرضى'],['queue','الطابور'],['packages','الباكدجات'],['doctors','الأطباء'],
+    ['patients','المرضى'],['queue','يوميات العيادة'],['doctors','الأطباء'],
     ['labs','المعامل'],['prices','الأسعار'],['inventory','المخزن'],['reports','التقارير'],
     ['compare','مقارنات'],['import','استيراد'],['users','المستخدمون'],['audit','سجل المراجعة'],
     ['notifications','التنبيهات'],['labportal','أعمال معملي'],['approvals','الاعتمادات']
@@ -7576,7 +7589,7 @@ window.__firestoreClinicId = '';
     settings:'users', services:'prices', adjustments:'reports', invItems:'inventory', invTx:'inventory',
     plans:'patients', visits:'patients', priceHistory:'prices', labs:'labs', users:'users' };
   function govToday(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
-  const GOV_MANAGER_MODULES = ['dash','add','records','expenses','patients','queue','packages','doctors','labs',
+  const GOV_MANAGER_MODULES = ['dash','add','records','expenses','patients','queue','doctors','labs',
     'prices','inventory','reports','compare','import','users','audit','notifications','approvals'];
   function govRoleDefault(u, mod){
     if(!u) return 'none';
@@ -7867,6 +7880,102 @@ window.__firestoreClinicId = '';
     logAction(`باكدج جديد: ${name} · ${rec.name}`, { module:'packages', entity:{type:'package', id:rec.id}, after:rec });
   }
 
+
+  // ================= يوميات العيادة =================
+  let diaryDay = null;
+  const DIARY_ST = { waiting:'منتظر', in:'جوه', done:'خلص', cancelled:'ملغي' };
+  const DIARY_CHIP = { waiting:'st-جارٍ', in:'st-جارٍ', done:'st-تم', cancelled:'st-ملغي' };
+  function diaryDayInit(){ if(!diaryDay) diaryDay = govToday(); return diaryDay; }
+  function diaryShift(days){
+    diaryDayInit();
+    const d = new Date(diaryDay + 'T12:00:00');
+    d.setDate(d.getDate() + days);
+    diaryDay = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    renderDiary();
+  }
+  function diaryHm(iso){ return (iso && iso.length>=16) ? iso.slice(11,16) : ''; }
+  function diaryAppointments(day){
+    const rows = [];
+    (visits || []).forEach(v=>{
+      if(!v || v.date !== day) return;
+      const p = (patients||[]).find(x=>x.id===v.patientId);
+      rows.push({
+        time: v.time || '', src:'زيارة',
+        patient: (p && p.name) || v.patientName || '—',
+        doctor: v.doctor || '',
+        detail: v.procedures || '',
+        notes: v.notes || '',
+        status: ''
+      });
+    });
+    (queue || []).forEach(q=>{
+      if(!q || q.date !== day) return;
+      rows.push({
+        time: diaryHm(q.timeIn), src:'طابور',
+        patient: q.patientName || '—',
+        doctor: q.doctor || '',
+        detail: q.note || '',
+        notes: '',
+        status: q.status || ''
+      });
+    });
+    rows.sort((a,b)=> (a.time||'99:99') === (b.time||'99:99') ? (a.src===b.src?0:(a.src==='زيارة'?-1:1)) : ((a.time||'99:99') > (b.time||'99:99') ? 1 : -1));
+    return rows;
+  }
+  function diaryReceipts(day){ return (entries||[]).filter(e=>e && e.date===day); }
+  function renderDiary(){
+    const box = document.getElementById('diaryList');
+    if(!box) return;
+    const day = diaryDayInit();
+    const dateEl = document.getElementById('diaryDate'); if(dateEl && dateEl.value!==day) dateEl.value = day;
+    const appts = diaryAppointments(day), recs = diaryReceipts(day);
+    const totalValue = recs.reduce((s,e)=> s + (Number(e.value)||0) - (Number(e.discount)||0), 0);
+    const totalPaid  = recs.reduce((s,e)=> s + (Number(e.paid)||0), 0);
+    const waiting = appts.filter(a=>a.status==='waiting').length;
+    const sum = document.getElementById('diarySummary');
+    if(sum) sum.innerHTML = `الحالات: <b>${appts.length}</b> · في الانتظار: <b>${waiting}</b> · إيصالات اليوم: <b>${recs.length}</b> · إجمالي اليوم: <b>${fmt(totalValue)}</b> ج.م · المدفوع: <b>${fmt(totalPaid)}</b> ج.م`;
+    const apptHtml = appts.length ? appts.map(a=>`
+      <div class="approval-card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+          <div style="font-weight:900;">${a.time?('<span style="color:var(--gold,#c9a227);">'+escapeHtml(a.time)+'</span> · '):''}${escapeHtml(a.patient)}</div>
+          <span class="proc-status ${a.status?(DIARY_CHIP[a.status]||'st-جارٍ'):'st-تم'}">${a.status?(DIARY_ST[a.status]||a.status):escapeHtml(a.src)}</span>
+        </div>
+        <div class="stat-sub">${a.doctor?escapeHtml(docLabel(a.doctor))+' · ':''}${escapeHtml(a.detail||'—')}</div>
+        ${a.notes?`<div class="stat-sub" style="margin-top:4px;">${escapeHtml(a.notes)}</div>`:''}
+      </div>`).join('') : '<div class="empty-note">مفيش حجوزات أو طابور في اليوم ده</div>';
+    const recHtml = recs.length ? recs.map(e=>{
+      const net = (Number(e.value)||0) - (Number(e.discount)||0);
+      const due = net - (Number(e.paid)||0);
+      return `<div class="approval-card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+          <div style="font-weight:900;">${escapeHtml(e.patient||'')}</div>
+          <span class="proc-status ${due>0?'st-جارٍ':'st-تم'}">${due>0?('متبقي '+fmt(due)):'مدفوع'}</span>
+        </div>
+        <div class="stat-sub">${escapeHtml(e.proc||'')}${e.doctor?(' · '+escapeHtml(docLabel(e.doctor))):''}${e.receipt?(' · إيصال '+escapeHtml(String(e.receipt))):''}</div>
+        <div class="stat-sub">القيمة ${fmt(net)} ج.م · المدفوع ${fmt(Number(e.paid)||0)} ج.م</div>
+      </div>`;
+    }).join('') : '<div class="empty-note">مفيش إيصالات في اليوم ده</div>';
+    box.innerHTML = `
+      <div class="import-step" style="margin-bottom:12px;">
+        <h3>الحالات المحجوزة (${appts.length})</h3>
+        ${apptHtml}
+      </div>
+      <div class="import-step">
+        <h3>إيصالات اليوم (${recs.length})</h3>
+        ${recHtml}
+      </div>`;
+  }
+  function diaryMode(show){
+    const d = document.getElementById('diaryPane'), q = document.getElementById('queuePane');
+    const bd = document.getElementById('diaryModeBtn'), bq = document.getElementById('queueModeBtn');
+    if(!d || !q) return;
+    d.style.display = show ? 'block' : 'none';
+    q.style.display = show ? 'none' : 'block';
+    if(bd) bd.classList.toggle('gold', show);
+    if(bq) bq.classList.toggle('gold', !show);
+    if(show) renderDiary(); else renderQueue();
+  }
+
   // ---------- لوحة تعليمات الفريق ----------
   function govActiveInstruction(){
     const act = instructions.filter(i=>i && i.active!==false);
@@ -8001,6 +8110,10 @@ window.__firestoreClinicId = '';
   }
   // ربط أزرار الشاشات الجديدة (السكربت الخارجي بينده من هنا)
   window.__gov = {
+    diaryMode: show=>diaryMode(show),
+    diaryShift: d=>diaryShift(d),
+    diaryToday: ()=>{ diaryDay = govToday(); renderDiary(); },
+    diarySet: v=>{ diaryDay = v || govToday(); renderDiary(); },
     queueAdd: ()=>govQueueAdd(),
     pkgAdd: ()=>govAddPkg(),
     search: q=>govSearchRun(q)
@@ -8218,6 +8331,12 @@ window.__firestoreClinicId = '';
 (function(){
   function on(id, ev, fn){ const el = document.getElementById(id); if(el) el.addEventListener(ev, fn); }
   on('qAddBtn','click', function(){ try{ window.__gov.queueAdd(); }catch(e){ console.error(e); } });
+  on('diaryModeBtn','click', function(){ try{ window.__gov.diaryMode(true); }catch(e){ console.error(e); } });
+  on('queueModeBtn','click', function(){ try{ window.__gov.diaryMode(false); }catch(e){ console.error(e); } });
+  on('diaryPrev','click', function(){ try{ window.__gov.diaryShift(-1); }catch(e){ console.error(e); } });
+  on('diaryNext','click', function(){ try{ window.__gov.diaryShift(1); }catch(e){ console.error(e); } });
+  on('diaryToday','click', function(){ try{ window.__gov.diaryToday(); }catch(e){ console.error(e); } });
+  on('diaryDate','change', function(e){ try{ window.__gov.diarySet(e.target.value); }catch(err){ console.error(err); } });
   on('pkAddBtn','click', function(){ try{ window.__gov.pkgAdd(); }catch(e){ console.error(e); } });
   on('govSearchInput','input', function(e){ try{ window.__gov.search(e.target.value); }catch(err){ console.error(err); } });
   document.addEventListener('click', function(e){
