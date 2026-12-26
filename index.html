@@ -513,6 +513,42 @@
   .footer-line{width:36px;height:2px;background:var(--gold);margin:0 auto 14px;border-radius:2px;opacity:.6;}
   .app-footer p{margin:2px 0;color:var(--ink-soft);font-size:10.5px;line-height:1.7;}
   .app-footer p.footer-name{color:var(--gold);font-weight:900;font-size:13px;margin-top:2px;}
+
+.gov-perms{margin:8px 0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 12px;}
+.gov-perms summary{cursor:pointer;font-weight:800;font-size:13.5px;color:var(--gold);}
+.gov-perms-body{margin-top:10px;}
+.gov-rows{display:flex;flex-direction:column;gap:6px;}
+.gov-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+.gov-row-name{font-size:13px;}
+.gov-seg{display:flex;gap:4px;}
+.gov-lvl{font-family:inherit;font-size:12px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;min-height:34px;}
+.gov-lvl.on{background:var(--gold);color:#1b1a16;border-color:var(--gold);font-weight:800;}
+.gov-tag{font-size:10.5px;padding:2px 6px;border-radius:6px;background:rgba(201,162,39,.18);color:var(--gold);border:1px solid rgba(201,162,39,.35);}
+.gov-h{margin:14px 0 6px;font-size:12.5px;color:var(--gold);}
+.gov-grant-list{margin-top:8px;display:flex;flex-direction:column;gap:6px;}
+.gov-grant-item{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;padding:6px 8px;border:1px dashed var(--line);border-radius:8px;}
+.gov-days{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;}
+.gov-day{font-size:12px;display:flex;align-items:center;gap:4px;}
+.gov-toggle{font-size:12.5px;display:flex;align-items:center;gap:8px;margin:6px 0;}
+.gov-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:10px;}
+.gov-diff{margin-top:6px;}
+.gov-diff summary{cursor:pointer;font-size:12px;color:var(--gold);}
+.gov-diff-row{display:grid;grid-template-columns:110px 1fr 1fr;gap:6px;font-size:11.5px;padding:4px 0;border-bottom:1px dashed var(--line);}
+.gov-diff-k{color:var(--muted,#8b8b8b);}
+.gov-diff-b{color:#d98b8b;word-break:break-word;}
+.gov-diff-a{color:#8fd18f;word-break:break-word;}
+.gov-reason{margin-top:4px;font-size:12px;color:var(--gold);}
+#govShiftBar{display:none;background:rgba(201,162,39,.14);border:1px solid rgba(201,162,39,.4);color:var(--gold);padding:8px 12px;border-radius:10px;margin:8px 12px;font-size:12.5px;text-align:center;}
+
+
+#govSearchWrap{position:relative;display:flex;align-items:center;gap:6px;margin:6px 0;}
+#govSearchInput{flex:1;min-height:38px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-family:inherit;font-size:13px;}
+#govSearchResults{display:none;position:absolute;top:100%;right:0;left:0;z-index:60;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:6px;max-height:320px;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.4);}
+.gov-sr{display:flex;flex-direction:column;gap:2px;width:100%;text-align:right;background:transparent;border:none;border-bottom:1px solid var(--line);padding:10px 12px;color:var(--ink);font-family:inherit;cursor:pointer;min-height:44px;}
+.gov-sr b{font-size:13px;}
+.gov-sr span{font-size:11px;color:var(--ink-soft);}
+#govCreditWarn{display:none;margin:6px 0;padding:8px 10px;border-radius:10px;background:rgba(217,139,139,.12);border:1px solid rgba(217,139,139,.4);color:#e8b3b3;font-size:12px;}
+
 </style>
 
 <style>
@@ -665,10 +701,12 @@ img,canvas,table{max-width:100%;}
     <div class="topbar-tagline">برنامج متكامل لإدارة حسابات عيادات الأسنان — يحسب نسب الأطباء والمعامل تلقائيًا، ويساعدك تتابع اتجاه نمو العيادة شهرًا بعد شهر</div>
     <div id="dzIosInstall">ثبّت التطبيق على الشاشة الرئيسية: من زر المشاركة ⬆️ في سفاري ← «إضافة إلى الشاشة الرئيسية».</div>
     <div class="topbar-sub" id="topbarSub">جاري تحميل البيانات…</div>
+    <div id="govSearchWrap"><input type="search" id="govSearchInput" placeholder="🔍 بحث سريع: مريض · رقم طبي · إيصال" autocomplete="off"><div id="govSearchResults"></div></div>
     <div class="topbar-user" id="topbarUser" style="display:none;"></div>
   </div>
   <div id="pendingBanner" style="display:none;"></div>
 <div id="offlineBar" style="display:none;"></div>
+<div id="govShiftBar"></div>
 
   <div class="tabs">
     <button class="tab-btn active" data-view="dash">الرئيسية</button>
@@ -685,12 +723,15 @@ img,canvas,table{max-width:100%;}
     <button class="tab-btn" data-view="import">استيراد</button>
     <button class="tab-btn" data-view="users">المستخدمون</button>
     <button class="tab-btn" data-view="audit">سجل النشاط</button>
+    <button class="tab-btn" data-view="queue">الطابور</button>
+    <button class="tab-btn" data-view="packages">الباكدجات</button>
     <button class="tab-btn" data-view="labportal">أعمال معملي</button>
     <button class="tab-btn" data-view="approvals">الموافقات <span id="approvalsBadge" class="notif-badge" style="display:none;position:static;margin-right:2px;"></span></button>
   </div>
 
   <!-- DASHBOARD -->
   <div class="view active" id="view-dash">
+    <div id="govInstructionsCard"></div>
     <h2 class="section-title">نظرة عامة</h2>
     <div class="period-row">
       <select id="periodSelect"></select>
@@ -755,6 +796,7 @@ img,canvas,table{max-width:100%;}
         <input type="text" id="fPatient" required placeholder="اكتب اسم المريض" list="patientsDatalist" autocomplete="off">
         <datalist id="patientsDatalist"></datalist>
         <div class="patient-status" id="patientStatus"></div>
+        <div id="govCreditWarn"></div>
         <div id="similarList"></div>
         <div id="outstandingList"></div>
       </div>
@@ -1206,10 +1248,60 @@ img,canvas,table{max-width:100%;}
     <div id="usersList"></div>
   </div>
 
+
+  <!-- QUEUE -->
+  <div class="view" id="view-queue">
+    <h2 class="section-title">طابور اليوم</h2>
+    <div class="stat-sub" style="margin-bottom:12px;">مين منتظر دلوقتي، ومين جوه، ومين خلص — بوقت الانتظار. الطابور بيبدأ من أول اليوم وبينتهي آخره.</div>
+    <div class="import-step">
+      <h3>إضافة للطابور</h3>
+      <div class="row2">
+        <div class="field"><label>اسم المريض</label><input type="text" id="qPatient" list="patientsDatalist" placeholder="اكتب اسم المريض" autocomplete="off"></div>
+        <div class="field"><label>الطبيب</label><select id="qDoctor"><option value="">—</option></select></div>
+      </div>
+      <div class="field"><label>ملاحظة (اختياري)</label><input type="text" id="qNote" maxlength="120" placeholder="مثال: مستعجل / جاي يستلم"></div>
+      <button class="btn-primary" id="qAddBtn">➕ ضيف للطابور</button>
+    </div>
+    <div id="queueStats" class="stat-sub" style="margin:10px 0;"></div>
+    <div id="queueList"></div>
+  </div>
+
+  <!-- PACKAGES -->
+  <div class="view" id="view-packages">
+    <h2 class="section-title">الباكدجات</h2>
+    <div class="stat-sub" style="margin-bottom:12px;">باكدج مدفوع مقدمًا برصيد جلسات — كل جلسة بتتخصم من الرصيد، والمتبقي بيتحسب لوحده.</div>
+    <div class="import-step">
+      <h3>باكدج جديد</h3>
+      <div class="row2">
+        <div class="field"><label>المريض</label><input type="text" id="pkPatient" list="patientsDatalist" placeholder="اسم المريض" autocomplete="off"></div>
+        <div class="field"><label>اسم الباكدج</label><input type="text" id="pkName" maxlength="80" placeholder="مثال: تقويم ١٢ جلسة"></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label>عدد الجلسات</label><input type="number" id="pkSessions" min="1" step="1" value="1"></div>
+        <div class="field"><label>السعر (ج.م)</label><input type="number" id="pkPrice" min="0" step="1" value="0"></div>
+        <div class="field"><label>المدفوع (ج.م)</label><input type="number" id="pkPaid" min="0" step="1" value="0"></div>
+      </div>
+      <button class="btn-primary" id="pkAddBtn">➕ حفظ الباكدج</button>
+    </div>
+    <div id="pkgsList"></div>
+  </div>
+
   <!-- AUDIT LOG -->
   <div class="view" id="view-audit">
     <h2 class="section-title">سجل النشاط</h2>
     <div class="stat-sub" style="margin-bottom:12px;">آخر العمليات الحساسة (حذف، تعديل نسب، مستخدمين) مع اسم من نفذها ووقتها. للمراجعة فقط.</div>
+    <div class="stat-sub" style="margin-bottom:12px;">سجل مراجعة مايتعدلش ولا يتحذف: مين عمل إيه، ووقتها، والقيمة قبل وبعد، والسبب لو موجود. للمراجعة فقط.</div>
+    <div class="gov-filters">
+      <div class="field"><select id="auditModuleFilter"><option value="">كل الموديولات</option></select></div>
+      <div class="field"><select id="auditUserFilter"><option value="">كل المستخدمين</option></select></div>
+      <div class="field"><input type="date" id="auditFrom"></div>
+      <div class="field"><input type="date" id="auditTo"></div>
+    </div>
+    <div class="inline-add" style="margin-bottom:10px;">
+      <button class="btn-mini" id="auditExportBtn">⬇ تصدير السجل (JSON)</button>
+      <button class="btn-mini" id="auditClearFilters">مسح الفلاتر</button>
+    </div>
+    <div id="auditCount" class="stat-sub" style="margin-bottom:8px;"></div>
     <div id="auditList"></div>
   </div>
 
@@ -1249,7 +1341,10 @@ img,canvas,table{max-width:100%;}
 
   <!-- APPROVALS (supervisor only) -->
   <div class="view" id="view-approvals">
-    <h2 class="section-title">موافقات العيادات</h2>
+    <h2 class="section-title">طلبات الاعتماد</h2>
+    <div class="stat-sub" style="margin-bottom:12px;">أي تعديل أو حذف من موظف مفعّل عليه «مستني اعتماد» بيقف هنا لحد ما توافق أو ترفض. القديم مش بيتغيّر غير بعد موافقتك.</div>
+    <div id="govApprovalsList"></div>
+    <h2 class="section-title" style="margin-top:22px;">موافقات العيادات</h2>
     <div class="stat-sub" style="margin-bottom:12px;">كل عيادة جديدة بتتسجل لازم توافق عليها الأول قبل ما مديرها يقدر يشوف الدخل أو الحالات.</div>
     <div id="approvalsList"></div>
   </div>
@@ -1452,7 +1547,9 @@ window.__firestoreClinicId = '';
       adjustments:`dz-${clinicCode}-adjustments`, users:`dz-${clinicCode}-users`, audit:`dz-${clinicCode}-audit`,
       notifications:`dz-${clinicCode}-notifications`, expenses:`dz-${clinicCode}-expenses`,
       inventoryItems:`dz-${clinicCode}-inventoryItems`, inventoryTx:`dz-${clinicCode}-inventoryTx`,
-      treatmentPlans:`dz-${clinicCode}-treatmentPlans`, visits:`dz-${clinicCode}-visits`, priceHistory:`dz-${clinicCode}-priceHistory`
+      treatmentPlans:`dz-${clinicCode}-treatmentPlans`, visits:`dz-${clinicCode}-visits`, priceHistory:`dz-${clinicCode}-priceHistory`,
+      queue:`dz-${clinicCode}-queue`, packages:`dz-${clinicCode}-packages`,
+      instructions:`dz-${clinicCode}-instructions`, approvalReqs:`dz-${clinicCode}-approvalReqs`
     };
   }
   function sanitizeClinicCode(raw){
@@ -1489,9 +1586,9 @@ window.__firestoreClinicId = '';
     }
   }
   const ROLE_TABS = {
-    manager: ['dash','add','records','expenses','patients','doctors','labs','prices','inventory','reports','compare','import','users','audit','notifications'],
-    doctor: ['dash','add','records','patients','compare'],
-    reception: ['add','records','expenses','patients'],
+    manager: ['dash','add','records','expenses','patients','queue','packages','doctors','labs','prices','inventory','reports','compare','import','users','audit','notifications','approvals'],
+    doctor: ['dash','add','records','patients','queue','packages','compare'],
+    reception: ['add','records','expenses','patients','queue','packages'],
     purchasing: ['inventory'],
     inventory: ['inventory'],
     lab: ['labportal']
@@ -1516,11 +1613,15 @@ window.__firestoreClinicId = '';
   }
   function allowedTabs(){
     if(!currentUser) return [];
+    const pending = currentUser.role==='manager' && currentUser.approved && currentUser.approved!=='approved';
     let tabs;
-    if(currentUser.role==='manager' && currentUser.approved && currentUser.approved!=='approved'){
+    if(pending){
       tabs = PENDING_MANAGER_TABS.slice();
     } else {
       tabs = (ROLE_TABS[currentUser.role]||[]).slice();
+      // الصلاحيات لكل موديول + المنح المؤقتة (إضافة تابات مسموحة، مش إخفاء تابات الدور)
+      GOV_MODULES.forEach(m=>{ if(govPerm(currentUser, m[0])!=='none' && tabs.indexOf(m[0])<0) tabs.push(m[0]); });
+      tabs = tabs.filter(t=> govPerm(currentUser, t)!=='none');
     }
     if(currentUser.email && currentUser.email.toLowerCase()===SUPERVISOR_EMAIL && !tabs.includes('approvals')){
       tabs.push('approvals');
@@ -1528,10 +1629,18 @@ window.__firestoreClinicId = '';
     return tabs;
   }
 
-  async function logAction(action){
+  async function logAction(action, opts){
     if(currentUser && currentUser.role==='lab') return;
-    auditLog.unshift({ id: genId(), ts: new Date().toISOString(), user: currentUser?currentUser.name:'—', uid: currentUser?(currentUser.uid||currentUser.id||''):'', role: currentUser?currentUser.role:'', action });
-    if(auditLog.length>300) auditLog = auditLog.slice(0,300);
+    opts = opts || {};
+    const rec = { id: genId(), ts: new Date().toISOString(), user: currentUser?currentUser.name:'—',
+      uid: currentUser?(currentUser.uid||currentUser.id||''):'', role: currentUser?currentUser.role:'', action };
+    if(opts.module) rec.module = opts.module;
+    if(opts.entity) rec.entity = opts.entity;
+    if(opts.before !== undefined) rec.before = opts.before;
+    if(opts.after !== undefined) rec.after = opts.after;
+    if(opts.reason) rec.reason = opts.reason;
+    auditLog.unshift(rec);
+    if(auditLog.length>2000) auditLog = auditLog.slice(0,2000);
     await saveColl('audit', true);
   }
 
@@ -1686,12 +1795,16 @@ window.__firestoreClinicId = '';
     visits:        { arr:()=>visits,         set:v=>{ visits = v; },         blob:()=>K.visits },
     priceHistory:  { arr:()=>priceHistory,   set:v=>{ priceHistory = v; },   blob:()=>K.priceHistory, byTs:true, limit:500, noDelete:true },
     notifications: { arr:()=>notifications,  set:v=>{ notifications = v; },  blob:()=>K.notifications, byTs:true, limit:200, noDelete:true },
-    audit:         { arr:()=>auditLog,       set:v=>{ auditLog = v; },       blob:()=>K.audit,         byTs:true, limit:300, noDelete:true }
+    audit:         { arr:()=>auditLog,       set:v=>{ auditLog = v; },       blob:()=>K.audit,         byTs:true, limit:2000, noDelete:true },
+    queue:         { arr:()=>queue,          set:v=>{ queue = v; },          blob:()=>K.queue },
+    packages:      { arr:()=>pkgList,        set:v=>{ pkgList = v; },        blob:()=>K.packages },
+    instructions:  { arr:()=>instructions,   set:v=>{ instructions = v; },   blob:()=>K.instructions, byTs:true, limit:100 },
+    approvalReqs:  { arr:()=>approvalReqs,   set:v=>{ approvalReqs = v; },   blob:()=>K.approvalReqs, byTs:true, limit:300 }
   };
   function readableDocCollections(){
     const role = currentUser ? currentUser.role : '';
     if(role==='manager') return (currentUser.approved && currentUser.approved!=='approved') ? ['services'] : Object.keys(DOC_COLLECTIONS);
-    if(role==='doctor' || role==='reception') return ['entries','patients','expenses','plans','services','visits'];
+    if(role==='doctor' || role==='reception') return ['entries','patients','expenses','plans','services','visits','queue','packages','instructions'];
     if(role==='inventory' || role==='purchasing') return ['invItems','invTx'];
     return [];
   }
@@ -1794,6 +1907,8 @@ window.__firestoreClinicId = '';
     return docChain[name];
   }
   async function saveColl(name, quiet){
+    const __blk2 = govWriteBlocked(GOV_KEY_MODULE[name] || '');
+    if(__blk2){ if(!quiet) toast(__blk2); return false; }
     if(docMode) return saveCollection(name, quiet);
     const spec = DOC_COLLECTIONS[name];
     return saveBlob(spec.blob(), spec.arr(), quiet);
@@ -2452,6 +2567,8 @@ window.__firestoreClinicId = '';
 
   // كل دوال الحفظ بترجّع true لو نجحت و false لو فشلت (عشان نتراجع ونبلّغ المستخدم بدل ما نقول "تم" غلط)
   async function saveBlob(key, value, quiet){
+    const __blk = govWriteBlocked(govModuleForKey(key));
+    if(__blk){ if(!quiet) toast(__blk); return false; }
     try{ await window.storage.set(key, JSON.stringify(value), SHARED); return true; }
     catch(e){ console.error(e); if(!quiet) toast('تعذر الحفظ — التغيير ما اتسجلش. راجع الاتصال أو الصلاحيات'); return false; }
   }
@@ -2489,7 +2606,8 @@ window.__firestoreClinicId = '';
     return orderedNames.find(n=>allowed.includes(n)) || '';
   }
   function switchTab(name){
-    if(currentUser && !allowedTabs().includes(name)) return;   // مفيش دخول لصفحة مش مسموحة لدورك
+    if(currentUser && !allowedTabs().includes(name)) return;
+    try{ govRefreshShiftBanner(); }catch(e){}   // مفيش دخول لصفحة مش مسموحة لدورك
     document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('active', b.dataset.view===name));
     document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active', v.id==='view-'+name));
     if(name==='dash') renderDashboard();
@@ -2503,7 +2621,9 @@ window.__firestoreClinicId = '';
     if(name==='users') renderUsers();
     if(name==='audit') renderAuditLog();
     if(name==='notifications') renderNotifications();
-    if(name==='approvals') renderApprovals();
+    if(name==='approvals'){ renderApprovals(); try{ govRenderApprovalRequests(); }catch(e){} }
+    if(name==='queue'){ try{ renderQueue(); }catch(e){} }
+    if(name==='packages'){ try{ renderPackages(); }catch(e){} }
     if(name==='labportal') renderLabPortal();
     if(name==='reports') openReportsTab();
   }
@@ -2923,6 +3043,10 @@ window.__firestoreClinicId = '';
 
   document.getElementById('entryForm').addEventListener('submit', async function(e){
     e.preventDefault();
+    if(currentUser){
+      const __blk3 = govWriteBlocked('records');
+      if(__blk3){ toast(__blk3); return; }
+    }
     if(!doctors.length){ toast('أضف طبيبًا من تبويب "الأطباء" أولاً'); return; }
     const patientName = document.getElementById('fPatient').value.trim();
     const medNum = document.getElementById('fMedNum').value.trim();
@@ -2997,6 +3121,13 @@ window.__firestoreClinicId = '';
     }
 
     let wasEdit = false;
+    const __beforeEntry = editingId ? JSON.parse(JSON.stringify(entries.find(x=>x.id===editingId)||null)) : null;
+    if(editingId && currentUser && currentUser.needApproval && currentUser.role!=='manager'){
+      await govQueueApproval('entry-edit', { entityId:editingId, before:__beforeEntry, after:Object.assign({ id: editingId }, data), label:'إيصال ' + (data.receipt||'') + ' · ' + data.patient });
+      toast('طلب التعديل اترفع لاعتماد المدير — الإيصال زي ما هو لحد الموافقة');
+      clearPhotoState();
+      return;
+    }
     if(editingId){
       const idx = entries.findIndex(x=>x.id===editingId);
       if(idx>-1) entries[idx] = Object.assign({ id: editingId }, applyEntryAudit(data, entries[idx]));
@@ -3025,7 +3156,7 @@ window.__firestoreClinicId = '';
     renderCompareRangeOptions();
     renderCompareChart();
     document.getElementById('topbarSub').textContent = 'عدد العمليات المسجلة: ' + entries.length;
-    logAction(`${wasEdit?'تعديل':(wasContinuation?'إيصال مرتبط':'إضافة')} إيصال: ${data.patient} · ${data.proc} · ${fmt(data.paid)} ج.م`);
+    logAction(`${wasEdit?'تعديل':(wasContinuation?'إيصال مرتبط':'إضافة')} إيصال: ${data.patient} · ${data.proc} · ${fmt(data.paid)} ج.م`, wasEdit ? { module:'records', entity:{type:'entry', id:editingId}, before:__beforeEntry, after:Object.assign({id:editingId}, data) } : { module:'records' });
     if(wasContinuation){
       const who = currentUser ? currentUser.name : '—';
       notifyManagers(`${who} سجّل إيصال مرتبط بـ "${data.proc}" للمريض ${data.patient} · ${fmt(data.paid)} ج.م`);
@@ -3071,6 +3202,11 @@ window.__firestoreClinicId = '';
 
   async function deleteEntry(id){
     const removed = entries.find(x=>x.id===id);
+    if(currentUser && currentUser.needApproval && currentUser.role!=='manager'){
+      await govQueueApproval('entry-delete', { entityId:id, before:removed, after:null, label:'إيصال ' + (removed?removed.receipt:'') + ' · ' + (removed?removed.patient:'') });
+      toast('طلب الحذف اترفع لاعتماد المدير');
+      return;
+    }
     const linkedCount = removed ? entries.filter(x=>x.groupId===removed.id).length : 0;
     if(removed && !confirm(`تأكيد حذف إيصال ${removed.patient} · ${removed.proc} · ${fmt(removed.paid)} ج.م؟ الحذف نهائي.` + (linkedCount ? `\n\nتنبيه: فيه ${linkedCount} إيصال مرتبط بالإجراء ده، وهيفضلوا بدون أصل (المتبقي هيتأثر).` : ''))) return;
     const snapDel = JSON.stringify(entries);
@@ -3312,6 +3448,7 @@ window.__firestoreClinicId = '';
 
   // ---------- Dashboard ----------
   function renderDashboard(){
+    try{ govRenderInstructions(); }catch(e){}
     const scoped = entriesInPeriod(selectedPeriod);
     const totalIncome = scoped.reduce((s,e)=>s+e.paid,0);
     const totalOutstanding = scoped.reduce((s,e)=>s+(e.value-(e.discount||0)-e.paid),0);
@@ -3636,11 +3773,22 @@ window.__firestoreClinicId = '';
     if(delBtn){
       const x = expenses.find(v=>v.id===delBtn.dataset.id);
       if(!x) return;
-      if(!confirm(`تأكيد حذف مصروف ${x.category} بقيمة ${fmt(x.amount)} ج.م؟`)) return;
+      if(currentUser && currentUser.needApproval && currentUser.role!=='manager'){
+        const r0 = prompt('سبب إلغاء المصروف (مطلوب)؟');
+        if(r0===null) return;
+        if(!r0.trim()){ toast('لازم تكتب سبب الإلغاء'); return; }
+        govQueueApproval('expense-delete', { entityId:x.id, before:x, after:null, reason:r0.trim(), label:x.category + ' · ' + fmt(x.amount) + ' ج.م' })
+          .then(()=>toast('طلب الإلغاء اترفع لاعتماد المدير'));
+        return;
+      }
+      const expReason = prompt(`سبب إلغاء المصروف ${x.category} · ${fmt(x.amount)} ج.م؟ (مطلوب — بيتسجل في سجل المراجعة)`);
+      if(expReason===null) return;
+      if(!expReason.trim()){ toast('لازم تكتب سبب الإلغاء'); return; }
       const snapExpDel = JSON.stringify(expenses);
       expenses = expenses.filter(v=>v.id!==delBtn.dataset.id);
       saveExpenses().then(ok=>{
-        if(!ok) expenses = JSON.parse(snapExpDel); else logAction(`حذف مصروف: ${x.category} · ${fmt(x.amount)} ج.م`);
+        if(!ok) expenses = JSON.parse(snapExpDel);
+        else logAction(`إلغاء مصروف: ${x.category} · ${fmt(x.amount)} ج.م`, { module:'expenses', entity:{type:'expense', id:x.id}, before:x, reason:expReason.trim() });
         renderExpenses(); renderDashboard();
       });
       return;
@@ -6130,6 +6278,7 @@ window.__firestoreClinicId = '';
     const body = document.getElementById('planModalBody');
     body.innerHTML = `
       <button class="btn-mini" id="backToPlansListBtn" style="margin-bottom:12px;">◀ رجوع للقائمة</button>
+      ${govPlanVersionsHtml(d)}
       <div class="row2">
         <div class="field" style="margin-bottom:8px;"><input type="date" id="planDate" value="${d.date}"></div>
         <div class="field" style="margin-bottom:8px;"><select id="planDoctor"><option value="">اختر الطبيب</option>${planDoctorOptionsHtml(d.doctor)}</select></div>
@@ -6232,6 +6381,9 @@ window.__firestoreClinicId = '';
     };
     let dentition = 'adult', chosenProc = PLAN_PROCS[0], chosenStatus = TOOTH_STATUS[0];
     const selectedTeeth = new Set();
+    body.querySelectorAll('.gov-ver-restore').forEach(b=>{
+      b.addEventListener('click', ()=> govRestorePlanVersion(Number(b.dataset.i)));
+    });
     if(!currentPlanDraft.teeth) currentPlanDraft.teeth = [];
     function toothGridHtml(list){
       return `<div class="tooth-grid" style="grid-template-columns:repeat(${list.length},1fr);">` + list.map(t=>{
@@ -6342,10 +6494,24 @@ window.__firestoreClinicId = '';
       currentPlanDraft.notes = document.getElementById('planNotes').value.trim();
       currentPlanDraft.paid = parseFloat(document.getElementById('planPaid').value)||0;
       const snapPlans = JSON.stringify(treatmentPlans), wasNewPlan = !currentPlanDraft.id;
+      if(currentPlanDraft.id && currentUser && currentUser.needApproval && currentUser.role!=='manager'){
+        const before0 = JSON.parse(JSON.stringify(treatmentPlans.find(p=>p.id===currentPlanDraft.id)||null));
+        await govQueueApproval('plan-edit', { entityId:currentPlanDraft.id, before:before0, after:JSON.parse(JSON.stringify(currentPlanDraft)), label:'خطة ' + currentPlanDraft.patientName });
+        toast('طلب تعديل الخطة اترفع لاعتماد المدير');
+        closePlanModal();
+        return;
+      }
       if(currentPlanDraft.id){
         const idx = treatmentPlans.findIndex(p=>p.id===currentPlanDraft.id);
+        const beforePlan = idx>-1 ? JSON.parse(JSON.stringify(treatmentPlans[idx])) : null;
+        if(beforePlan){
+          const vers = (beforePlan.versions||[]).slice();
+          const snap = JSON.parse(JSON.stringify(beforePlan)); delete snap.versions;
+          vers.unshift({ v: vers.length+1, ts: new Date().toISOString(), by: currentUser?currentUser.name:'—', snapshot: snap });
+          currentPlanDraft.versions = vers.slice(0,30);
+        }
         if(idx>-1) treatmentPlans[idx] = currentPlanDraft;
-        logAction(`تعديل خطة علاج: ${currentPlanDraft.patientName}`);
+        logAction(`تعديل خطة علاج: ${currentPlanDraft.patientName}`, { module:'patients', entity:{type:'plan', id:currentPlanDraft.id}, before:beforePlan, after:currentPlanDraft });
       } else {
         currentPlanDraft.id = genId();
         currentPlanDraft.createdBy = currentUser?currentUser.name:'—';
@@ -7284,14 +7450,557 @@ window.__firestoreClinicId = '';
   function renderAuditLog(){
     const box = document.getElementById('auditList');
     if(!box) return;
-    if(!auditLog.length){ box.innerHTML = '<div class="empty-note">لا يوجد نشاط مسجل بعد</div>'; return; }
-    box.innerHTML = auditLog.slice(0,150).map(a=>{
+    const modSel = document.getElementById('auditModuleFilter');
+    const usrSel = document.getElementById('auditUserFilter');
+    if(modSel && modSel.options.length<=1){
+      GOV_MODULES.forEach(m=>{ const o=document.createElement('option'); o.value=m[0]; o.textContent=m[1]; modSel.appendChild(o); });
+    }
+    if(usrSel && usrSel.options.length<=1){
+      Array.from(new Set(auditLog.map(a=>a.user).filter(Boolean))).forEach(n=>{ const o=document.createElement('option'); o.value=n; o.textContent=n; usrSel.appendChild(o); });
+    }
+    if(!box.dataset.wired){
+      box.dataset.wired = '1';
+      ['auditModuleFilter','auditUserFilter','auditFrom','auditTo'].forEach(id=>{
+        const el = document.getElementById(id);
+        if(el) el.addEventListener('change', renderAuditLog);
+      });
+      const ex = document.getElementById('auditExportBtn');
+      if(ex) ex.addEventListener('click', ()=>{
+        const blob = new Blob([JSON.stringify(auditLog,null,2)], {type:'application/json'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = 'audit-' + govToday() + '.json'; a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href), 3000);
+      });
+      const cl = document.getElementById('auditClearFilters');
+      if(cl) cl.addEventListener('click', ()=>{
+        ['auditModuleFilter','auditUserFilter','auditFrom','auditTo'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+        renderAuditLog();
+      });
+    }
+    const mf = modSel ? modSel.value : '', uf = usrSel ? usrSel.value : '';
+    const df = (document.getElementById('auditFrom')||{}).value || '', dt = (document.getElementById('auditTo')||{}).value || '';
+    const list = auditLog.filter(a=>{
+      if(mf && a.module!==mf) return false;
+      if(uf && a.user!==uf) return false;
+      const day = (a.ts||'').slice(0,10);
+      if(df && day < df) return false;
+      if(dt && day > dt) return false;
+      return true;
+    });
+    const cnt = document.getElementById('auditCount');
+    if(cnt) cnt.textContent = 'عدد الحركات: ' + list.length + ' من ' + auditLog.length;
+    if(!list.length){ box.innerHTML = '<div class="empty-note">مفيش حركات مطابقة</div>'; return; }
+    box.innerHTML = list.slice(0,200).map(a=>{
       const d = new Date(a.ts);
       const dateStr = isNaN(d) ? a.ts : d.toLocaleString('ar-EG');
-      return `<div class="audit-item"><div class="a-top"><span class="a-user">${escapeHtml(a.user)} (${ROLE_LABEL[a.role]||a.role})</span><span>${escapeHtml(dateStr)}</span></div>${escapeHtml(a.action)}</div>`;
+      const diff = govDiff(a.before, a.after);
+      return `<div class="audit-item">
+        <div class="a-top"><span class="a-user">${escapeHtml(a.user||'—')} (${ROLE_LABEL[a.role]||a.role||'—'})</span><span>${escapeHtml(dateStr)}</span></div>
+        <div>${escapeHtml(a.action||'')}${a.module?` <span class="gov-tag">${GOV_LABEL[a.module]||a.module}</span>`:''}</div>
+        ${a.reason?`<div class="gov-reason">السبب: ${escapeHtml(a.reason)}</div>`:''}
+        ${diff?`<details class="gov-diff"><summary>قبل / بعد</summary>${diff}</details>`:''}
+      </div>`;
     }).join('');
   }
 
+
+  // ================= طبقة الإدارة والرقابة (إضافات) =================
+  const GOV_MODULES = [
+    ['dash','الرئيسية'],['add','إضافة عملية'],['records','السجل'],['expenses','المصروفات'],
+    ['patients','المرضى'],['queue','الطابور'],['packages','الباكدجات'],['doctors','الأطباء'],
+    ['labs','المعامل'],['prices','الأسعار'],['inventory','المخزن'],['reports','التقارير'],
+    ['compare','مقارنات'],['import','استيراد'],['users','المستخدمون'],['audit','سجل المراجعة'],
+    ['notifications','التنبيهات'],['labportal','أعمال معملي'],['approvals','الاعتمادات']
+  ];
+  const GOV_LABEL = (function(){ const o={}; GOV_MODULES.forEach(m=>o[m[0]]=m[1]); return o; })();
+  const GOV_LEVEL = { none:0, view:1, edit:2 };
+  const GOV_LEVEL_AR = { none:'مخفي', view:'يشوف', edit:'يعدل' };
+  const GOV_DAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+  const GOV_KEY_MODULE = { entries:'records', patients:'patients', expenses:'expenses', doctors:'doctors',
+    settings:'users', services:'prices', adjustments:'reports', invItems:'inventory', invTx:'inventory',
+    plans:'patients', visits:'patients', priceHistory:'prices', labs:'labs', users:'users' };
+  function govToday(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  const GOV_MANAGER_MODULES = ['dash','add','records','expenses','patients','queue','packages','doctors','labs',
+    'prices','inventory','reports','compare','import','users','audit','notifications','approvals'];
+  function govRoleDefault(u, mod){
+    if(!u) return 'none';
+    if(u.role==='manager') return GOV_MANAGER_MODULES.indexOf(mod)>=0 ? 'edit' : 'none';
+    const t = ROLE_TABS[u.role] || [];
+    return t.includes(mod) ? 'edit' : 'none';
+  }
+  function govBaseLevel(u, mod){
+    const p = (u && u.perms) ? u.perms[mod] : null;
+    if(p && GOV_LEVEL[p]!==undefined) return p;
+    return govRoleDefault(u, mod);
+  }
+  function govGrant(u, mod){
+    if(!u || !Array.isArray(u.grants)) return null;
+    const g = u.grants.find(x=>x && x.module===mod);
+    if(!g) return null;
+    if(g.until && g.until < govToday()) return null;
+    return g;
+  }
+  function govPerm(u, mod){
+    if(!u) return 'none';
+    if(u.role==='manager' && mod==='users') return 'edit';   // قفل أمان: المدير مايقفلش نفسه بره المستخدمين
+    let lvl = GOV_LEVEL[govBaseLevel(u, mod)];
+    if(lvl===undefined) lvl = 0;
+    const g = govGrant(u, mod);
+    if(g){ const gl = GOV_LEVEL[g.level]; if(gl!==undefined && gl>lvl) lvl = gl; }
+    return lvl>=2 ? 'edit' : (lvl===1 ? 'view' : 'none');
+  }
+  function canWrite(mod){ return !!currentUser && govPerm(currentUser, mod)==='edit'; }
+  function govModuleForKey(key){
+    const tail = String(key||'').split('-').pop();
+    return GOV_KEY_MODULE[tail] || '';
+  }
+  function shiftBlocked(u){
+    u = u || currentUser;
+    if(!u || !u.shift || !u.shift.on) return false;
+    if(u.role==='manager') return false;
+    const now = new Date(), day = now.getDay();
+    if(Array.isArray(u.shift.days) && u.shift.days.length && u.shift.days.indexOf(day)<0) return true;
+    const hm = String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+    const from = u.shift.from || '00:00', to = u.shift.to || '23:59';
+    if(from <= to) return !(hm>=from && hm<=to);
+    return !(hm>=from || hm<=to);
+  }
+  function govWriteBlocked(mod){
+    if(!mod || !currentUser) return '';
+    if(currentUser.role==='lab' && (mod==='labs' || mod==='labportal')) return '';   // بوابة المعمل بتكتب في نفسها
+    if(govPerm(currentUser, mod)!=='edit') return 'مفيش صلاحية تعديل في «'+(GOV_LABEL[mod]||mod)+'» — كلّم المدير';
+    if(shiftBlocked(currentUser)) return 'بره شيفت العمل — القراءة مسموحة والتعديل لأ';
+    return '';
+  }
+  function govRefreshShiftBanner(){
+    const el = document.getElementById('govShiftBar');
+    if(!el) return;
+    if(shiftBlocked(currentUser)){
+      el.style.display = 'block';
+      el.textContent = '🌙 إنت بره شيفت العمل — التطبيق للقراءة بس دلوقتي.';
+    } else { el.style.display = 'none'; }
+  }
+  // ملخص فرق بسيط للعرض في سجل المراجعة
+  function govDiff(before, after){
+    if(before===undefined && after===undefined) return '';
+    const keys = new Set([].concat(Object.keys(before||{}), Object.keys(after||{})));
+    const skip = { id:1, _c:1, createdAt:1, createdBy:1, updatedAt:1 };
+    const rows = [];
+    keys.forEach(k=>{
+      if(skip[k]) return;
+      const b = before ? before[k] : undefined, a = after ? after[k] : undefined;
+      const bs = (b===undefined||b===null||b==='') ? '—' : (typeof b==='object' ? JSON.stringify(b) : String(b));
+      const as = (a===undefined||a===null||a==='') ? '—' : (typeof a==='object' ? JSON.stringify(a) : String(a));
+      if(bs!==as) rows.push([k, bs, as]);
+    });
+    if(!rows.length) return '';
+    return rows.map(r=>`<div class="gov-diff-row"><span class="gov-diff-k">${escapeHtml(r[0])}</span><span class="gov-diff-b">${escapeHtml(r[1])}</span><span class="gov-diff-a">${escapeHtml(r[2])}</span></div>`).join('');
+  }
+  // لوحة صلاحيات الموظف داخل تاب المستخدمون
+  function govPermsPanel(u){
+    const det = document.createElement('details');
+    det.className = 'gov-perms';
+    const active = u.grants ? u.grants.filter(g=>g && (!g.until || g.until>=govToday())) : [];
+    const shiftOn = !!(u.shift && u.shift.on);
+    const days = (u.shift && Array.isArray(u.shift.days)) ? u.shift.days : [];
+    det.innerHTML = `
+      <summary>🔐 الصلاحيات والشيفت${active.length?(' · منح مؤقتة '+active.length):''}</summary>
+      <div class="gov-perms-body">
+        <div class="stat-sub" style="margin-bottom:8px;">لكل موديول: مخفي · يشوف · يعدل. بيتحفظ فورًا.</div>
+        <div class="gov-rows">
+          ${GOV_MODULES.map(m=>{
+            const cur = govPerm(u, m[0]);
+            const isGrant = !!govGrant(u, m[0]);
+            return `<div class="gov-row" data-mod="${m[0]}">
+              <span class="gov-row-name">${m[1]}${isGrant?' <span class="gov-tag">مؤقتة</span>':''}</span>
+              <span class="gov-seg">
+                <button type="button" class="gov-lvl ${cur==='none'?'on':''}" data-mod="${m[0]}" data-lvl="none">مخفي</button>
+                <button type="button" class="gov-lvl ${cur==='view'?'on':''}" data-mod="${m[0]}" data-lvl="view">يشوف</button>
+                <button type="button" class="gov-lvl ${cur==='edit'?'on':''}" data-mod="${m[0]}" data-lvl="edit">يعدل</button>
+              </span>
+            </div>`;
+          }).join('')}
+        </div>
+        <h4 class="gov-h">منحة مؤقتة (بترجع لوحدها بعد التاريخ)</h4>
+        <div class="row3">
+          <div class="field"><select class="gov-grant-mod">${GOV_MODULES.map(m=>`<option value="${m[0]}">${m[1]}</option>`).join('')}</select></div>
+          <div class="field"><select class="gov-grant-lvl"><option value="view">يشوف</option><option value="edit">يعدل</option></select></div>
+          <div class="field"><input type="date" class="gov-grant-until" value="${govToday()}"></div>
+        </div>
+        <button type="button" class="btn-mini gold gov-grant-add" style="width:100%;">➕ إضافة منحة مؤقتة</button>
+        ${active.length?`<div class="gov-grant-list">${active.map((g,i)=>`<div class="gov-grant-item"><span>${GOV_LABEL[g.module]||g.module} · ${GOV_LEVEL_AR[g.level]||g.level}${g.until?(' · لحد '+g.until):''}</span><button type="button" class="rm-btn gov-grant-del" data-i="${u.grants.indexOf(g)}">✕</button></div>`).join('')}</div>`:'<div class="stat-sub" style="margin-top:6px;">مفيش منح مؤقتة</div>'}
+        <h4 class="gov-h">شيفت العمل</h4>
+        <label class="gov-toggle"><input type="checkbox" class="gov-shift-on" ${shiftOn?'checked':''}> قفل التعديل بره الشيفت (قراءة بس)</label>
+        <div class="gov-days">${GOV_DAYS.map((d,i)=>`<label class="gov-day"><input type="checkbox" class="gov-shift-day" value="${i}" ${days.indexOf(i)>=0?'checked':''}> ${d}</label>`).join('')}</div>
+        <div class="row2">
+          <div class="field"><label>من</label><input type="time" class="gov-shift-from" value="${(u.shift&&u.shift.from)||'09:00'}"></div>
+          <div class="field"><label>لـ</label><input type="time" class="gov-shift-to" value="${(u.shift&&u.shift.to)||'21:00'}"></div>
+        </div>
+        <button type="button" class="btn-mini gold gov-shift-save" style="width:100%;">💾 حفظ الشيفت</button>
+        <h4 class="gov-h">اعتماد المدير</h4>
+        <label class="gov-toggle"><input type="checkbox" class="gov-need-approval" ${u.needApproval?'checked':''}> تعديلات الموظف ده تقف «مستني اعتماد» قبل ما تتنفذ</label>
+      </div>`;
+    const save = async ()=> { await saveUsers(); renderUsers(); toast('تم حفظ الصلاحيات'); };
+    det.querySelectorAll('.gov-lvl').forEach(b=>{
+      b.addEventListener('click', async ()=>{
+        if(!u.perms) u.perms = {};
+        u.perms[b.dataset.mod] = b.dataset.lvl;
+        if(u.grants){ u.grants = u.grants.filter(g=>g.module!==b.dataset.mod); }
+        await save();
+        if(currentUser && currentUser.id===u.id){ applyRolePermissions(); }
+      });
+    });
+    const addBtn = det.querySelector('.gov-grant-add');
+    if(addBtn) addBtn.addEventListener('click', async ()=>{
+      const mod = det.querySelector('.gov-grant-mod').value;
+      const lvl = det.querySelector('.gov-grant-lvl').value;
+      const until = det.querySelector('.gov-grant-until').value;
+      if(!until){ toast('اختار تاريخ انتهاء المنحة'); return; }
+      if(!u.grants) u.grants = [];
+      u.grants = u.grants.filter(g=>g.module!==mod);
+      u.grants.push({ module:mod, level:lvl, until });
+      await save();
+      if(currentUser && currentUser.id===u.id){ applyRolePermissions(); }
+    });
+    det.querySelectorAll('.gov-grant-del').forEach(b=>{
+      b.addEventListener('click', async ()=>{
+        u.grants.splice(Number(b.dataset.i),1);
+        await save();
+        if(currentUser && currentUser.id===u.id){ applyRolePermissions(); }
+      });
+    });
+    const shSave = det.querySelector('.gov-shift-save');
+    if(shSave) shSave.addEventListener('click', async ()=>{
+      const on = det.querySelector('.gov-shift-on').checked;
+      const ds = Array.from(det.querySelectorAll('.gov-shift-day:checked')).map(x=>Number(x.value));
+      u.shift = { on, days: ds, from: det.querySelector('.gov-shift-from').value||'09:00', to: det.querySelector('.gov-shift-to').value||'21:00' };
+      await save();
+    });
+    const ap = det.querySelector('.gov-need-approval');
+    if(ap) ap.addEventListener('change', async ()=>{ u.needApproval = ap.checked; await save(); });
+    return det;
+  }
+
+  // ================= الطبقة الجديدة: طابور · باكدجات · تعليمات · اعتمادات =================
+  let queue = [], pkgList = [], instructions = [], approvalReqs = [];
+  async function saveQueue(){ return saveColl('queue'); }
+  async function savePkgs(){ return saveColl('packages'); }
+  async function saveInstructions(){ return saveColl('instructions'); }
+  async function saveApprovalReqs(){ return saveColl('approvalReqs'); }
+
+  // ---------- طابور اليوم ----------
+  function queueToday(){ const t = govToday(); return queue.filter(q=>q && q.date===t); }
+  function govMinutesSince(iso){ if(!iso) return 0; return Math.max(0, Math.round((Date.now()-new Date(iso).getTime())/60000)); }
+  function govWaitText(m){ if(m<60) return m+' د'; return Math.floor(m/60)+' س '+(m%60)+' د'; }
+  function renderQueue(){
+    const box = document.getElementById('queueList');
+    if(!box) return;
+    const sel = document.getElementById('qDoctor');
+    if(sel && sel.options.length<=1){ doctors.forEach(d=>{ const o=document.createElement('option'); o.value=d.name; o.textContent=docLabel(d.name); sel.appendChild(o); }); }
+    const list = queueToday().sort((a,b)=> (a.timeIn||'')>(b.timeIn||'')?1:-1);
+    const waiting = list.filter(q=>q.status==='waiting'), inside = list.filter(q=>q.status==='in'), done = list.filter(q=>q.status==='done');
+    const avg = waiting.length ? Math.round(waiting.reduce((s,q)=>s+govMinutesSince(q.timeIn),0)/waiting.length) : 0;
+    const st = document.getElementById('queueStats');
+    if(st) st.innerHTML = `منتظر: <b>${waiting.length}</b> · جوه: <b>${inside.length}</b> · خلص: <b>${done.length}</b>${waiting.length?(' · متوسط الانتظار: <b>'+govWaitText(avg)+'</b>'):''}`;
+    if(!list.length){ box.innerHTML = '<div class="empty-note">الطابور فاضي النهاردة — ضيف أول مريض من فوق</div>'; return; }
+    const ST = { waiting:'منتظر', in:'جوه', done:'خلص', cancelled:'ملغي' };
+    box.innerHTML = list.map(q=>{
+      const mins = q.status==='waiting' ? govMinutesSince(q.timeIn) : (q.status==='in' ? govMinutesSince(q.startedAt||q.timeIn) : 0);
+      const late = q.status==='waiting' && mins>=30;
+      return `<div class="approval-card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+          <div style="font-weight:900;">${escapeHtml(q.patientName||'')}</div>
+          <span class="proc-status ${q.status==='done'?'st-تم':(late?'st-ملغي':'st-جارٍ')}">${ST[q.status]||q.status}</span>
+        </div>
+        <div class="stat-sub">دخل ${escapeHtml((q.timeIn||'').slice(11,16))}${q.doctor?(' · '+escapeHtml(docLabel(q.doctor))):''}${q.status==='waiting'?(' · مستني '+govWaitText(mins)):''}${q.status==='in'?(' · جوه من '+govWaitText(mins)):''}${q.note?(' · '+escapeHtml(q.note)):''}</div>
+        <div class="row-edit" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+          ${q.status==='waiting'?`<button class="btn-mini gold q-act" data-id="${q.id}" data-act="in">▶ دخل</button>`:''}
+          ${q.status==='in'?`<button class="btn-mini gold q-act" data-id="${q.id}" data-act="done">✓ خلص</button>`:''}
+          ${q.status==='done'?`<button class="btn-mini q-act" data-id="${q.id}" data-act="waiting">↩ رجّعه للانتظار</button>`:''}
+          <button class="btn-mini q-act" data-id="${q.id}" data-act="del">✕ إلغاء</button>
+        </div>
+      </div>`;
+    }).join('');
+    box.querySelectorAll('.q-act').forEach(b=>{
+      b.addEventListener('click', async ()=>{
+        const q = queue.find(x=>x.id===b.dataset.id);
+        if(!q) return;
+        const act = b.dataset.act;
+        if(act==='del'){ if(!confirm('إلغاء المريض من الطابور؟')) return; q.status='cancelled'; }
+        else if(act==='in'){ q.status='in'; q.startedAt = new Date().toISOString(); }
+        else if(act==='done'){ q.status='done'; q.doneAt = new Date().toISOString(); }
+        else if(act==='waiting'){ q.status='waiting'; q.startedAt = null; q.doneAt = null; }
+        if(await saveQueue()){ renderQueue(); } else { toast('ما اتحفظش'); }
+      });
+    });
+  }
+  async function govQueueAdd(){
+    const nameEl = document.getElementById('qPatient');
+    const name = (nameEl.value||'').trim();
+    if(!name){ toast('اكتب اسم المريض'); return; }
+    const p = patients.find(x=>norm(x.name)===norm(name));
+    const rec = { id: genId(), date: govToday(), patientId: p?p.id:'', patientName: name,
+      doctor: (document.getElementById('qDoctor')||{}).value || '',
+      note: ((document.getElementById('qNote')||{}).value||'').trim(),
+      timeIn: new Date().toISOString(), startedAt:null, doneAt:null, status:'waiting' };
+    queue.unshift(rec);
+    if(!(await saveQueue())){ queue = queue.filter(x=>x.id!==rec.id); toast('ما اتحفظش'); return; }
+    nameEl.value=''; const nEl=document.getElementById('qNote'); if(nEl) nEl.value='';
+    renderQueue();
+    toast('اتضاف للطابور');
+    logAction(`إضافة للطابور: ${name}`, { module:'queue', entity:{type:'queue', id:rec.id}, after:rec });
+  }
+
+  // ---------- الباكدجات ----------
+  function pkgRemaining(p){ return Math.max(0, (Number(p.sessions)||0) - (Number(p.used)||0)); }
+  function renderPackages(){
+    const box = document.getElementById('pkgsList');
+    if(!box) return;
+    if(!pkgList.length){ box.innerHTML = '<div class="empty-note">مفيش باكدجات بعد</div>'; return; }
+    box.innerHTML = pkgList.slice().sort((a,b)=>(b.createdAt||'')>(a.createdAt||'')?1:-1).map(p=>{
+      const rem = pkgRemaining(p), due = Math.max(0,(Number(p.price)||0)-(Number(p.paid)||0));
+      return `<div class="approval-card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+          <div style="font-weight:900;">${escapeHtml(p.patientName||'')}</div>
+          <span class="proc-status ${rem?'st-جارٍ':'st-تم'}">${rem?('باقي '+rem+' جلسة'):'خلص'}</span>
+        </div>
+        <div class="stat-sub">${escapeHtml(p.name||'باكدج')} · ${Number(p.used)||0} من ${Number(p.sessions)||0} جلسة · ${fmt(Number(p.price)||0)} ج.م${due?(' · متبقي '+fmt(due)+' ج.م'):' · مدفوع بالكامل'}</div>
+        <div class="row-edit" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+          <button class="btn-mini gold pk-act" data-id="${p.id}" data-act="use" ${rem?'':'disabled style="opacity:.4"'}>➕ تسجيل جلسة</button>
+          <button class="btn-mini pk-act" data-id="${p.id}" data-act="undo" ${Number(p.used)>0?'':'disabled style="opacity:.4"'}>↩ رجّع جلسة</button>
+          <button class="btn-mini pk-act" data-id="${p.id}" data-act="pay">💵 تسجيل دفعة</button>
+          <button class="btn-mini pk-act" data-id="${p.id}" data-act="del">✕ حذف</button>
+        </div>
+      </div>`;
+    }).join('');
+    box.querySelectorAll('.pk-act').forEach(b=>{
+      b.addEventListener('click', async ()=>{
+        const p = pkgList.find(x=>x.id===b.dataset.id);
+        if(!p) return;
+        const act = b.dataset.act;
+        if(act==='use') p.used = (Number(p.used)||0)+1;
+        else if(act==='undo') p.used = Math.max(0,(Number(p.used)||0)-1);
+        else if(act==='pay'){
+          const v = prompt('قيمة الدفعة (ج.م)؟');
+          if(v===null) return;
+          const amt = parseFloat(v); if(!(amt>0)){ toast('قيمة غير صحيحة'); return; }
+          p.paid = (Number(p.paid)||0) + amt;
+        }
+        else if(act==='del'){ if(!confirm('حذف الباكدج؟')) return; pkgList = pkgList.filter(x=>x.id!==p.id); }
+        if(await savePkgs()){ renderPackages(); } else { toast('ما اتحفظش'); }
+      });
+    });
+  }
+  async function govAddPkg(){
+    const name = (document.getElementById('pkPatient').value||'').trim();
+    if(!name){ toast('اكتب اسم المريض'); return; }
+    const p = patients.find(x=>norm(x.name)===norm(name));
+    const rec = { id: genId(), patientId: p?p.id:'', patientName: name,
+      name: (document.getElementById('pkName').value||'').trim() || 'باكدج',
+      sessions: Math.max(1, parseInt(document.getElementById('pkSessions').value||'1',10)),
+      used: 0,
+      price: Math.max(0, parseFloat(document.getElementById('pkPrice').value||'0')),
+      paid: Math.max(0, parseFloat(document.getElementById('pkPaid').value||'0')),
+      createdAt: new Date().toISOString(), createdBy: currentUser?currentUser.name:'—' };
+    pkgList.unshift(rec);
+    if(!(await savePkgs())){ pkgList = pkgList.filter(x=>x.id!==rec.id); toast('ما اتحفظش'); return; }
+    ['pkPatient','pkName'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+    document.getElementById('pkSessions').value='1'; document.getElementById('pkPrice').value='0'; document.getElementById('pkPaid').value='0';
+    renderPackages();
+    toast('تم حفظ الباكدج');
+    logAction(`باكدج جديد: ${name} · ${rec.name}`, { module:'packages', entity:{type:'package', id:rec.id}, after:rec });
+  }
+
+  // ---------- لوحة تعليمات الفريق ----------
+  function govActiveInstruction(){
+    const act = instructions.filter(i=>i && i.active!==false);
+    return act.length ? act.slice().sort((a,b)=>(b.ts||'')>(a.ts||'')?1:-1)[0] : null;
+  }
+  function govRenderInstructions(){
+    const box = document.getElementById('govInstructionsCard');
+    if(!box) return;
+    const cur = govActiveInstruction();
+    const canEdit = currentUser && govPerm(currentUser,'dash')==='edit';
+    box.innerHTML = `<div class="approval-card" style="margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div style="font-weight:900;font-size:13.5px;">📌 تعليمات الفريق</div>
+        ${canEdit?`<button class="btn-mini" id="govInstrEdit">${cur?'تعديل':'إضافة'}</button>`:''}
+      </div>
+      <div id="govInstrText" style="margin-top:6px;font-size:13px;line-height:1.8;">${cur?escapeHtml(cur.text):'<span class="stat-sub">مفيش تعليمات مكتوبة دلوقتي</span>'}</div>
+      ${cur?`<div class="stat-sub" style="margin-top:4px;">${escapeHtml(cur.by||'')} · ${escapeHtml((cur.ts||'').slice(0,10))}</div>`:''}
+      <div id="govInstrForm" style="display:none;margin-top:8px;">
+        <textarea id="govInstrInput" rows="2" maxlength="500" style="width:100%;font-family:inherit;font-size:14px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);">${cur?escapeHtml(cur.text):''}</textarea>
+        <div class="row2" style="margin-top:6px;">
+          <button class="btn-mini gold" id="govInstrSave">💾 حفظ</button>
+          <button class="btn-mini" id="govInstrOff">إيقاف التعليمات</button>
+        </div>
+      </div>
+    </div>`;
+    const eb = document.getElementById('govInstrEdit');
+    if(eb) eb.addEventListener('click', ()=>{ document.getElementById('govInstrForm').style.display='block'; });
+    const sb = document.getElementById('govInstrSave');
+    if(sb) sb.addEventListener('click', async ()=>{
+      const txt = (document.getElementById('govInstrInput').value||'').trim();
+      if(!txt){ toast('اكتب التعليمات الأول'); return; }
+      instructions.forEach(i=>{ i.active = false; });
+      instructions.unshift({ id: genId(), text: txt, by: currentUser?currentUser.name:'—', ts: new Date().toISOString(), active:true });
+      if(await saveInstructions()){ govRenderInstructions(); toast('تم حفظ التعليمات'); }
+    });
+    const ob = document.getElementById('govInstrOff');
+    if(ob) ob.addEventListener('click', async ()=>{
+      instructions.forEach(i=>{ i.active = false; });
+      if(await saveInstructions()){ govRenderInstructions(); toast('اتوقفت التعليمات'); }
+    });
+  }
+
+  // ---------- بحث سريع ----------
+  function govSearchRun(q){
+    const box = document.getElementById('govSearchResults');
+    if(!box) return;
+    const term = norm(q||'');
+    if(!term){ box.style.display='none'; box.innerHTML=''; return; }
+    const out = [];
+    patients.forEach(p=>{
+      if(norm(p.name).includes(term) || (p.medNum&&String(p.medNum).includes(term))) out.push({ kind:'patient', id:p.id, label:p.name, sub:(p.medNum?('رقم طبي '+p.medNum):'مريض') });
+    });
+    entries.forEach(e=>{
+      if((e.receipt&&String(e.receipt).includes(term)) || norm(e.patient).includes(term)) out.push({ kind:'entry', id:e.id, label:'إيصال '+e.receipt+' · '+e.patient, sub:(e.date||'')+' · '+fmt(e.paid)+' ج.م' });
+    });
+    const top = out.slice(0,8);
+    if(!top.length){ box.innerHTML = '<div class="empty-note" style="margin:0;">مفيش نتايج</div>'; box.style.display='block'; return; }
+    box.innerHTML = top.map(r=>`<button type="button" class="gov-sr" data-kind="${r.kind}" data-id="${r.id}"><b>${escapeHtml(r.label)}</b><span>${escapeHtml(r.sub)}</span></button>`).join('');
+    box.style.display='block';
+    box.querySelectorAll('.gov-sr').forEach(b=>{
+      b.addEventListener('click', ()=>{
+        box.style.display='none';
+        document.getElementById('govSearchInput').value='';
+        if(b.dataset.kind==='patient'){ openPatientProfile(b.dataset.id); }
+        else { switchTab('records'); const sb=document.getElementById('recordSearch'); if(sb){ const en=entries.find(x=>x.id===b.dataset.id); sb.value = en?en.receipt:''; sb.dispatchEvent(new Event('input')); } }
+      });
+    });
+  }
+
+  // ---------- طلبات الاعتماد ----------
+  async function govQueueApproval(kind, payload){
+    const rec = Object.assign({ id: genId(), kind, ts: new Date().toISOString(), status:'pending',
+      requestedBy: currentUser?currentUser.name:'—', requestedByUid: currentUser?(currentUser.uid||currentUser.id||''):'' }, payload||{});
+    approvalReqs.unshift(rec);
+    const ok = await saveApprovalReqs();
+    if(ok){ try{ await notifyManagers(`${rec.requestedBy} طلب اعتماد: ${rec.label||kind}`); }catch(e){} }
+    return ok;
+  }
+  function govPendingApprovals(){ return approvalReqs.filter(a=>a && a.status==='pending'); }
+  function govRenderApprovalRequests(){
+    const box = document.getElementById('govApprovalsList');
+    if(!box) return;
+    const isMgr = currentUser && currentUser.role==='manager';
+    const list = isMgr ? approvalReqs.slice(0,100) : approvalReqs.filter(a=>a.requestedByUid===(currentUser?(currentUser.uid||currentUser.id):''));
+    if(!list.length){ box.innerHTML = '<div class="empty-note">مفيش طلبات اعتماد</div>'; return; }
+    const KIND = { 'entry-edit':'تعديل إيصال', 'entry-delete':'حذف إيصال', 'expense-delete':'إلغاء مصروف', 'plan-edit':'تعديل خطة علاج' };
+    box.innerHTML = list.map(a=>{
+      const d = new Date(a.ts); const when = isNaN(d)?a.ts:d.toLocaleString('ar-EG');
+      const diff = govDiff(a.before, a.after);
+      return `<div class="approval-card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+          <div style="font-weight:900;">${escapeHtml(KIND[a.kind]||a.kind)}${a.label?(' — '+escapeHtml(a.label)):''}</div>
+          <span class="approval-status ${a.status==='pending'?'pending':(a.status==='approved'?'approved':'rejected')}">${a.status==='pending'?'مستني اعتماد':(a.status==='approved'?'تم':'مرفوض')}</span>
+        </div>
+        <div class="stat-sub">${escapeHtml(a.requestedBy||'')} · ${escapeHtml(when)}${a.reason?(' · السبب: '+escapeHtml(a.reason)):''}</div>
+        ${diff?`<details class="gov-diff"><summary>قبل / بعد</summary>${diff}</details>`:''}
+        ${(isMgr && a.status==='pending')?`<div class="approval-actions">
+          <button class="approve-btn gov-ap" data-id="${a.id}" data-dec="approved">✓ موافقة</button>
+          <button class="reject-btn gov-ap" data-id="${a.id}" data-dec="rejected">✕ رفض</button>
+        </div>`:''}
+      </div>`;
+    }).join('');
+    box.querySelectorAll('.gov-ap').forEach(b=>{
+      b.addEventListener('click', ()=> govDecideApproval(b.dataset.id, b.dataset.dec));
+    });
+  }
+  async function govDecideApproval(id, dec){
+    const req = approvalReqs.find(a=>a.id===id);
+    if(!req || req.status!=='pending') return;
+    if(dec==='rejected'){ req.status='rejected'; req.decidedBy=currentUser?currentUser.name:'—'; req.decidedAt=new Date().toISOString(); await saveApprovalReqs(); govRenderApprovalRequests(); toast('تم الرفض'); return; }
+    let ok = true;
+    if(req.kind==='entry-edit'){
+      const idx = entries.findIndex(e=>e.id===req.entityId);
+      if(idx>-1){ const snap=JSON.stringify(entries); entries[idx] = Object.assign({}, entries[idx], req.after, { id:req.entityId }); ok = await saveEntries(); if(!ok) entries=JSON.parse(snap); }
+    } else if(req.kind==='entry-delete'){
+      const snap=JSON.stringify(entries); entries = entries.filter(e=>e.id!==req.entityId); ok = await saveEntries(); if(!ok) entries=JSON.parse(snap);
+    } else if(req.kind==='expense-delete'){
+      const snap=JSON.stringify(expenses); expenses = expenses.filter(e=>e.id!==req.entityId); ok = await saveExpenses(); if(!ok) expenses=JSON.parse(snap);
+    } else if(req.kind==='plan-edit'){
+      const snap=JSON.stringify(treatmentPlans);
+      const idx = treatmentPlans.findIndex(p=>p.id===req.entityId);
+      if(idx>-1) treatmentPlans[idx] = Object.assign({}, req.after, { id:req.entityId });
+      ok = await saveTreatmentPlans(); if(!ok) treatmentPlans=JSON.parse(snap);
+    }
+    if(!ok){ toast('ما اتنفذش — تعذر الحفظ'); return; }
+    req.status='approved'; req.decidedBy=currentUser?currentUser.name:'—'; req.decidedAt=new Date().toISOString();
+    await saveApprovalReqs();
+    await logAction(`اعتماد ${req.label||req.kind}`, { module:'approvals', entity:{type:'approval', id:req.id}, before:req.before, after:req.after, reason:'موافقة المدير على طلب '+req.requestedBy });
+    govRenderApprovalRequests();
+    renderRecords(); renderDashboard(); renderExpenses(); renderPatients();
+    toast('تم الاعتماد والتنفيذ');
+  }
+  // ربط أزرار الشاشات الجديدة (السكربت الخارجي بينده من هنا)
+  window.__gov = {
+    queueAdd: ()=>govQueueAdd(),
+    pkgAdd: ()=>govAddPkg(),
+    search: q=>govSearchRun(q)
+  };
+  // سقف المديونية: تحذير في نموذج الإضافة
+  function govCreditWarning(){
+    const el = document.getElementById('govCreditWarn');
+    if(!el) return;
+    const name = (document.getElementById('fPatient').value||'').trim();
+    if(!name){ el.style.display='none'; return; }
+    const p = patients.find(x=>norm(x.name)===norm(name));
+    if(!p || !p.creditLimit){ el.style.display='none'; return; }
+    const outstanding = entries.filter(e=>e.patientId===p.id).reduce((s,e)=>s+(Number(e.value)||0)-(Number(e.discount)||0)-(Number(e.paid)||0),0);
+    if(outstanding > Number(p.creditLimit)){
+      el.style.display='block';
+      el.textContent = `⚠️ مديونية ${p.name} (${fmt(outstanding)} ج.م) تعدّت سقف ${fmt(Number(p.creditLimit))} ج.م`;
+    } else { el.style.display='none'; }
+  }
+
+  // ---------- نسخ الخطة العلاجية ----------
+  function govPlanVersionsHtml(d){
+    const vers = (d && Array.isArray(d.versions)) ? d.versions : [];
+    if(!vers.length) return '';
+    return `<details class="gov-vers" style="margin-bottom:12px;">
+      <summary>🕘 النسخ السابقة (${vers.length}) — القديم محفوظ زي ما هو</summary>
+      <div style="margin-top:8px;">
+        ${vers.map((v,i)=>{
+          const dt = v.ts ? new Date(v.ts) : null;
+          const when = dt && !isNaN(dt) ? dt.toLocaleString('ar-EG') : (v.ts||'');
+          const snap = v.snapshot || {};
+          const procs = Array.isArray(snap.procedures) ? snap.procedures.length : 0;
+          return `<div class="gov-ver-item">
+            <div class="stat-sub">نسخة ${vers.length-i} · ${escapeHtml(when)} · ${escapeHtml(v.by||'')}</div>
+            <div style="font-size:12px;">التشخيص: ${escapeHtml(snap.diagnosis||'—')} · ${procs} إجراء · مدفوع ${fmt(Number(snap.paid)||0)} ج.م</div>
+            <button type="button" class="btn-mini gov-ver-restore" data-i="${i}" style="margin-top:6px;">↩ استرجاع النسخة دي</button>
+          </div>`;
+        }).join('')}
+      </div>
+    </details>`;
+  }
+  function govRestorePlanVersion(i){
+    if(!currentPlanDraft || !Array.isArray(currentPlanDraft.versions)) return;
+    const v = currentPlanDraft.versions[i];
+    if(!v || !v.snapshot) return;
+    if(!confirm('استرجاع النسخة دي؟ التعديل الحالي هيتحفظ كنسخة قبل الاسترجاع.')) return;
+    const cur = JSON.parse(JSON.stringify(currentPlanDraft));
+    delete cur.versions;
+    const vers = currentPlanDraft.versions.slice();
+    vers.unshift({ v: vers.length+1, ts: new Date().toISOString(), by: currentUser?currentUser.name:'—', snapshot: cur });
+    const restored = JSON.parse(JSON.stringify(v.snapshot));
+    restored.id = currentPlanDraft.id;
+    restored.versions = vers.slice(0,30);
+    currentPlanDraft = restored;
+    renderPlanEditor();
+    toast('اترجعت النسخة — اضغط «حفظ الخطة» لتثبيتها');
+  }
   function renderUsers(){
     refreshSecurityStatus();
     const nameInput = document.getElementById('clinicNameInput');
@@ -7311,6 +8020,7 @@ window.__firestoreClinicId = '';
         <div class="stat-sub" style="margin-top:2px;">بريد الدخول: ${escapeHtml(u.email||'')}${u.autoEmail?' (اتعمل تلقائي — ده اللي هيدخل بيه)':''}${u.linkedDoctor?(' · مرتبط بـ '+escapeHtml(u.linkedDoctor)):''}${u.labId?(' · معمل: '+escapeHtml((labsData.labs.find(l=>l.id===u.labId)||{}).name||'؟')):''}</div>
       `;
       box.appendChild(row);
+      try{ row.appendChild(govPermsPanel(u)); }catch(e){ console.warn('perms panel', e); }
     });
     box.querySelectorAll('.rm-btn').forEach(b=>{
       if(b.disabled) return;
@@ -7361,5 +8071,18 @@ window.__firestoreClinicId = '';
     <img id="photoModalImg" alt="صورة الإيصال" style="display:none;max-width:100%;max-height:78vh;object-fit:contain;border-radius:10px;background:#000;">
     <button type="button" class="btn-mini gold" id="photoModalClose" style="min-width:120px;">إغلاق</button>
   </div>
+
+<script>
+(function(){
+  function on(id, ev, fn){ const el = document.getElementById(id); if(el) el.addEventListener(ev, fn); }
+  on('qAddBtn','click', function(){ try{ window.__gov.queueAdd(); }catch(e){ console.error(e); } });
+  on('pkAddBtn','click', function(){ try{ window.__gov.pkgAdd(); }catch(e){ console.error(e); } });
+  on('govSearchInput','input', function(e){ try{ window.__gov.search(e.target.value); }catch(err){ console.error(err); } });
+  document.addEventListener('click', function(e){
+    const box = document.getElementById('govSearchResults');
+    if(box && !e.target.closest('#govSearchWrap')) box.style.display='none';
+  });
+}());
+</script>
 </body>
 </html>
