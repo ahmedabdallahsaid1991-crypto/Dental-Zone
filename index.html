@@ -3220,7 +3220,7 @@ window.__firestoreClinicId = '';
     renderCompareChart();
     document.getElementById('topbarSub').textContent = 'عدد العمليات المسجلة: ' + entries.length;
     if(removed){
-      logAction(`حذف إيصال: ${removed.patient} · ${removed.proc} · ${fmt(removed.paid)} ج.م`);
+      logAction(`حذف إيصال: ${removed.patient} · ${removed.proc} · ${fmt(removed.paid)} ج.م`, { module:'records', entity:{type:'entry', id:id}, before:removed });
       const who = currentUser ? currentUser.name : '—';
       notifyManagers(`${who} حذف إيصال: ${removed.patient} · ${removed.proc} · ${fmt(removed.paid)} ج.م بتاريخ ${removed.date}`);
     }
@@ -5746,6 +5746,10 @@ window.__firestoreClinicId = '';
     document.getElementById('profileTitle').textContent = 'ملف المريض: ' + p.name;
     document.getElementById('profileTabs').innerHTML = PROFILE_TABS.map(([k,l])=>`<button type="button" class="profile-tab ${k===profileTab?'active':''}" data-tab="${k}">${l}</button>`).join('');
     document.querySelectorAll('#profileTabs .profile-tab').forEach(b=>b.addEventListener('click', ()=>{ profileTab = b.dataset.tab; renderProfile(); }));
+    try{
+      const __act = document.querySelector('#profileTabs .profile-tab.active');
+      if(__act && __act.scrollIntoView) __act.scrollIntoView({ block:'nearest', inline:'center' });
+    }catch(e){}
     const body = document.getElementById('profileBody');
     const sec = (t,h)=>`<h3 class="sub-title">${t}</h3>${h}`;
     const row = (a,b,cls)=>`<div class="fin-row ${cls||''}"><span>${a}</span><b>${b}</b></div>`;
