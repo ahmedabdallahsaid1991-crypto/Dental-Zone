@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261226-1915">
+<meta name="app-build" content="20261226-2040">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -72,8 +72,8 @@
 <link rel="manifest" href="site.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
@@ -513,6 +513,60 @@
   .footer-line{width:36px;height:2px;background:var(--gold);margin:0 auto 14px;border-radius:2px;opacity:.6;}
   .app-footer p{margin:2px 0;color:var(--ink-soft);font-size:10.5px;line-height:1.7;}
   .app-footer p.footer-name{color:var(--gold);font-weight:900;font-size:13px;margin-top:2px;}
+</style>
+
+<style>
+/* ==========================================================================
+   تكيّف مع المقاسات فقط — نفس التصميم الحالي بالحرف.
+   ========================================================================== */
+html,body{overflow-x:hidden;}
+img,canvas,table{max-width:100%;}
+#app{width:100%;}
+
+@media (min-width:768px){
+  #app{max-width:900px;}
+  .view{padding:20px 22px 6px;}
+  .stat-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .stat-card.wide{grid-column:span 2;}
+  #recordsList,#patientsList,#inventoryList,#expensesList,#labsList,#doctorsList,
+  #approvalsList,#notifList,#auditList,#priceHistoryList{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;align-items:start;
+  }
+  #recordsList>*,#patientsList>*,#inventoryList>*,#expensesList>*,#labsList>*,#doctorsList>*,
+  #approvalsList>*,#notifList>*,#auditList>*{margin-bottom:0;}
+  #recordsList>.empty-note,#patientsList>.empty-note,#inventoryList>.empty-note,
+  #expensesList>.empty-note,#labsList>.empty-note,#doctorsList>.empty-note,
+  #approvalsList>.empty-note,#notifList>.empty-note,#auditList>.empty-note{grid-column:1/-1;}
+  .filter-row>*{min-width:0;}
+  #servicesList,#inventoryMovesList,#labPortalList,#usersList{overflow-x:auto;}
+}
+
+@media (min-width:1200px){
+  #app{max-width:1100px;}
+  .view{padding:22px 26px 6px;}
+  #recordsList,#patientsList,#inventoryList,#expensesList,#labsList,#doctorsList,
+  #approvalsList,#notifList,#auditList,#priceHistoryList{
+    grid-template-columns:repeat(auto-fill,minmax(330px,1fr));
+  }
+  .stat-grid{grid-template-columns:repeat(4,minmax(0,1fr));}
+  .stat-card.wide{grid-column:span 2;}
+}
+
+@media (max-width:639px){
+  .row-edit,.row-del,.edit-btn,.del-btn,.print-btn,.photo-btn{min-width:44px;min-height:44px;}
+  .tab-btn{min-height:44px;}
+  .btn-mini,.inv-actions button{min-height:44px;}
+  .filter-row>*{min-width:0;}
+}
+</style>
+
+<style>
+/* أداء: الكروت الطويلة برّه الشاشة مش بتترسم (بتحافظ على نفس الحجم) */
+.record,.patient-card,.inv-card,.lab-card,.plan-card,.notif-item,.approval-card,.audit-item{
+  content-visibility:auto;
+  contain-intrinsic-size:auto 132px;
+}
+#recordsList,#patientsList,#expensesList,#inventoryList{contain:layout style;}
 </style>
 </head>
 <body>
@@ -2579,9 +2633,9 @@ window.__firestoreClinicId = '';
       updatePatientStatus(); updateMedNumStatus(false);
     });
   }
-  document.getElementById('fMedNum').addEventListener('input', ()=>updateMedNumStatus(true));
+  document.getElementById('fMedNum').addEventListener('input', (function(){let t=null;return function(){clearTimeout(t);t=setTimeout(()=>updateMedNumStatus(true),140);};})());
   document.getElementById('fMedNum').addEventListener('change', ()=>updateMedNumStatus(true));
-  document.getElementById('fPatient').addEventListener('input', ()=>updateMedNumStatus(false));
+  document.getElementById('fPatient').addEventListener('input', (function(){let t=null;return function(){clearTimeout(t);t=setTimeout(()=>updateMedNumStatus(false),140);};})());
   function updatePatientStatus(){
     const name = document.getElementById('fPatient').value.trim();
     const el = document.getElementById('patientStatus');
@@ -2617,7 +2671,7 @@ window.__firestoreClinicId = '';
       }
     }
   }
-  document.getElementById('fPatient').addEventListener('input', updatePatientStatus);
+  document.getElementById('fPatient').addEventListener('input', (function(){let t=null;return function(){clearTimeout(t);t=setTimeout(updatePatientStatus,140);};})());
 
   // ---------- Continue payment on an existing unfinished receipt ----------
   let continuingEntryId = null;
@@ -2843,7 +2897,7 @@ window.__firestoreClinicId = '';
     inputEl.classList.remove('err');
     return true;
   }
-  document.getElementById('fReceipt').addEventListener('input', checkReceiptDuplicate);
+  document.getElementById('fReceipt').addEventListener('input', (function(){let t=null;return function(){clearTimeout(t);t=setTimeout(checkReceiptDuplicate,140);};})());
 
   function resetForm(){
     document.getElementById('entryForm').reset();
@@ -3469,7 +3523,7 @@ window.__firestoreClinicId = '';
   document.getElementById('filterType').addEventListener('change', renderRecords);
   document.getElementById('filterFrom').addEventListener('change', renderRecords);
   document.getElementById('filterTo').addEventListener('change', renderRecords);
-  document.getElementById('recordSearch').addEventListener('input', renderRecords);
+  document.getElementById('recordSearch').addEventListener('input', (function(){let t=null;return function(){clearTimeout(t);t=setTimeout(renderRecords,140);};})());
 
   // ---------- Expenses ----------
   let editingExpenseId = null;
@@ -3560,7 +3614,7 @@ window.__firestoreClinicId = '';
     sel.value = prev;
   }
   document.getElementById('expenseFilterPeriod').addEventListener('change', renderExpenses);
-  document.getElementById('expenseSearch').addEventListener('input', renderExpenses);
+  document.getElementById('expenseSearch').addEventListener('input', (function(){let t=null;return function(){clearTimeout(t);t=setTimeout(renderExpenses,140);};})());
 
   document.addEventListener('click', function(e){
     const editBtn = e.target.closest('.edit-expense-btn');
@@ -3657,7 +3711,7 @@ window.__firestoreClinicId = '';
       });
     });
   }
-  document.getElementById('patientSearch').addEventListener('input', renderPatients);
+  document.getElementById('patientSearch').addEventListener('input', (function(){let t=null;return function(){clearTimeout(t);t=setTimeout(renderPatients,140);};})());
 
   // ---------- Merge duplicate / similar patients ----------
   function dupIgnoredKey(){ return `dz-${clinicCode}-dupIgnored`; }
@@ -5428,7 +5482,7 @@ window.__firestoreClinicId = '';
   // بتجمع كل الموجود عن المريض في مكان واحد: بياناته، خطة العلاج، الجلسات، الماليات، المعمل، والسجل الزمني.
   let profilePid = null, profileTab = 'basic';
   const docLabel = n => { n = String(n||'').trim(); return /^د[\s.]/.test(n) ? n : ('د. ' + n); };
-  const PROFILE_TABS = [['basic','الأساسية'],['plan','الخطة العلاجية'],['sessions','الجلسات'],['finance','المالية'],['lab','المعمل'],['timeline','السجل الزمني']];
+  const PROFILE_TABS = [['overview','نظرة عامة'],['diagnoses','التشخيصات'],['plan','الخطة العلاجية'],['payments','الوصولات'],['visits','الزيارات'],['lab','المعمل'],['timeline','السجل الزمني']];
   const PROC_STATUS_LABEL = { 'مخطط':'مخطط له', 'جارٍ':'جارٍ تنفيذه', 'تم':'مكتمل', 'مؤجل':'مؤجل', 'ملغي':'ملغي' };
   const TOOTH_STATUS_LABEL = { 'Pending':'مخطط له', 'In Progress':'جارٍ تنفيذه', 'Completed':'مكتمل' };
   // أرقام الأسنان بترقيم FDI: دائمة 11–18/21–28/31–38/41–48، ولبنية 51–55/61–65/71–75/81–85. بترجّع مصفوفة، أو null لو فيه رقم غلط.
@@ -5453,6 +5507,28 @@ window.__firestoreClinicId = '';
     }
     return p.age ? Number(p.age) : null;
   }
+
+  // ---------- تشخيصات المريض (أكتر من تشخيص) ----------
+  function patientDiagnoses(p){
+    if(!Array.isArray(p.diagnoses)) p.diagnoses = [];
+    return p.diagnoses.slice().sort((a,b)=> (b.date||'')>(a.date||'')?1:((b.date||'')<(a.date||'')?-1:0));
+  }
+  // ترحيل لمرة واحدة: تشخيص الخطة القديمة يتحول لتشخيص في الملف (من غير ما يتشال من الخطة)
+  async function migrateLegacyDiagnoses(p){
+    if(p.migratedDiagnoses) return false;
+    if(Array.isArray(p.diagnoses) && p.diagnoses.length){ p.migratedDiagnoses = true; return false; }
+    const legacy = treatmentPlans.filter(pl=>pl.patientId===p.id && (pl.diagnosis||'').trim());
+    if(!legacy.length) return false;
+    const now = new Date().toISOString();
+    p.diagnoses = legacy.map(pl=>({
+      id: genId(), date: pl.date||'', tooth:'', text: (pl.diagnosis||'').trim(),
+      doctor: pl.doctor||'', status:'active', notes:'مرحّل من خطة علاج سابقة', createdAt: now
+    }));
+    p.migratedDiagnoses = true;
+    await savePatients();
+    return true;
+  }
+
   function buildPatientProfile(p){
     const pEntries = entries.filter(e=>e.patientId===p.id).sort((a,b)=> a.date<b.date?1:(a.date>b.date?-1:0));
     const plans = treatmentPlans.filter(pl=>pl.patientId===p.id).sort((a,b)=> (b.date||'')>(a.date||'')?1:-1);
@@ -5500,9 +5576,10 @@ window.__firestoreClinicId = '';
   function openPatientProfile(pid){
     if(!currentUser || !['manager','doctor','reception'].includes(currentUser.role)) return;
     const p = patients.find(x=>x.id===pid); if(!p) return;
-    profilePid = pid; profileTab = 'basic';
+    profilePid = pid; profileTab = 'overview';
     document.getElementById('profileModal').classList.add('open');
     renderProfile();
+    migrateLegacyDiagnoses(p).then(changed=>{ if(changed && profilePid===pid && profileTab==='diagnoses') renderProfile(); });
   }
   function closeProfile(){ document.getElementById('profileModal').classList.remove('open'); profilePid = null; }
   document.getElementById('closeProfileBtn').addEventListener('click', closeProfile);
@@ -5524,7 +5601,7 @@ window.__firestoreClinicId = '';
     const body = document.getElementById('profileBody');
     const sec = (t,h)=>`<h3 class="sub-title">${t}</h3>${h}`;
     const row = (a,b,cls)=>`<div class="fin-row ${cls||''}"><span>${a}</span><b>${b}</b></div>`;
-    if(profileTab==='basic'){
+    if(profileTab==='overview'){
       const age = patientAge(p);
       body.innerHTML = `
         <div class="fin-table" style="margin-bottom:12px;">
@@ -5549,6 +5626,86 @@ window.__firestoreClinicId = '';
         ${p.profileUpdatedBy?`<div class="stat-sub" style="margin-top:6px;">آخر تعديل: ${escapeHtml(p.profileUpdatedBy)} ${escapeHtml((p.profileUpdatedAt||'').slice(0,10))}</div>`:''}`;
       document.getElementById('pfSaveBtn').addEventListener('click', saveProfileFields);
     }
+
+    else if(profileTab==='diagnoses'){
+      const list = patientDiagnoses(p);
+      const ST = { active:'نشط', resolved:'اتحل' };
+      body.innerHTML = `
+        <div class="approval-card">
+          <div style="font-weight:900;margin-bottom:6px;" id="dgFormTitle">إضافة تشخيص</div>
+          <div class="row2">
+            <div class="field" style="margin-bottom:8px;"><label>التاريخ</label><input type="date" id="dgDate" value="${P.today}"></div>
+            <div class="field" style="margin-bottom:8px;"><label>السن (اختياري)</label><input type="text" id="dgTooth" maxlength="40" placeholder="مثال: 16، 24"></div>
+          </div>
+          <div class="field" style="margin-bottom:8px;"><label>التشخيص</label><input type="text" id="dgText" maxlength="200" placeholder="مثال: تسوس عميق في الضرس 16"></div>
+          <div class="row2">
+            <div class="field" style="margin-bottom:8px;"><label>الطبيب</label><select id="dgDoctor"><option value="">—</option>${doctorNames().map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}</select></div>
+            <div class="field" style="margin-bottom:8px;"><label>الحالة</label><select id="dgStatus"><option value="active">نشط</option><option value="resolved">اتحل</option></select></div>
+          </div>
+          <div class="field" style="margin-bottom:8px;"><label>ملاحظات</label><textarea id="dgNotes" rows="2" maxlength="1000" style="width:100%;font-family:inherit;font-size:14px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);"></textarea></div>
+          <button class="btn-mini gold" id="dgSaveBtn" style="width:100%;">💾 حفظ التشخيص</button>
+          <button class="btn-mini" id="dgCancelBtn" style="width:100%;margin-top:6px;display:none;">إلغاء التعديل</button>
+        </div>
+        <h3 class="sub-title">التشخيصات المسجلة (${list.length})</h3>
+        ${list.map(d=>`
+          <div class="approval-card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+              <div style="font-weight:900;">${escapeHtml(d.text||'')}</div>
+              <span class="proc-status ${d.status==='resolved'?'st-تم':'st-جارٍ'}">${ST[d.status]||ST.active}</span>
+            </div>
+            <div class="stat-sub">${escapeHtml(d.date||'—')}${d.tooth?(' · سن '+escapeHtml(d.tooth)):''}${d.doctor?(' · '+escapeHtml(docLabel(d.doctor))):''}</div>
+            ${d.notes?`<div class="stat-sub">${escapeHtml(d.notes)}</div>`:''}
+            <div style="display:flex;gap:10px;margin-top:4px;">
+              <button class="row-edit dg-edit" data-id="${d.id}">✎ تعديل</button>
+              <button class="row-del dg-del" data-id="${d.id}">✕ حذف</button>
+            </div>
+          </div>`).join('') || '<div class="empty-note">مفيش تشخيصات مسجلة لسه</div>'}
+      `;
+      let editingDg = null;
+      const resetDg = ()=>{ editingDg = null; document.getElementById('dgFormTitle').textContent='إضافة تشخيص';
+        document.getElementById('dgText').value=''; document.getElementById('dgTooth').value='';
+        document.getElementById('dgNotes').value=''; document.getElementById('dgDate').value=P.today;
+        document.getElementById('dgStatus').value='active'; document.getElementById('dgDoctor').value='';
+        document.getElementById('dgCancelBtn').style.display='none'; };
+      document.getElementById('dgCancelBtn').addEventListener('click', resetDg);
+      document.getElementById('dgSaveBtn').addEventListener('click', async ()=>{
+        const text = document.getElementById('dgText').value.trim();
+        if(!text){ toast('اكتب التشخيص'); return; }
+        if(!Array.isArray(p.diagnoses)) p.diagnoses = [];
+        const snap = JSON.stringify(patients);
+        const who = actorInfo();
+        const fields = { date: document.getElementById('dgDate').value||'', tooth: document.getElementById('dgTooth').value.trim(),
+          text, doctor: document.getElementById('dgDoctor').value||'', status: document.getElementById('dgStatus').value||'active',
+          notes: document.getElementById('dgNotes').value.trim() };
+        if(editingDg){
+          const d = p.diagnoses.find(x=>x.id===editingDg); if(!d) return;
+          Object.assign(d, fields, { updatedBy: who.name, updatedAt: new Date().toISOString() });
+        } else {
+          p.diagnoses.unshift(Object.assign({ id: genId() }, fields, { createdBy: who.name, createdAt: new Date().toISOString() }));
+        }
+        if(!(await savePatients())){ patients = JSON.parse(snap); toast('التشخيص ما اتحفظش — تعذر الحفظ'); renderProfile(); return; }
+        logAction(`${editingDg?'تعديل':'إضافة'} تشخيص للمريض ${p.name}`);
+        toast('تم حفظ التشخيص');
+        renderProfile();
+      });
+      body.querySelectorAll('.dg-edit').forEach(b=>b.addEventListener('click', ()=>{
+        const d = (p.diagnoses||[]).find(x=>x.id===b.dataset.id); if(!d) return;
+        editingDg = d.id;
+        document.getElementById('dgFormTitle').textContent='تعديل تشخيص';
+        document.getElementById('dgDate').value = d.date||''; document.getElementById('dgTooth').value = d.tooth||'';
+        document.getElementById('dgText').value = d.text||''; document.getElementById('dgDoctor').value = d.doctor||'';
+        document.getElementById('dgStatus').value = d.status||'active'; document.getElementById('dgNotes').value = d.notes||'';
+        document.getElementById('dgCancelBtn').style.display='block';
+      }));
+      body.querySelectorAll('.dg-del').forEach(b=>b.addEventListener('click', async ()=>{
+        if(!confirm('تأكيد حذف التشخيص؟')) return;
+        const snap = JSON.stringify(patients);
+        p.diagnoses = (p.diagnoses||[]).filter(x=>x.id!==b.dataset.id);
+        if(!(await savePatients())){ patients = JSON.parse(snap); toast('ماحصلش حذف — تعذر الحفظ'); }
+        else { logAction(`حذف تشخيص للمريض ${p.name}`); toast('تم حذف التشخيص'); }
+        renderProfile();
+      }));
+    }
     else if(profileTab==='plan'){
       const parts = P.planTotals.map(({plan:pl,total,paid,remaining,done,open})=>`
         <div class="approval-card">
@@ -5570,7 +5727,7 @@ window.__firestoreClinicId = '';
         `<button class="btn-mini gold" id="pfOpenPlanBtn" style="width:100%;margin-top:8px;">📋 فتح / تعديل خطط العلاج</button>`;
       document.getElementById('pfOpenPlanBtn').addEventListener('click', ()=>{ const nm = p.name, id = p.id; closeProfile(); openPatientPlansModal(id, nm); });
     }
-    else if(profileTab==='sessions'){
+    else if(profileTab==='visits'){
       const up = P.sessions.filter(s=>s.date>=P.today), past = P.sessions.filter(s=>s.date<P.today).reverse();
       const sLine = s=>`<div class="audit-item"><div class="a-top"><span class="a-user">${escapeHtml(s.date)} ${escapeHtml(s.time||'')}</span><span>${escapeHtml(s.status||'')}</span></div>${escapeHtml(s.proc||'')}${s.doctor?(' · '+escapeHtml(docLabel(s.doctor))):''}</div>`;
       const visitDates = Object.keys(P.visitsByDate).sort().reverse();
@@ -5633,7 +5790,27 @@ window.__firestoreClinicId = '';
         logAction(`حذف زيارة للمريض ${p.name}`); renderProfile();
       }));
     }
-    else if(profileTab==='finance'){
+    else if(profileTab==='payments'){
+      const receipts = P.pEntries.slice().sort((a,b)=> (b.date||'')>(a.date||'')?1:-1);
+      const receiptsHtml = `
+        <h3 class="sub-title">الوصولات المدفوعة (${receipts.length})</h3>
+        ${receipts.map(e=>`
+          <div class="record">
+            <div class="record-top">
+              <div>
+                <div class="record-name">إيصال ${escapeHtml(e.receipt||'—')}</div>
+                <div class="record-date">${escapeHtml(e.date||'')}${e.doctor?(' · '+escapeHtml(docLabel(e.doctor))):''}</div>
+              </div>
+              <span class="record-badge badge-${escapeHtml(e.type||'كشف')}">${escapeHtml(e.type||'')}</span>
+            </div>
+            <div class="record-proc">${escapeHtml(e.proc||'')}</div>
+            <div class="record-nums">
+              <span>القيمة <b>${fmt(e.value)}</b></span>
+              <span>المدفوع <b>${fmt(e.paid)}</b></span>
+              <span>المتبقي <b>${fmt(Math.max(0,(e.value||0)-(e.discount||0)-(e.paid||0)))}</b></span>
+            </div>
+          </div>`).join('') || '<div class="empty-note">مفيش وصولات مسجلة للمريض</div>'}`;
+
       const F = P.finance;
       const payments = P.pEntries.filter(e=>e.paid>0).map(e=>({ d:e.date, amt:e.paid, r:e.receipt, proc:e.proc }));
       body.innerHTML =
