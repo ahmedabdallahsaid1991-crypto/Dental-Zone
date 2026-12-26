@@ -549,6 +549,21 @@
 .gov-sr span{font-size:11px;color:var(--ink-soft);}
 #govCreditWarn{display:none;margin:6px 0;padding:8px 10px;border-radius:10px;background:rgba(217,139,139,.12);border:1px solid rgba(217,139,139,.4);color:#e8b3b3;font-size:12px;}
 
+
+@media (max-width:639px){
+  #periodSelect, #exportBtn, #repExcelBtn, #repPrintBtn, #repPeriod, .filter-row select, .filter-row button{min-height:44px;}
+}
+
+
+#govPrintPreview{display:none;position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.72);padding:16px;}
+#govPrintPreview.show{display:flex;align-items:center;justify-content:center;}
+.gov-pp-box{background:var(--card);border:1px solid var(--line);border-radius:14px;width:100%;max-width:720px;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;}
+.gov-pp-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line);font-weight:900;font-size:13.5px;color:var(--gold);}
+.gov-pp-head button{background:transparent;border:none;color:var(--ink);font-size:16px;cursor:pointer;min-width:44px;min-height:44px;}
+.gov-pp-body{overflow:auto;padding:14px;background:#fff;color:#111;}
+.gov-pp-foot{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--line);}
+.gov-pp-foot button{min-height:44px;}
+
 </style>
 
 <style>
@@ -944,6 +959,19 @@ img,canvas,table{max-width:100%;}
     <div class="search-row">
       <input type="text" id="patientSearch" placeholder="ابحث باسم المريض أو الرقم الطبي">
     </div>
+    <div class="import-step">
+      <h3>إضافة مريض جديد</h3>
+      <div class="row2">
+        <div class="field" style="margin-bottom:8px;"><input type="text" id="npName" placeholder="اسم المريض" autocomplete="off"></div>
+        <div class="field" style="margin-bottom:8px;"><input type="text" id="npMed" placeholder="الرقم الطبي (اختياري)" autocomplete="off"></div>
+      </div>
+      <button class="btn-mini gold" id="npAddBtn" style="width:100%;">➕ إضافة المريض</button>
+    </div>
+    <label class="debt-toggle" style="margin-bottom:8px;">
+      <input type="checkbox" id="showArchivedToggle">
+      إظهار المرضى المؤرشفين
+    </label>
+
     <button class="btn-mini gold" id="scanDupBtn" style="width:100%;margin-bottom:10px;display:none;">🔍 كشف الأسماء المتشابهة / دمج المرضى</button>
     <div id="dupPanel"></div>
     <label class="debt-toggle">
@@ -1196,6 +1224,7 @@ img,canvas,table{max-width:100%;}
         <div class="import-preview" id="importPreview"></div>
         <div class="import-summary" id="importCount"></div>
       </div>
+      <button class="btn-mini" id="govImportTplBtn" style="width:100%;margin-bottom:10px;">⬇ نزّل قالب الاستيراد (Excel)</button>
       <button class="btn-primary" id="importDoBtn">استيراد البيانات</button>
     </div>
   </div>
@@ -1209,6 +1238,10 @@ img,canvas,table{max-width:100%;}
         <input type="text" id="clinicNameInput" placeholder="مثال: عيادة د. أحمد عبدالله">
         <button class="btn-mini" id="saveClinicNameBtn">حفظ</button>
       </div>
+    </div>
+    <div class="import-step">
+      <h3>الشروط وسياسة الخصوصية</h3>
+      <button class="btn-mini" id="govTermsBtn" style="width:100%;">📄 فتح الشروط وسياسة الخصوصية</button>
     </div>
     <div class="import-step">
       <h3>نسخة احتياطية كاملة</h3>
@@ -2676,9 +2709,9 @@ window.__firestoreClinicId = '';
   // ---------- Patient datalist + status ----------
   function rebuildPatientDatalist(){
     const dl = document.getElementById('patientsDatalist');
-    dl.innerHTML = patients.map(p=>`<option value="${escapeHtml(p.name)}">`).join('');
+    dl.innerHTML = govActivePatients().map(p=>`<option value="${escapeHtml(p.name)}">`).join('');
     const ml = document.getElementById('medNumsDatalist');
-    if(ml) ml.innerHTML = patients.filter(p=>p.medNum).map(p=>`<option value="${escapeHtml(p.medNum)}">${escapeHtml(p.name)}</option>`).join('');
+    if(ml) ml.innerHTML = govActivePatients().filter(p=>p.medNum).map(p=>`<option value="${escapeHtml(p.medNum)}">${escapeHtml(p.name)}</option>`).join('');
   }
 
   // ---------- Name similarity helpers ----------
@@ -3273,8 +3306,9 @@ window.__firestoreClinicId = '';
   function printEntry(id){
     const e = entries.find(x=>x.id===id);
     if(!e) return;
-    document.getElementById('printReceiptContent').innerHTML = buildReceiptHtml(e);
-    window.print();
+    const html = buildReceiptHtml(e);
+    document.getElementById('printReceiptContent').innerHTML = html;
+    govShowPrintPreview(html);   // معاينة الأول — الطباعة نفسها من زرار «طباعة»
   }
 
   // ---------- حساب المعمل: المستحق والمدفوع للمعمل ----------
@@ -3796,12 +3830,25 @@ window.__firestoreClinicId = '';
   });
 
   // ---------- Patients ----------
+
+  document.addEventListener('click', function(ev){
+    const t = ev.target;
+    if(!t || !t.id) return;
+    if(t.id==='npAddBtn'){ try{ govAddPatient(); }catch(e){ console.error(e); } }
+    if(t.id==='govImportTplBtn'){ try{ govDownloadImportTemplate(); }catch(e){ console.error(e); } }
+    if(t.id==='govTermsBtn'){ try{ openTerms(); }catch(e){ console.error(e); } }
+  });
+  document.addEventListener('change', function(ev){
+    if(ev.target && ev.target.id==='showArchivedToggle'){ renderPatients(); }
+  });
   function renderPatients(){
     const q = norm(document.getElementById('patientSearch').value);
     const debtOnly = document.getElementById('debtOnlyToggle').checked;
     document.getElementById('patientsCount').textContent = patients.length + ' مريض';
     const box = document.getElementById('patientsList');
+    const showArchived = !!(document.getElementById('showArchivedToggle')||{}).checked;
     let list = patients
+      .filter(p => showArchived ? true : !p.archived)
       .filter(p => !q || norm(p.name).includes(q) || norm(p.medNum).includes(q))
       .map(p=>{
         const pEntries = entries.filter(e=>e.patientId===p.id);
@@ -5606,7 +5653,7 @@ window.__firestoreClinicId = '';
       rows.push({ 'الإجراء':'إجمالي مستحقات الطبيب', 'النوع':'', 'التصنيف':'', 'العدد':'', 'الإيراد':'', 'نسبة الطبيب %':'', 'مستحق الطبيب':rep.det.dues });
     }
     XLSX.utils.book_append_sheet(wb, sheetWithHeader(rows, 'all', repFilterText(f)), sheetName);
-    XLSX.writeFile(wb, `Dental-Zone-${f.kind==='summary'?'تقرير-مختصر':'تقرير-مفصل'}-${(f.from||'')}_${(f.to||'')}.xlsx`);
+    XLSX.writeFile(wb, `dental-${f.kind==='summary'?'summary':'detailed'}-${(f.from||'')}_${(f.to||'')}.xlsx`);
     logAction('تصدير ' + (f.kind==='summary'?'التقرير المالي المختصر':'التقرير المالي المفصل') + ' Excel');
   }
   ['repKind','repFrom','repTo','repDoctor','repType','repCategory'].forEach(id=>{
@@ -5756,6 +5803,8 @@ window.__firestoreClinicId = '';
     if(profileTab==='overview'){
       const age = patientAge(p);
       body.innerHTML = `
+        ${(p.archived && currentUser && currentUser.role==='manager')?`<div class="stat-sub" style="margin-bottom:8px;color:var(--gold);">🗄 ملف مؤرشف${p.archiveReason?(' — '+escapeHtml(p.archiveReason)):''}${p.archivedBy?(' · '+escapeHtml(p.archivedBy)):''}</div>`:''}
+        ${(currentUser && currentUser.role==='manager')?`<button class="btn-mini" id="govArchiveBtn" style="width:100%;margin-bottom:10px;">${p.archived?'↩ إرجاع للقائمة النشطة':'🗄 أرشفة الملف'}</button>`:''}
         <div class="fin-table" style="margin-bottom:12px;">
           ${row('الاسم', escapeHtml(p.name))}
           ${row('الرقم الطبي الموحد', escapeHtml(p.medNum||'—'))}
@@ -5777,6 +5826,8 @@ window.__firestoreClinicId = '';
         <button class="btn-primary" id="pfSaveBtn">حفظ بيانات المريض</button>
         ${p.profileUpdatedBy?`<div class="stat-sub" style="margin-top:6px;">آخر تعديل: ${escapeHtml(p.profileUpdatedBy)} ${escapeHtml((p.profileUpdatedAt||'').slice(0,10))}</div>`:''}`;
       document.getElementById('pfSaveBtn').addEventListener('click', saveProfileFields);
+    const __archBtn = document.getElementById('govArchiveBtn');
+    if(__archBtn) __archBtn.addEventListener('click', ()=> govArchivePatient(p.id));
     }
 
     else if(profileTab==='diagnoses'){
@@ -8004,6 +8055,92 @@ window.__firestoreClinicId = '';
     currentPlanDraft = restored;
     renderPlanEditor();
     toast('اترجعت النسخة — اضغط «حفظ الخطة» لتثبيتها');
+  }
+
+  // ---------- إضافة وأرشفة المرضى ----------
+  function govPatientActive(p){ return !p || !p.archived; }
+  function govActivePatients(){ return patients.filter(govPatientActive); }
+  async function govAddPatient(){
+    const nameEl = document.getElementById('npName');
+    const medEl = document.getElementById('npMed');
+    if(!nameEl) return;
+    const name = (nameEl.value||'').trim();
+    const med = (medEl.value||'').trim();
+    if(!name){ toast('اكتب اسم المريض'); return; }
+    if(patients.some(p=>norm(p.name)===norm(name) && !p.archived)){ toast('فيه مريض بنفس الاسم بالفعل'); return; }
+    if(med && patients.some(p=>String(p.medNum||'')===med)){ toast('الرقم الطبي ده مستخدم لمريض تاني'); return; }
+    const rec = { id: genId(), name, medNum: med, createdAt: new Date().toISOString(), createdBy: currentUser?currentUser.name:'—' };
+    patients.push(rec);
+    if(!(await savePatients())){ patients = patients.filter(p=>p.id!==rec.id); toast('ما اتحفظش — تعذر الحفظ'); return; }
+    nameEl.value=''; medEl.value='';
+    rebuildPatientDatalist(); renderPatients(); renderDashboard();
+    toast('تمت إضافة المريض');
+    logAction(`إضافة مريض: ${name}`, { module:'patients', entity:{type:'patient', id:rec.id}, after:rec });
+  }
+  async function govArchivePatient(pid){
+    if(!currentUser || currentUser.role!=='manager'){ toast('الأرشفة من صلاحية المدير بس'); return; }
+    const p = patients.find(x=>x.id===pid);
+    if(!p) return;
+    if(!p.archived){
+      const reason = prompt(`أرشفة ملف ${p.name}؟ اكتب السبب (اختياري) — الملف وتاريخه هيفضلوا محفوظين.`);
+      if(reason===null) return;
+      p.archived = true; p.archivedAt = new Date().toISOString(); p.archivedBy = currentUser.name;
+      if(reason.trim()) p.archiveReason = reason.trim();
+    } else {
+      if(!confirm(`إرجاع ${p.name} للقوايم النشطة؟`)) return;
+      p.archived = false; p.archivedAt = null; p.archivedBy = null; p.archiveReason = '';
+    }
+    if(!(await savePatients())){ toast('ما اتحفظش'); return; }
+    rebuildPatientDatalist(); renderPatients(); renderDashboard();
+    try{ renderProfile(); }catch(e){}
+    toast(p.archived ? 'تمت أرشفة المريض — ملفه محفوظ' : 'رجع للقائمة');
+    logAction(p.archived ? `أرشفة مريض: ${p.name}` : `إرجاع مريض من الأرشيف: ${p.name}`,
+      { module:'patients', entity:{type:'patient', id:p.id}, reason:p.archiveReason||'', after:{archived:p.archived} });
+  }
+  // ---------- قالب الاستيراد ----------
+  function govDownloadImportTemplate(){
+    if(typeof XLSX==='undefined'){ toast('مكتبة Excel لسه بتتحمل — جرّب تاني بعد ثانية'); return; }
+    const headers = ['التاريخ','اسم المريض','الرقم الطبي','رقم الايصال','الطبيب','نوع الخدمة','الاجراء','العدد','القيمة','الخصم','المدفوع'];
+    const sample = ['2026-01-15','محمد أحمد','7556','1045','د. طارق س.','اجراءات','حشو عصب',1,1800,0,1800];
+    const ws = XLSX.utils.aoa_to_sheet([headers, sample]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'عمليات');
+    XLSX.writeFile(wb, 'dental-import-template.xlsx');
+    toast('نزل قالب الاستيراد — املأه وارفعه');
+  }
+
+  // ---------- معاينة قبل الطباعة ----------
+  function govShowPrintPreview(html){
+    let m = document.getElementById('govPrintPreview');
+    if(!m){
+      m = document.createElement('div');
+      m.id = 'govPrintPreview';
+      m.innerHTML = `
+        <div class="gov-pp-box">
+          <div class="gov-pp-head">
+            <span>معاينة قبل الطباعة</span>
+            <button type="button" id="govPpClose" aria-label="إغلاق">✕</button>
+          </div>
+          <div class="gov-pp-body" id="govPpBody"></div>
+          <div class="gov-pp-foot">
+            <button type="button" class="btn-mini gold" id="govPpPrint" style="flex:1;">🖨 طباعة</button>
+            <button type="button" class="btn-mini" id="govPpClose2" style="flex:1;">إغلاق</button>
+          </div>
+        </div>`;
+      document.body.appendChild(m);
+      const close = ()=> m.classList.remove('show');
+      m.querySelector('#govPpClose').addEventListener('click', close);
+      m.querySelector('#govPpClose2').addEventListener('click', close);
+      m.addEventListener('click', ev=>{ if(ev.target===m) close(); });
+      m.querySelector('#govPpPrint').addEventListener('click', ()=>{
+        const body = document.getElementById('govPpBody').innerHTML;
+        close();
+        printHtmlDoc(body);
+      });
+    }
+    document.getElementById('govPpBody').innerHTML = html;
+    m.classList.add('show');
+    document.getElementById('govPpBody').scrollTop = 0;
   }
   function renderUsers(){
     refreshSecurityStatus();
