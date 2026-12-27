@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261227-1115">
+<meta name="app-build" content="20261227-1117">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -763,6 +763,11 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .bk-tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--ink-soft);background:rgba(255,255,255,.035);border:1px solid var(--line-soft);border-radius:999px;padding:4px 10px;}
 .bk-note{margin-top:7px;font-size:12.5px;color:var(--ink-soft);line-height:1.7;}
 .bk-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px;}
+.bk-svc-row{display:flex;gap:8px;align-items:center;}
+.bk-svc-row select{flex:1;min-width:0;}
+.bk-svc-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+.bk-svc-chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;background:rgba(255,255,255,.05);border:1px solid var(--line-soft);border-radius:999px;padding:4px 10px;}
+.bk-svc-chip button{background:none;border:0;color:inherit;cursor:pointer;font-size:12px;padding:0;line-height:1;}
 .bk-act{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:38px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:#100e0a;color:var(--ink);font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s,transform .08s;}
 .bk-act:hover{background:#1a160e;border-color:rgba(212,175,55,.4);}
 .bk-act:active{transform:translateY(1px);}
@@ -1569,6 +1574,15 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
         <div class="field"><label for="bkDoctor">الطبيب</label><select id="bkDoctor"><option value="">—</option></select></div>
       </div>
       <div class="field"><label for="bkProc">الإجراء / الخدمة</label><input type="text" id="bkProc" list="bkProcList" maxlength="120" placeholder="مثال: حشو عصب / تنظيف جير"></div>
+      <div class="field">
+        <label for="bkSvcPick">خدمات الزيارة (اختياري — ضيف أكتر من خدمة)</label>
+        <div class="bk-svc-row">
+          <select id="bkSvcPick"><option value="">اختار خدمة من قائمة الأسعار…</option></select>
+          <button type="button" class="btn-mini" id="bkSvcAdd">➕ ضيف</button>
+        </div>
+        <div id="bkSvcList" class="bk-svc-list"></div>
+        <div id="bkSvcTotal" class="stat-sub"></div>
+      </div>
       <div class="field"><label for="bkNote">ملاحظة (اختياري)</label><input type="text" id="bkNote" maxlength="160" placeholder="مثال: أول زيارة / مستعجل"></div>
       <div class="row2" id="bkRepeatRow">
         <div class="field"><label for="bkRepeat">تكرار الموعد (للحجز الجديد)</label><select id="bkRepeat">
@@ -8249,6 +8263,41 @@ window.__firestoreClinicId = '';
   // ================= حجوزات العيادة اليومية =================
   let diaryDay = null;
   let bkEditingId = null;
+  let bkSvcItems = []; // خدمات الزيارة المختارة من قائمة الأسعار: [{name, price}]
+  function bkSvcTotal(){ return bkSvcItems.reduce((s,i)=> s + (Number(i.price)||0), 0); }
+  function bkSvcFill(){
+    const sel = document.getElementById('bkSvcPick');
+    if(!sel) return;
+    const cur = sel.value;
+    const used = new Set(bkSvcItems.map(i=>norm(i.name)));
+    const opts = (services||[]).filter(s=> s && s.name && !used.has(norm(s.name)));
+    sel.innerHTML = '<option value="">اختار خدمة من قائمة الأسعار…</option>'
+      + opts.map(s=>`<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}${Number(s.price)?(' — ' + fmt(Number(s.price)) + ' ج.م'):''}</option>`).join('');
+    if(cur && opts.some(s=>s.name===cur)) sel.value = cur;
+  }
+  function bkSvcRender(){
+    bkSvcFill();
+    const box = document.getElementById('bkSvcList');
+    if(box){
+      box.innerHTML = bkSvcItems.map((it,i)=>`<span class="bk-svc-chip">${escapeHtml(it.name)}${Number(it.price)?(' — ' + fmt(Number(it.price)) + ' ج.م'):''}<button type="button" class="bk-svc-rm" data-i="${i}" aria-label="حذف الخدمة">✕</button></span>`).join('');
+      box.querySelectorAll('.bk-svc-rm').forEach(b=>{
+        b.addEventListener('click', ()=>{ bkSvcItems.splice(Number(b.dataset.i),1); bkSvcRender(); });
+      });
+    }
+    const tot = document.getElementById('bkSvcTotal');
+    if(tot) tot.textContent = bkSvcItems.length ? ('إجمالي الخدمات المختارة: ' + fmt(bkSvcTotal()) + ' ج.م') : '';
+  }
+  function bkSvcAdd(){
+    const sel = document.getElementById('bkSvcPick');
+    const name = sel ? sel.value : '';
+    if(!name){ toast('اختار خدمة من القائمة الأول'); return; }
+    if(!bkSvcItems.some(i=>norm(i.name)===norm(name))){
+      const svc = (services||[]).find(s=> s && norm(s.name)===norm(name));
+      bkSvcItems.push({ name, price: svc ? (Number(svc.price)||0) : 0 });
+    }
+    if(sel) sel.value = '';
+    bkSvcRender();
+  }
   const BK_STATUS = {
     booked:{ label:'محجوز', cls:'bk-st-booked' },
     arrived:{ label:'وصل', cls:'bk-st-arrived' },
@@ -8364,6 +8413,8 @@ window.__firestoreClinicId = '';
     }
     document.getElementById('bkProc').value = q ? (q.procedure||'') : '';
     document.getElementById('bkNote').value = q ? (q.note||'') : '';
+    bkSvcItems = (q && Array.isArray(q.services)) ? q.services.filter(s=>s && s.name).map(s=>({ name:s.name, price:Number(s.price)||0 })) : [];
+    bkSvcRender();
   }
   function bkFormOpen(open){
     const f = document.getElementById('bkForm');
@@ -8455,13 +8506,51 @@ window.__firestoreClinicId = '';
     renderDiary(); renderDashboard();
     toast('تم حذف الحجز');
   }
+  // فتح إيصال جديد جاهز بخدمات الحجز (الزيارة كوحدة واحدة)
+  function bkOpenReceipt(id){
+    const q = (queue||[]).find(x=>x.id===id);
+    if(!q) return;
+    const p = patients.find(x=> x.id===q.patientId || norm(x.name)===norm(q.patientName||''));
+    let list = Array.isArray(q.services) ? q.services.filter(s=> s && s.name).map(s=>({ name:s.name, value:Number(s.price)||0 })) : [];
+    if(!list.length && q.procedure){
+      list = String(q.procedure).split(/\s*\+\s*/).filter(Boolean).map(name=>({ name, value:0 }));
+    }
+    if(!list.length){ toast('مفيش خدمة على الحجز ده — اضغط «تعديل» وضيف الخدمات الأول'); return; }
+    resetForm();
+    document.getElementById('fPatient').value = q.patientName || '';
+    document.getElementById('fMedNum').value = p ? (p.medNum||'') : '';
+    document.getElementById('fDate').value = govToday();
+    const dsel = document.getElementById('fDoctor');
+    if(dsel && q.doctor){
+      if(!Array.from(dsel.options).some(o=>o.value===q.doctor)){
+        const o = document.createElement('option'); o.value = q.doctor; o.textContent = docLabel(q.doctor); dsel.appendChild(o);
+      }
+      dsel.value = q.doctor;
+    }
+    document.getElementById('fType').value = 'اجراءات';
+    const first = list[0];
+    document.getElementById('fProc').value = first.name;
+    fValue.value = first.value || '';
+    document.getElementById('fQty').value = 1;
+    cartItems = list.slice(1).map(it=>({ name: it.name, value: it.value, qty: 1, unitPrice: it.value }));
+    renderCartList();
+    updateRemaining();
+    updatePatientStatus();
+    switchTab('add');
+    try{ fPaid.focus(); }catch(e){}
+    toast('الإيصال جاهز — راجع الخدمات والقيمة واكتب المدفوع');
+  }
   async function govSaveBooking(){
     const name = (document.getElementById('bkName').value||'').trim();
     const phone = (document.getElementById('bkPhone').value||'').trim();
     const date = (document.getElementById('bkDateIn').value || diaryDayInit());
     const time = (document.getElementById('bkTime').value || '');
     const doctor = (document.getElementById('bkDoctor')||{}).value || '';
-    const procedure = (document.getElementById('bkProc').value||'').trim();
+    const mainProc = (document.getElementById('bkProc').value||'').trim();
+    const svcItems = bkSvcItems.filter(s=> s && s.name).map(s=>({ name:s.name, price:Number(s.price)||0 }));
+    const procNames = [];
+    [mainProc].concat(svcItems.map(s=>s.name)).forEach(n=>{ if(n && !procNames.some(x=>norm(x)===norm(n))) procNames.push(n); });
+    const procedure = procNames.join(' + ');
     const note = ((document.getElementById('bkNote')||{}).value||'').trim();
     if(!name){ toast('اكتب اسم المريض'); return; }
     if(phone && !/^[0-9+\-\s()]{5,20}$/.test(phone)){ toast('رقم التليفون غير صحيح'); return; }
@@ -8470,7 +8559,7 @@ window.__firestoreClinicId = '';
       const q = queue.find(x=>x.id===bkEditingId);
       if(!q){ bkStopEdit(); return; }
       const before = Object.assign({}, q);
-      Object.assign(q, { date, time, doctor, procedure, note, phone,
+      Object.assign(q, { date, time, doctor, procedure, note, phone, services: svcItems,
         patientName: name, patientId: p ? p.id : (q.patientId || '') });
       if(!(await saveQueue())){ Object.assign(q, before); return; }
       logAction('تعديل حجز: ' + name + ' · ' + date,
@@ -8483,7 +8572,7 @@ window.__firestoreClinicId = '';
     }
     const now = new Date();
     const rec = { id: genId(), date, time, patientId: p ? p.id : '', patientName: name, phone,
-      doctor, procedure, note, status:'booked', timeIn: date===govToday() ? now.toISOString() : '',
+      doctor, procedure, services: svcItems, note, status:'booked', timeIn: date===govToday() ? now.toISOString() : '',
       createdAt: now.toISOString(), createdBy: currentUser ? currentUser.name : '—',
       createdByUid: currentUser ? (currentUser.uid||currentUser.id||'') : '' };
     const step = parseInt((document.getElementById('bkRepeat')||{}).value || '0', 10) || 0;
@@ -8563,6 +8652,7 @@ window.__firestoreClinicId = '';
       const names = (services||[]).map(s=> s && s.name).filter(Boolean);
       pl.innerHTML = names.map(n=>`<option value="${escapeHtml(n)}">`).join('');
     }
+    bkSvcFill();
     const list = bkSorted(day);
     const cnt = { booked:0, arrived:0, done:0, cancelled:0 };
     list.forEach(q=>{ const st0 = bkNormStatus(q.status); cnt[st0] = (cnt[st0]||0) + 1; });
@@ -8586,6 +8676,7 @@ window.__firestoreClinicId = '';
       const st0 = bkNormStatus(q.status), S = BK_STATUS[st0];
       const t = bkTime(q);
       const canDel = isMgr;
+      const svcTotal = Array.isArray(q.services) ? q.services.reduce((s,x)=> s + (Number(x && x.price)||0), 0) : 0;
       const wa = q.phone ? bkWhatsAppHref(q.phone, bkMessage(q, day)) : '';
       return `<div class="bk-card ${S.cls}">
         <div class="bk-timebox">
@@ -8599,6 +8690,7 @@ window.__firestoreClinicId = '';
           </div>
           <div class="bk-tags">
             ${q.procedure ? `<span class="bk-tag">🦷 ${escapeHtml(q.procedure)}</span>` : ''}
+            ${svcTotal ? `<span class="bk-tag">💰 ${fmt(svcTotal)} ج.م</span>` : ''}
             ${q.doctor ? `<span class="bk-tag">👨‍⚕️ ${escapeHtml(docLabel(q.doctor))}</span>` : ''}
             ${q.phone ? `<span class="bk-tag">📞 ${escapeHtml(q.phone)}</span>` : ''}
           </div>
@@ -8612,6 +8704,7 @@ window.__firestoreClinicId = '';
             ${st0==='arrived' ? `<button type="button" class="bk-act bk-go bk-status" data-id="${escapeHtml(q.id)}" data-status="done">✓ تم</button><button type="button" class="bk-act bk-postpone" data-id="${escapeHtml(q.id)}">⏭ تأجيل</button><button type="button" class="bk-act bk-status" data-id="${escapeHtml(q.id)}" data-status="booked">↩ محجوز</button>` : ''}
             ${st0==='done' ? `<button type="button" class="bk-act bk-status" data-id="${escapeHtml(q.id)}" data-status="booked">↩ محجوز</button>` : ''}
             ${st0==='cancelled' ? `<button type="button" class="bk-act bk-status" data-id="${escapeHtml(q.id)}" data-status="booked">↩ رجّع الحجز</button>` : ''}
+            ${(st0==='arrived' || st0==='done') ? `<button type="button" class="bk-act bk-receipt" data-id="${escapeHtml(q.id)}">🧾 إيصال</button>` : ''}
             <button type="button" class="bk-act bk-edit" data-id="${escapeHtml(q.id)}">✎ تعديل</button>
             ${canDel ? `<button type="button" class="bk-act bk-del" data-id="${escapeHtml(q.id)}">🗑 حذف</button>` : ''}
           </div>
@@ -8629,6 +8722,9 @@ window.__firestoreClinicId = '';
     });
     box.querySelectorAll('.bk-del').forEach(b=>{
       b.addEventListener('click', ()=> bkDelete(b.dataset.id));
+    });
+    box.querySelectorAll('.bk-receipt').forEach(b=>{
+      b.addEventListener('click', ()=> bkOpenReceipt(b.dataset.id));
     });
     const rc = document.getElementById('bkRecCount'); if(rc) rc.textContent = recs.length;
     const rbox = document.getElementById('bkReceipts');
@@ -8663,6 +8759,7 @@ window.__firestoreClinicId = '';
     });
     on('bkCancelBtn','click', ()=>{ bkStopEdit(); bkFormOpen(false); });
     on('bkSaveBtn','click', ()=> govSaveBooking());
+    on('bkSvcAdd','click', ()=> bkSvcAdd());
     on('bkShareDay','click', ()=> bkShareDay());
     on('bkCopyPhones','click', ()=> bkCopyDayPhones());
     on('bkRemindTomorrow','click', ()=> bkRemindTomorrow());

@@ -53,6 +53,7 @@ const required = [
   'bkDate', 'bkList', 'bkAddToggle', 'bkSaveBtn', 'bkCancelBtn', 'bkShareDay', 'bkCopyPhones',
   'bkRemindTomorrow', 'bkRepeat', 'bkRepeatRow', 'bkRepeatCount', 'bkName', 'bkPhone', 'bkDateIn',
   'bkTime', 'bkDoctor', 'bkProc', 'bkNote', 'bkStats', 'bkReceipts', 'bkRecCount',
+  'bkSvcPick', 'bkSvcAdd', 'bkSvcList', 'bkSvcTotal',
   'backupBtn', 'restoreFile', 'restoreAutoBtn',
   'todayGlance', 'glanceDate', 'glanceStats', 'glanceList', 'glanceOpenQueue',
   'glanceNewBooking', 'glanceNewEntry', 'glanceNewExpense', 'glanceNewPatient'
