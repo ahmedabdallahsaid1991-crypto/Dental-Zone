@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="20261228-0500">
+  <meta name="app-build" content="20261228-1020">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -10769,7 +10769,7 @@ window.__firestoreClinicId = '';
 
   // ---------- إشعارات Web Push (والتطبيق مقفول) عبر Cloudflare Worker ----------
   // رابط الـ Worker بعد النشر (شوف docs/push-worker-setup.md). فاضي = الإشعارات الخلفية متوقفة.
-  let DZ_PUSH_WORKER = '';
+  let DZ_PUSH_WORKER = 'https://dz-push.ahmed-abdallah-said1991.workers.dev';
   function dzPushSupported(){
     return !!(typeof navigator !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined');
   }
