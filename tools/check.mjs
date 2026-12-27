@@ -54,6 +54,7 @@ const required = [
   'bkRemindTomorrow', 'bkRepeat', 'bkRepeatRow', 'bkRepeatCount', 'bkName', 'bkPhone', 'bkDateIn',
   'bkTime', 'bkDoctor', 'bkProc', 'bkNote', 'bkStats', 'bkReceipts', 'bkRecCount',
   'bkSvcPick', 'bkSvcAdd', 'bkSvcList', 'bkSvcTotal',
+  'ocrFile', 'ocrPickBtn', 'ocrCamBtn', 'ocrProgress', 'ocrReview', 'photoPreview',
   'backupBtn', 'restoreFile', 'restoreAutoBtn',
   'todayGlance', 'glanceDate', 'glanceStats', 'glanceList', 'glanceOpenQueue',
   'glanceNewBooking', 'glanceNewEntry', 'glanceNewExpense', 'glanceNewPatient'

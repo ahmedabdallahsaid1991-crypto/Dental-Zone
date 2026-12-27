@@ -24,7 +24,7 @@ var SHELL = [
   'https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js'
 ];
 
-var CDN_HOSTS = ['cdnjs.cloudflare.com', 'www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+var CDN_HOSTS = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'unpkg.com', 'tessdata.projectnaptha.com', 'www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', function (e) {
   self.skipWaiting();
