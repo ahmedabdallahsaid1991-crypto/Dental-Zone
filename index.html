@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="20261228-1145">
+  <meta name="app-build" content="20261228-1300">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -1030,6 +1030,21 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 #chatSendBtn{width:46px;height:46px;flex:0 0 46px;border-radius:50%;border:none;background:#00a884;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.35);transition:transform .1s;}
 #chatSendBtn:active{transform:scale(.92);}
 #chatWrap .btn-mini,#chatWrap .stat-sub{font-family:inherit;}
+.chat-media{margin-bottom:4px;}
+.chat-img{display:block;max-width:220px;max-height:260px;width:auto;height:auto;border-radius:8px;cursor:zoom-in;background:#0b141a;}
+.chat-audio{display:block;width:230px;max-width:100%;height:38px;margin-top:2px;border-radius:18px;}
+.chat-audio-dur{display:inline-block;font-size:11px;color:#8696a0;margin-top:2px;}
+.chat-search-row{display:flex;gap:6px;align-items:center;padding:6px 10px;background:#1f2c34;border-bottom:1px solid rgba(255,255,255,.05);}
+#chatSearch{flex:1;min-width:0;border:1px solid rgba(255,255,255,.08);background:#2a3942;color:#e9edef;border-radius:16px;padding:7px 12px;font-family:inherit;font-size:13px;outline:none;}
+#chatSearch::placeholder{color:#8696a0;}
+.chat-search-clear{border:none;background:transparent;color:#8696a0;font-size:15px;cursor:pointer;padding:4px 6px;display:none;}
+.chat-search-clear.on{display:block;}
+.chat-rec-bar{display:none;align-items:center;gap:8px;padding:6px 12px;background:#1f2c34;border-top:1px solid rgba(255,255,255,.05);color:#e9edef;font-size:12.5px;}
+.chat-rec-bar.open{display:flex;}
+.chat-rec-dot{width:9px;height:9px;border-radius:50%;background:#ff5252;animation:chatRecPulse 1s infinite;}
+@keyframes chatRecPulse{0%,100%{opacity:1;}50%{opacity:.25;}}
+#chatMicBtn.rec{color:#ff5252;background:rgba(255,82,82,.15);}
+@media (max-width:420px){ .chat-ico-btn{width:34px;height:34px;flex:0 0 34px;font-size:17px;} #chatSendBtn{width:40px;height:40px;flex:0 0 40px;} #chatInput{padding:8px 12px;} }
 </style>
 </head>
 <body>
@@ -1877,6 +1892,10 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
           <button type="button" class="chat-people-btn" id="chatPushBtn" aria-label="إشعارات والتطبيق مقفول" title="إشعارات والتطبيق مقفول">🔕</button>
           <button type="button" class="chat-people-btn" id="chatPeopleBtn" aria-label="اختيار المحادثة">👥 المحادثات</button>
         </div>
+        <div class="chat-search-row">
+          <input type="text" id="chatSearch" placeholder="ابحث في الرسايل…" autocomplete="off">
+          <button type="button" class="chat-search-clear" id="chatSearchClear" aria-label="مسح البحث">✕</button>
+        </div>
         <div class="chat-people" id="chatPeople">
           <div class="chat-people-title">اختار تحكي مع مين</div>
           <button type="button" class="chat-person" id="chatTeamRow">
@@ -1897,11 +1916,20 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
           <div class="chat-reply-info"><b id="chatReplyName"></b><span id="chatReplyText"></span></div>
           <button type="button" class="chat-reply-cancel" id="chatReplyCancel" aria-label="إلغاء الرد">✕</button>
         </div>
+        <div class="chat-rec-bar" id="chatRecBar">
+          <span class="chat-rec-dot"></span>
+          <span>جاري التسجيل… <b id="chatRecTime">0:00</b></span>
+          <span style="flex:1;"></span>
+          <button type="button" class="chat-people-btn" id="chatRecCancel">إلغاء</button>
+        </div>
         <div class="chat-compose" id="chatCompose">
+          <button type="button" class="chat-ico-btn" id="chatImgBtn" aria-label="إرسال صورة" title="إرسال صورة">📷</button>
           <button type="button" class="chat-ico-btn" id="chatEmojiBtn" aria-label="إيموجي">😊</button>
           <textarea id="chatInput" rows="1" placeholder="اكتب رسالة…" maxlength="1000"></textarea>
+          <button type="button" class="chat-ico-btn" id="chatMicBtn" aria-label="تسجيل رسالة صوتية" title="رسالة صوتية">🎙</button>
           <button type="button" id="chatSendBtn" aria-label="إرسال"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="transform:scaleX(-1)"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
         </div>
+        <input type="file" id="chatImgFile" accept="image/*" style="display:none">
       </div>
     </div>
   </div>
@@ -5634,6 +5662,7 @@ window.__firestoreClinicId = '';
     if(!(await saveInvPair(snapI, snapT))){ toast('الصنف ما اتسجلش — تعذر الحفظ'); return; }
     resetInvForm();
     renderInventory();
+    try{ dzStockLowAfterChange(); }catch(e){}
   });
 
   // ----- stock movement form -----
@@ -5675,6 +5704,7 @@ window.__firestoreClinicId = '';
     document.getElementById('mvQty').value = ''; document.getElementById('mvNote').value = '';
     refreshMvUnitOptions();
     renderInventory();
+    try{ dzStockLowAfterChange(); }catch(e){}
   });
   function startMovement(itemId, type){
     const x = inventoryItems.find(v=>v.id===itemId); if(!x) return;
@@ -10319,6 +10349,25 @@ window.__firestoreClinicId = '';
   function chatMarkSeen(){
     try{ localStorage.setItem(chatSeenKeyFor(chatDm), String(Date.now())); }catch(e){}
     renderChatBadge(); renderChatPeople();
+    try{ chatMarkReads(); }catch(e){}
+  }
+  let chatReadMarked = {};
+  function chatMarkReads(){
+    if(!currentUser || !chatCanUse()) return;
+    if(document.visibilityState !== 'visible' || activeViewName() !== 'chat') return;
+    const me = chatMeUid();
+    const now = Date.now();
+    chatVisibleMsgs().filter(m=> m && m.uid !== me && !(m.readBy && m.readBy[me])).slice(-30).forEach(m=>{
+      const key = chatColFor(m) + ':' + m.id;
+      if(chatReadMarked[key]) return;
+      chatReadMarked[key] = 1;
+      if(!m.readBy || typeof m.readBy !== 'object') m.readBy = {};
+      m.readBy[me] = now;
+      try{
+        clinicRef().collection(chatColFor(m)).doc(m.id).set({ readBy: { [me]: now } }, { merge: true })
+          .catch(err=>{ delete chatReadMarked[key]; console.warn('read receipt', err); });
+      }catch(e){ delete chatReadMarked[key]; }
+    });
   }
   function chatCanUse(){ return !!(currentUser && allowedTabs().includes('chat')); }
   function chatVisibleMsgs(){
@@ -10472,7 +10521,7 @@ window.__firestoreClinicId = '';
     const m = chatMsgs.find(x=> x.id === id);
     if(!m || !currentUser) return;
     const mine = m.uid === (currentUser.uid || currentUser.id);
-    chatReplyTo = { id: m.id, name: mine ? 'إنت' : (m.name || '—'), text: m.text || '' };
+    chatReplyTo = { id: m.id, name: mine ? 'إنت' : (m.name || '—'), text: m.text || (m.img ? '📷 صورة' : m.audio ? '🎙 رسالة صوتية' : '') };
     chatReactTarget = null;
     chatCloseEmojiRow();
     renderReplyBar();
@@ -10531,7 +10580,10 @@ window.__firestoreClinicId = '';
     const uid = chatMeUid();
     const isMgr = currentUser.role === 'manager';
     const dm = chatDm;
-    const list = chatVisibleMsgs();
+    const allMsgs = chatVisibleMsgs();
+    const sEl = document.getElementById('chatSearch');
+    const sq = sEl ? norm(sEl.value || '') : '';
+    const list = sq ? allMsgs.filter(m=> norm((m.text || '') + ' ' + (m.name || '') + (m.img ? ' صورة' : '') + (m.audio ? ' صوتية' : '')).includes(sq)) : allMsgs;
     const title = document.getElementById('chatHeadTitle');
     const sub = document.getElementById('chatHeadSub');
     const av = document.getElementById('chatHeadAv');
@@ -10553,9 +10605,11 @@ window.__firestoreClinicId = '';
     renderChatPeople();
     renderChatBadge();
     if(!list.length){
-      box.innerHTML = dm
-        ? `<div class="empty-note">مفيش رسايل بينك وبين ${escapeHtml(dm.name || '—')} لسه — اكتب أول رسالة</div>`
-        : '<div class="empty-note">مفيش رسايل لسه — اكتب أول رسالة لفريق العيادة</div>';
+      box.innerHTML = sq
+        ? '<div class="empty-note">مفيش نتايج للبحث ده</div>'
+        : (dm
+          ? `<div class="empty-note">مفيش رسايل بينك وبين ${escapeHtml(dm.name || '—')} لسه — اكتب أول رسالة</div>`
+          : '<div class="empty-note">مفيش رسايل لسه — اكتب أول رسالة لفريق العيادة</div>');
       return;
     }
     const nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 90;
@@ -10579,14 +10633,18 @@ window.__firestoreClinicId = '';
         return `<button type="button" class="chat-react-chip ${uids.includes(uid) ? 'me' : ''}" data-id="${escapeHtml(m.id)}" data-emoji="${escapeHtml(e)}" title="اضغط لو عايز تشيل أو تضيف الريأكشن">${escapeHtml(e)}${uids.length > 1 ? ('<span>' + uids.length + '</span>') : ''}</button>`;
       }).join('')}</div>` : '';
       const rt = (m.replyTo && m.replyTo.text) ? `<button type="button" class="chat-quote" data-goto="${escapeHtml(m.replyTo.id || '')}" title="اضغط للرجوع للرسالة الأصلية"><b style="color:${chatColorFor(m.replyTo.name || '')}">${escapeHtml(m.replyTo.name || '—')}</b><span>${escapeHtml(chatSnippet(m.replyTo.text, 160))}</span></button>` : '';
+      const mediaHtml = (m.img || m.audio) ? `<div class="chat-media">${m.img ? `<img class="chat-img" src="${escapeHtml(m.img)}" alt="صورة" data-mid="${escapeHtml(m.id)}">` : ''}${m.audio ? `<audio class="chat-audio" controls preload="metadata" src="${escapeHtml(m.audio)}"></audio>${m.audioDur ? `<span class="chat-audio-dur">🎙 ${chatFmtDur(m.audioDur)}</span>` : ''}` : ''}</div>` : '';
+      const readByOther = (m.readBy && typeof m.readBy === 'object') ? Object.keys(m.readBy).filter(k=> k && k !== m.uid) : [];
+      const tickHtml = mine ? (readByOther.length ? '<span class="chat-tick read" title="اتقرت">✓✓</span>' : '<span class="chat-tick" title="اتبعتت">✓</span>') : '';
       html += `<div class="chat-row ${mine ? 'mine' : ''} ${cont ? 'cont' : ''}" data-id="${escapeHtml(m.id)}">
         ${mine ? '' : `<div class="chat-av" style="background:${col}">${escapeHtml(String(nm).trim().charAt(0) || '?')}</div>`}
         <div class="chat-bubble ${emojis.length ? 'has-reacts' : ''}">
           ${(!mine && !cont) ? `<div class="chat-sender" style="color:${col}">${escapeHtml(nm)}${roleTxt}</div>` : ''}
           ${rt}
-          <div class="chat-text">${escapeHtml(m.text || '')}</div>
+          ${mediaHtml}
+          ${m.text ? `<div class="chat-text">${escapeHtml(m.text || '')}</div>` : ''}
           ${rhtml}
-          <span class="chat-foot">${escapeHtml(hhmm)}${mine ? '<span class="chat-tick" title="اتبعتت">✓</span>' : ''}</span>
+          <span class="chat-foot">${escapeHtml(hhmm)}${tickHtml}</span>
           <span class="chat-acts">
             <button type="button" class="chat-act react" data-id="${escapeHtml(m.id)}" aria-label="ريأكشن" title="ريأكشن">😊</button>
             <button type="button" class="chat-act reply" data-id="${escapeHtml(m.id)}" aria-label="رد" title="رد">↩</button>
@@ -10602,6 +10660,11 @@ window.__firestoreClinicId = '';
     box.querySelectorAll('.chat-act.reply').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatSetReply(b.dataset.id); }));
     box.querySelectorAll('.chat-react-chip').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatReact(b.dataset.id, b.dataset.emoji); }));
     box.querySelectorAll('.chat-quote').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatScrollToMsg(b.dataset.goto); }));
+    box.querySelectorAll('.chat-img').forEach(im=> im.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      const mm = chatMsgs.find(x=> x.id === im.dataset.mid);
+      try{ openDzImageViewer(im.src, 'صورة' + (mm && mm.name ? (' من ' + mm.name) : '')); }catch(err){}
+    }));
     box.querySelectorAll('.chat-row').forEach(r=> r.addEventListener('dblclick', e=>{
       if(e.target && e.target.closest && e.target.closest('button')) return;
       chatReact(r.dataset.id, '❤️');
@@ -10673,11 +10736,12 @@ window.__firestoreClinicId = '';
     try{ chatClearReply(); }catch(e){}
     try{ renderChat(); renderChatBadge(); }catch(e){}
   }
-  async function chatSend(){
+  async function chatSend(extra){
     const inp = document.getElementById('chatInput');
     if(!inp || !currentUser) return;
     const text = (inp.value || '').trim();
-    if(!text) return;
+    const ex = (extra && typeof extra === 'object') ? extra : {};
+    if(!text && !ex.img && !ex.audio) return;
     if(!chatCanUse()){ toast('الشات مش متاح لدورك'); return; }
     const blk = govWriteBlocked('chat'); if(blk){ toast(blk); return; }
     const uid = currentUser.uid || currentUser.id;
@@ -10685,6 +10749,8 @@ window.__firestoreClinicId = '';
     const rt = chatReplyTo;
     const target = chatDm;
     const rec = { id, uid, name: currentUser.name || '', role: currentUser.role || '', text: text.slice(0, 1000), ts: Date.now(), at: new Date().toISOString() };
+    if(ex.img) rec.img = ex.img;
+    if(ex.audio){ rec.audio = ex.audio; rec.audioDur = Number(ex.audioDur) || 0; if(ex.audioMime) rec.audioMime = String(ex.audioMime).slice(0, 60); }
     if(target){ rec.to = target.uid; rec.toName = target.name || ''; rec.members = [uid, target.uid]; }
     if(rt) rec.replyTo = { id: rt.id, name: rt.name, text: chatSnippet(rt.text, 200) };
     inp.value = '';
@@ -10692,6 +10758,110 @@ window.__firestoreClinicId = '';
     const col = target ? 'dm' : 'chat';
     try{ await clinicRef().collection(col).doc(id).set(rec); if(rt) chatClearReply(); try{ dzPushChat(rec); }catch(e){} }
     catch(e){ console.error('chat send', e); inp.value = text; toast('الرسالة ما اتبعتتش — راجع النت أو قواعد الأمان'); }
+  }
+  function chatFmtDur(s){ s = Math.max(0, Math.round(Number(s) || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function chatImgToDataUrl(file){
+    return new Promise((resolve, reject)=>{
+      if(!file || !/^image\//.test(file.type || '')){ reject(new Error('not-image')); return; }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = ()=>{
+        try{
+          let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          const k = Math.min(1, 1280 / Math.max(w, h));
+          w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
+          const cv = document.createElement('canvas');
+          const tries = [[1, 0.72], [1, 0.55], [0.75, 0.5], [0.55, 0.45]];
+          let out = '';
+          for(let i=0;i<tries.length;i++){
+            const s = tries[i][0], q = tries[i][1];
+            cv.width = Math.max(1, Math.round(w * s)); cv.height = Math.max(1, Math.round(h * s));
+            const cx = cv.getContext('2d');
+            cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+            cx.drawImage(img, 0, 0, cv.width, cv.height);
+            out = cv.toDataURL('image/jpeg', q);
+            if(out.length <= 620000) break;
+          }
+          try{ URL.revokeObjectURL(url); }catch(e){}
+          if(out.length > 620000){ reject(new Error('too-big')); return; }
+          resolve(out);
+        }catch(e){ try{ URL.revokeObjectURL(url); }catch(err){} reject(e); }
+      };
+      img.onerror = ()=>{ try{ URL.revokeObjectURL(url); }catch(e){} reject(new Error('decode')); };
+      img.src = url;
+    });
+  }
+  function chatBlobToDataUrl(blob){
+    return new Promise((resolve, reject)=>{
+      try{
+        const fr = new FileReader();
+        fr.onload = ()=> resolve(String(fr.result || ''));
+        fr.onerror = ()=> reject(new Error('read'));
+        fr.readAsDataURL(blob);
+      }catch(e){ reject(e); }
+    });
+  }
+  let chatRec = null;
+  function chatRecSetUi(on, secs){
+    const b = document.getElementById('chatMicBtn');
+    const bar = document.getElementById('chatRecBar');
+    const tm = document.getElementById('chatRecTime');
+    if(b) b.classList.toggle('rec', !!on);
+    if(bar) bar.classList.toggle('open', !!on);
+    if(tm) tm.textContent = chatFmtDur(secs || 0);
+  }
+  function chatRecStop(cancel){
+    const st = chatRec;
+    if(!st) return;
+    st.cancel = !!cancel;
+    try{ if(st.rec && st.rec.state !== 'inactive') st.rec.stop(); }catch(e){}
+  }
+  function chatRecStart(){
+    if(chatRec){ chatRecStop(false); return; }
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined'){ toast('المتصفح ده مش بيدعم تسجيل الصوت'); return; }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(stream=>{
+      let mime = '';
+      try{
+        if(MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) mime = 'audio/webm;codecs=opus';
+        else if(MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/mp4')) mime = 'audio/mp4';
+        else if(MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm')) mime = 'audio/webm';
+      }catch(e){}
+      let rec;
+      try{ rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); }
+      catch(e){ try{ rec = new MediaRecorder(stream); }catch(err){ try{ stream.getTracks().forEach(t=>t.stop()); }catch(e2){} toast('تعذر بدء التسجيل'); return; } }
+      const st = { rec: rec, stream: stream, chunks: [], startedAt: Date.now(), timer: null, cancel: false };
+      chatRec = st;
+      rec.ondataavailable = e=>{ if(e && e.data && e.data.size) st.chunks.push(e.data); };
+      rec.onstop = async ()=>{
+        try{ st.stream.getTracks().forEach(t=>t.stop()); }catch(e){}
+        if(st.timer) clearInterval(st.timer);
+        if(chatRec === st) chatRec = null;
+        chatRecSetUi(false, 0);
+        if(st.cancel) return;
+        const dur = Math.min(60, Math.round((Date.now() - st.startedAt) / 1000));
+        if(!st.chunks.length){ toast('التسجيل فاضي'); return; }
+        const fullType = rec.mimeType || mime || 'audio/webm';
+        const baseType = fullType.split(';')[0] || 'audio/webm';
+        const blob = new Blob(st.chunks, { type: baseType });
+        if(blob.size > 460000){ toast('التسجيل طويل — خليه أقصر'); return; }
+        if(dur < 1){ toast('التسجيل قصير جدًا'); return; }
+        try{
+          const dataUrl = await chatBlobToDataUrl(blob);
+          if(dataUrl.length > 640000){ toast('التسجيل طويل — خليه أقصر'); return; }
+          await chatSend({ audio: dataUrl, audioDur: dur, audioMime: baseType });
+        }catch(e){ console.warn('audio send', e); toast('تعذر إرسال التسجيل'); }
+      };
+      try{ rec.start(); }catch(e){ try{ st.stream.getTracks().forEach(t=>t.stop()); }catch(e2){} chatRec = null; toast('تعذر بدء التسجيل'); return; }
+      chatRecSetUi(true, 0);
+      st.timer = setInterval(()=>{
+        const secs = Math.round((Date.now() - st.startedAt) / 1000);
+        chatRecSetUi(true, secs);
+        if(secs >= 60) chatRecStop(false);
+      }, 500);
+    }).catch(e=>{
+      console.warn('mic', e);
+      toast(e && e.name === 'NotAllowedError' ? 'لازم تسمح بالميكروفون' : 'تعذر الوصول للميكروفون');
+    });
   }
   async function chatDelete(id){
     const m = chatMsgs.find(x=> x.id === id);
@@ -10746,6 +10916,26 @@ window.__firestoreClinicId = '';
     }
     const replyCancel = document.getElementById('chatReplyCancel');
     if(replyCancel) replyCancel.addEventListener('click', ()=>{ chatClearReply(); const i2 = document.getElementById('chatInput'); if(i2) i2.focus(); });
+    const sInp = document.getElementById('chatSearch');
+    const sClr = document.getElementById('chatSearchClear');
+    if(sInp) sInp.addEventListener('input', ()=>{ if(sClr) sClr.classList.toggle('on', !!sInp.value); renderChat(); });
+    if(sClr) sClr.addEventListener('click', ()=>{ if(sInp){ sInp.value = ''; sClr.classList.remove('on'); renderChat(); } });
+    const imgBtn = document.getElementById('chatImgBtn');
+    const imgFile = document.getElementById('chatImgFile');
+    if(imgBtn && imgFile) imgBtn.addEventListener('click', ()=> imgFile.click());
+    if(imgFile) imgFile.addEventListener('change', async ()=>{
+      const f = imgFile.files && imgFile.files[0];
+      imgFile.value = '';
+      if(!f) return;
+      if(f.size > 12 * 1024 * 1024){ toast('الصورة كبيرة جدًا'); return; }
+      toast('جاري تجهيز الصورة…');
+      try{ const dataUrl = await chatImgToDataUrl(f); await chatSend({ img: dataUrl }); }
+      catch(e){ console.warn('img send', e); toast(e && e.message === 'too-big' ? 'الصورة كبيرة — جرب صورة أصغر' : 'تعذر قراءة الصورة'); }
+    });
+    const micBtn = document.getElementById('chatMicBtn');
+    if(micBtn) micBtn.addEventListener('click', ()=> chatRecStart());
+    const recCancel = document.getElementById('chatRecCancel');
+    if(recCancel) recCancel.addEventListener('click', ()=> chatRecStop(true));
     const pushBtn = document.getElementById('chatPushBtn');
     if(pushBtn) pushBtn.addEventListener('click', ()=> dzPushToggle());
     const privBtn = document.getElementById('chatPrivBtn');
@@ -10936,7 +11126,7 @@ window.__firestoreClinicId = '';
     const tip = on ? 'الإشعارات والتطبيق مقفول: مفعّلة — اضغط للإلغاء' : 'تفعيل الإشعارات والتطبيق مقفول';
     b.title = tip; b.setAttribute('aria-label', tip);
   }
-  async function dzPushRecipients(excludeUid, onlyUid){
+  async function dzPushRecipients(excludeUid, onlyUid, roles){
     if(!dzPushWorkerBase() || !currentUser) return [];
     let snap;
     try{ snap = await clinicRef().collection('pushSubs').get(); }catch(e){ console.warn('push subs', e); return []; }
@@ -10947,6 +11137,7 @@ window.__firestoreClinicId = '';
       if(excludeUid && s.uid === excludeUid) return;
       if(onlyUid){ if(s.uid !== onlyUid) return; }
       else if(s.role === 'lab') return;
+      if(Array.isArray(roles) && roles.length && roles.indexOf(s.role) < 0) return;
       out.push({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth });
     });
     return out;
@@ -10979,11 +11170,12 @@ window.__firestoreClinicId = '';
       const hide = dzPushHideText();
       const url = target ? ('./?open=chat&dm=' + encodeURIComponent(rec.uid || '') + '&dmName=' + encodeURIComponent(nm)) : './?open=chat';
       const tag = target ? ('dz-dm-' + (rec.uid || '')) : 'dz-team';
+      const bodyTxt = chatSnippet(rec.text || (rec.img ? '📷 صورة' : rec.audio ? '🎙 رسالة صوتية' : ''), 140);
       const payload = hide
         ? { title: target ? '💬 Dental Zone — رسالة خاصة' : '💬 Dental Zone — رسالة جديدة', body: 'افتح التطبيق عشان تقرا الرسالة', tag: tag, url: url }
         : (target
-          ? { title: '💬 رسالة خاصة من ' + nm, body: chatSnippet(rec.text || '', 140), tag: tag, url: url }
-          : { title: '💬 شات الفريق — ' + nm, body: chatSnippet(rec.text || '', 140), tag: tag, url: url });
+          ? { title: '💬 رسالة خاصة من ' + nm, body: bodyTxt, tag: tag, url: url }
+          : { title: '💬 شات الفريق — ' + nm, body: bodyTxt, tag: tag, url: url });
       payload.subs = subs;
       await dzPushSend(payload);
     }catch(e){ console.warn('push chat', e); }
@@ -10998,6 +11190,27 @@ window.__firestoreClinicId = '';
         ? { title: '📌 Dental Zone', body: 'فيه تعليمات جديدة — افتح التطبيق', tag: 'dz-instr', url: './?open=dash', subs }
         : { title: '📌 تعليمات جديدة من الإدارة', body: chatSnippet(item.text, 160), tag: 'dz-instr', url: './?open=dash', subs });
     }catch(e){ console.warn('push instr', e); }
+  }
+  function dzStockLowList(){ return (inventoryItems || []).filter(x=> x && Number(x.minQty) > 0 && Number(x.qty) <= Number(x.minQty)); }
+  async function dzStockLowAfterChange(){
+    try{
+      const low = dzStockLowList();
+      if(!low.length || !currentUser || currentUser.role === 'lab') return;
+      const sig = low.map(x=> x.id + ':' + x.qty).sort().join(',');
+      const key = 'dz_stock_low_' + clinicCode + '_' + sig;
+      try{ if(localStorage.getItem(key) === '1') return; }catch(e){}
+      const items = low.slice(0, 5).map(x=> x.name + ' (' + fmt(x.qty) + ' ' + (x.unit || '') + ')').join(' · ');
+      const title = '⚠️ المخزن: ' + low.length + ' صنف تحت الحد الأدنى';
+      const body = items + (low.length > 5 ? ' …' : '');
+      try{
+        if(dzNotifSupported() && Notification.permission === 'granted' && (currentUser.role === 'manager' || currentUser.role === 'inventory' || currentUser.role === 'purchasing')){
+          new Notification(title, { body: body, tag: 'dz-stock-low', dir: 'rtl', lang: 'ar' });
+        }
+      }catch(e){}
+      try{ localStorage.setItem(key, '1'); }catch(e){}
+      const subs = await dzPushRecipients(chatMeUid(), null, ['manager', 'inventory', 'purchasing']);
+      if(subs.length) await dzPushSend({ title: title, body: body, tag: 'dz-stock-low', url: './?open=dash', subs });
+    }catch(e){ console.warn('stock low', e); }
   }
   let dzOpenBound = false;
   function dzOpenParamsFrom(raw){
@@ -11088,10 +11301,28 @@ window.__firestoreClinicId = '';
     logAction('تفعيل إشعارات مواعيد الغد على الجهاز');
     return true;
   }
+  function dzDailySummaryKey(){ return 'dz_daily_sum_' + clinicCode + '_' + (currentUser ? (currentUser.uid || currentUser.id) : '') + '_' + govToday(); }
+  function dzFireDailySummary(force){
+    try{
+      if(!dzNotifSupported() || Notification.permission !== 'granted') return false;
+      if(!currentUser || currentUser.role !== 'manager') return false;
+      if(!force && localStorage.getItem(dzDailySummaryKey()) === '1') return false;
+      const today = govToday();
+      const todaysQ = (queue || []).filter(q=> q && q.date === today && bkNormStatus(q.status) === 'booked');
+      const todaysExp = (expenses || []).filter(e=> e && e.date === today).reduce((s,e)=> s + (Number(e.amount) || 0), 0);
+      const low = dzStockLowList().length;
+      const body = 'حجوزات اليوم: ' + todaysQ.length + ' · مصروفات اليوم: ' + fmt(todaysExp) + ' ج.م' + (low ? (' · أصناف تحت الحد الأدنى: ' + low) : '');
+      const n = new Notification('📊 ملخص اليوم — Dental Zone', { body: body, tag: 'dz-daily-' + today, dir: 'rtl', lang: 'ar' });
+      n.onclick = ()=>{ try{ window.focus(); }catch(e){} try{ n.close(); }catch(e){} };
+      try{ localStorage.setItem(dzDailySummaryKey(), '1'); }catch(e){}
+      return true;
+    }catch(e){ return false; }
+  }
   function dzScheduleNotifCheck(){
     try{ dzFireTomorrowNotif(false); }catch(e){}
+    try{ dzFireDailySummary(false); }catch(e){}
     if(dzNotifTimer) clearInterval(dzNotifTimer);
-    dzNotifTimer = setInterval(()=>{ try{ dzFireTomorrowNotif(false); }catch(e){} }, 30*60*1000);
+    dzNotifTimer = setInterval(()=>{ try{ dzFireTomorrowNotif(false); }catch(e){} try{ dzFireDailySummary(false); }catch(e){} }, 30*60*1000);
   }
   // ---------- /قفل التطبيق · حضور · تعليمات · شات · إشعارات ----------
 
