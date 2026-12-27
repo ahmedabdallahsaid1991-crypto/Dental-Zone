@@ -1,8 +1,8 @@
 # قواعد Firestore المنشورة — Dental Zone
 
-> **دي نسخة القواعد المنشورة في الكونسول — آخر نشر: ٢٦ ديسمبر ٢٠٢٦ (النسخة اللي قبلها كانت ١٤ ديسمبر ٢٠٢٦) — الكونسول هو المرجع.**
+> **دي نسخة القواعد المنشورة في الكونسول — آخر نشر: ٢٧ ديسمبر ٢٠٢٦ — الكونسول هو المرجع.**
 >
-> ⚠️ **تحديث ٢٧ ديسمبر ٢٠٢٦:** اتضافت ٤ مجموعات جديدة في التطبيق (`queue` · `packages` · `instructions` · `approvalReqs`) ولسه **مش** ليها قواعد هنا. القواعد المطلوبة خطوة بخطوة في `docs/firestore-rules-next.md` — لازم تتنشر من الكونسول.
+> **آخر تحديث (٢٧ ديسمبر ٢٠٢٦):** اتضافت قواعد ٤ مجموعات جديدة: `queue` (حجوزات العيادة اليومية) · `packages` · `instructions` · `approvalReqs` — البلوكات موجودة تحت في قسم «يوميات العيادة / الطابور». نسخة النص الكامل الجاهز للصق: `docs/firestore-rules-full-2026-12-27.txt`.
 >
 > المشروع: `dental-zone-941e4` · المسار: Firebase Console ← Firestore Database ← Rules.
 > الملف ده نسخة مراجَعة للمراجعة وتاريخ التغييرات بس. أي تعديل بيتم ويُنشر من الكونسول، وبعد النشر يتحدّث الملف ده.
@@ -178,6 +178,30 @@ service cloud.firestore {
       allow read: if isMgrOk(c);
       allow create: if isMgrOk(c) || isStaffRole(c) || isStockRole(c);
       allow delete: if isMgrOk(c);
+    }
+
+    // ===== يوميات العيادة / الطابور =====
+    match /clinics/{c}/queue/{id} {
+      allow read, create, update: if isFin(c);
+      allow delete: if isMgrOk(c);
+    }
+
+    // ===== الباكدجات =====
+    match /clinics/{c}/packages/{id} {
+      allow read, create, update: if isFin(c);
+      allow delete: if isMgrOk(c);
+    }
+
+    // ===== تعليمات الفريق =====
+    match /clinics/{c}/instructions/{id} {
+      allow read: if isFin(c);
+      allow create, update, delete: if isMgr(c);
+    }
+
+    // ===== طلبات الاعتماد =====
+    match /clinics/{c}/approvalReqs/{id} {
+      allow read, create: if isFin(c);
+      allow update, delete: if isMgr(c);
     }
 
 
