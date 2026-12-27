@@ -28,7 +28,7 @@
 - قفل PIN حماية للجهاز بس، مش بديل عن حماية حساب Firebase (كلمة سر قوية + عدم مشاركة الحساب).
 
 **الإشعارات — جاهزة تقنيًا، ناقصة الإعداد الفعلي.**
-- لازم: مفاتيح VAPID (من `tools/vapid.html`) + Cloudflare Worker + نشر قواعد `docs/firestore-rules-full-2026-12-28.txt` + رابط الـ Worker والمفتاح العام في الكود.
+- لازم: مفاتيح VAPID (من `tools/vapid.html`) + Cloudflare Worker + نشر قواعد `docs/firestore-rules-full-2026-12-28b.txt` + رابط الـ Worker والمفتاح العام في الكود.
 - تذكير مواعيد بكرة لسه بيشتغل أول ما التطبيق يفتح في اليوم، **مش بيوصل والتطبيق مقفول**. ممكن يتعمل لاحقًا بمؤقت (cron) على Worker.
 - آيفون: لازم التطبيق متثبّت على الشاشة الرئيسية (iOS 16.4+).
 
@@ -57,4 +57,4 @@
 - `node tools/check.mjs`: ناجح (5 سكربتات · 372 عنصر).
 - فحص `sw.js`: سليم.
 - `DZ_PUSH_WORKER` لسه فاضي (بانتظار رابط الـ Worker).
-- قواعد `pushSubs` وتعديل الريأكشن في `docs/firestore-rules-full-2026-12-28.txt` — **لسه محتاجة نشر في Firebase Console**.
+- قواعد `pushSubs` وتعديل الريأكشن في `docs/firestore-rules-full-2026-12-28b.txt` — **لسه محتاجة نشر في Firebase Console**.

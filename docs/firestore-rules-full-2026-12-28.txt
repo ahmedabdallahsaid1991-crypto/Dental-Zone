@@ -198,7 +198,10 @@ service cloud.firestore {
     // ===== شات الفريق =====
     match /clinics/{c}/chat/{id} {
       allow read: if isFin(c) || isStockRole(c);
-      allow create: if (isFin(c) || isStockRole(c)) && request.resource.data.uid == request.auth.uid;
+      // رسايل الفريق بس — الرسايل الخاصة مكانها مجموعة dm
+      allow create: if (isFin(c) || isStockRole(c))
+        && request.resource.data.uid == request.auth.uid
+        && !request.resource.data.keys().hasAny(['to','toName']);
       // صاحب الرسالة يعدّل/يمسح رسالته، والمدير يعدّل/يمسح أي رسالة
       allow update: if isMgr(c)
         || ((isFin(c) || isStockRole(c)) && resource.data.uid == request.auth.uid)
@@ -207,6 +210,30 @@ service cloud.firestore {
             && request.resource.data.uid == resource.data.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']));
       allow delete: if isMgr(c) || ((isFin(c) || isStockRole(c)) && resource.data.uid == request.auth.uid);
+    }
+
+    // ===== الرسايل الخاصة (بين شخصين بس) =====
+    match /clinics/{c}/dm/{id} {
+      // الطرفين بس (اللي بعت واللي مستلم) — ولا المدير يقدر يقراها
+      allow read: if (isFin(c) || isStockRole(c))
+        && request.auth.uid in resource.data.members;
+      // المرسل بس ينشئ، والمستلم لازم يكون مختلف عنه، ومجموعة members هي الاتنين بس
+      allow create: if (isFin(c) || isStockRole(c))
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasAny(['to'])
+        && request.resource.data.to != request.auth.uid
+        && request.resource.data.keys().hasOnly(['id','uid','name','role','text','ts','at','to','toName','replyTo','reactions','members'])
+        && request.resource.data.members == [request.resource.data.uid, request.resource.data.to];
+      // صاحب الرسالة يعدّل رسالته (من غير تغيير الطرفين)، والطرفين يقدروا يضيفوا/يشيلوا رياكشن بس
+      allow update: if (isFin(c) || isStockRole(c))
+        && request.auth.uid in resource.data.members
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.to == resource.data.to
+        && request.resource.data.members == resource.data.members
+        && (resource.data.uid == request.auth.uid
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']));
+      // الحذف لصاحب الرسالة بس
+      allow delete: if (isFin(c) || isStockRole(c)) && resource.data.uid == request.auth.uid;
     }
 
     // ===== اشتراكات إشعارات Web Push (والتطبيق مقفول) =====

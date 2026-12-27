@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261228-0100">
+<meta name="app-build" content="20261228-0230">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -9507,7 +9507,11 @@ window.__firestoreClinicId = '';
   function lockWrite(rec){ try{ if(rec) localStorage.setItem(lockStorageKey(), JSON.stringify(rec)); else localStorage.removeItem(lockStorageKey()); }catch(e){} }
   function bufToB64(buf){ let s=''; const u=new Uint8Array(buf); for(let i=0;i<u.length;i++) s+=String.fromCharCode(u[i]); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
   function b64ToBuf(s){ s=String(s||'').replace(/-/g,'+').replace(/_/g,'/'); const bin=atob(s); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return u.buffer; }
-  async function lockHash(pin, salt){
+  const LOCK_ITER = 120000;     // عدد تكرارات PBKDF2 (تقيل على تخمين الرمز)
+  const LOCK_MAX_FAIL = 5;      // محاولات غلط مسموحة قبل الإيقاف المؤقت
+  const LOCK_WAIT_MS = 60000;   // مدة الإيقاف المؤقت بعد المحاولات الغلط
+  const LOCK_BG_MS = 60000;     // القفل التلقائي لو التطبيق فضل في الخلفية المدة دي
+  async function lockLegacyHash(pin, salt){
     const data = 'dz|' + salt + '|' + String(pin);
     if(window.crypto && crypto.subtle){
       try{
@@ -9518,6 +9522,22 @@ window.__firestoreClinicId = '';
     let h1 = 0x811c9dc5;
     for(let i=0;i<data.length;i++){ h1 ^= data.charCodeAt(i); h1 = (h1 * 0x01000193) >>> 0; }
     return 'f' + h1.toString(16);
+  }
+  async function lockHash(pin, salt, iter){
+    const data = new TextEncoder().encode('dz|' + salt + '|' + String(pin));
+    if(window.crypto && crypto.subtle && crypto.subtle.importKey){
+      try{
+        const key = await crypto.subtle.importKey('raw', data, 'PBKDF2', false, ['deriveBits']);
+        const bits = await crypto.subtle.deriveBits({ name:'PBKDF2', salt: new TextEncoder().encode(String(salt || '')), iterations: Number(iter) || LOCK_ITER, hash:'SHA-256' }, key, 256);
+        return Array.from(new Uint8Array(bits)).map(b=>b.toString(16).padStart(2,'0')).join('');
+      }catch(e){}
+    }
+    return lockLegacyHash(pin, salt);
+  }
+  async function lockVerify(pin, rec){
+    if(!rec || !rec.hash) return false;
+    if(rec.v === 2) return (await lockHash(pin, rec.salt || '', rec.iter || LOCK_ITER)) === rec.hash;
+    return (await lockLegacyHash(pin, rec.salt || '')) === rec.hash;
   }
   async function lockBioSupported(){
     try{
@@ -9575,12 +9595,37 @@ window.__firestoreClinicId = '';
     try{ if(currentUser && lockRead() && lockRead().hash) lockNow(); }catch(e){}
   }
   async function lockTryUnlock(){
-    const rec = lockRead(); if(!rec || !currentUser) return;
+    const rec = lockRead(); if(!rec || !rec.hash || !currentUser) return;
     const pin = document.getElementById('lockPinInput'); const err = document.getElementById('lockErr');
     const val = (pin.value || '').trim();
-    if(!/^\d{4,6}$/.test(val)){ err.textContent = 'الرمز 4 لـ 6 أرقام'; return; }
-    const h = await lockHash(val, rec.salt || '');
-    if(h !== rec.hash){ err.textContent = 'الرمز غلط — جرّب تاني'; pin.value = ''; try{ pin.focus(); }catch(e){} return; }
+    const now = Date.now();
+    if(rec.until && Number(rec.until) > now){
+      if(err) err.textContent = 'محاولات كتير غلط — استنى ' + Math.ceil((Number(rec.until) - now) / 1000) + ' ثانية وجرب تاني';
+      pin.value = ''; return;
+    }
+    if(!/^\d{4,6}$/.test(val)){ if(err) err.textContent = 'الرمز 4 لـ 6 أرقام'; return; }
+    const ok = await lockVerify(val, rec);
+    if(!ok){
+      const fresh = lockRead() || rec;
+      let fail = (Number(fresh.fail) || 0) + 1;
+      let wait = 0;
+      if(fail >= LOCK_MAX_FAIL){ fresh.until = Date.now() + LOCK_WAIT_MS; fresh.fail = 0; wait = LOCK_WAIT_MS; }
+      else { fresh.fail = fail; }
+      lockWrite(fresh);
+      if(err) err.textContent = wait
+        ? ('تم إيقاف المحاولات لمدة ' + Math.round(wait / 1000) + ' ثانية')
+        : ('الرمز غلط — جرب تاني (متبقي ' + (LOCK_MAX_FAIL - fail) + ' محاولات)');
+      pin.value = ''; try{ pin.focus(); }catch(e){}
+      return;
+    }
+    // نجاح: نصفّر المحاولات ونرقّي التخزين لـ PBKDF2 لو قديم
+    const upgraded = { hash: rec.hash, salt: rec.salt || '', bioId: rec.bioId || '', fail: 0, until: 0 };
+    if(rec.v !== 2){
+      upgraded.v = 2; upgraded.iter = LOCK_ITER; upgraded.salt = genId();
+      upgraded.hash = await lockHash(val, upgraded.salt, LOCK_ITER);
+    } else { upgraded.v = 2; upgraded.iter = rec.iter || LOCK_ITER; }
+    lockWrite(upgraded);
+    if(err) err.textContent = '';
     lockHide(); resetInactivityTimer();
   }
   async function lockTryBio(){
@@ -9609,8 +9654,8 @@ window.__firestoreClinicId = '';
         if(!/^\d{4,6}$/.test(p1)){ msg('الرمز لازم يكون من 4 لـ 6 أرقام'); return; }
         if(p1 !== p2){ msg('الرمزين مش زي بعض'); return; }
         const salt = genId();
-        const hash = await lockHash(p1, salt);
-        lockWrite({ hash, salt, bioId: '' });
+        const hash = await lockHash(p1, salt, LOCK_ITER);
+        lockWrite({ hash, salt, bioId: '', v: 2, iter: LOCK_ITER, fail: 0, until: 0 });
         if(withBio) await lockBioRegister();
         lockCloseModal();
         toast('تم تفعيل قفل التطبيق ✅');
@@ -9634,8 +9679,7 @@ window.__firestoreClinicId = '';
       const checkCur = async ()=>{
         const cur = document.getElementById('lockCurPin').value.trim();
         if(!/^\d{4,6}$/.test(cur)){ msg('اكتب الرمز الحالي'); return false; }
-        const h = await lockHash(cur, rec.salt || '');
-        if(h !== rec.hash){ msg('الرمز الحالي غلط'); return false; }
+        if(!(await lockVerify(cur, rec))){ msg('الرمز الحالي غلط'); return false; }
         return true;
       };
       document.getElementById('lockNowBtn').addEventListener('click', ()=>{ lockCloseModal(); lockNow(); });
@@ -9647,7 +9691,9 @@ window.__firestoreClinicId = '';
         if(!(await checkCur())) return;
         const np = document.getElementById('lockChgPin').value.trim();
         if(!/^\d{4,6}$/.test(np)){ msg('الرمز الجديد لازم يكون 4 لـ 6 أرقام'); return; }
-        rec.salt = genId(); rec.hash = await lockHash(np, rec.salt); lockWrite(rec);
+        rec.salt = genId(); rec.hash = await lockHash(np, rec.salt, LOCK_ITER);
+        rec.v = 2; rec.iter = LOCK_ITER; rec.fail = 0; rec.until = 0;
+        lockWrite(rec);
         lockCloseModal();
         toast('تم تغيير رمز القفل ✅');
       });
@@ -9670,6 +9716,20 @@ window.__firestoreClinicId = '';
     if(pin) pin.addEventListener('keydown', e=>{ if(e.key === 'Enter'){ e.preventDefault(); lockTryUnlock(); } });
     const lm = document.getElementById('lockModal');
     if(lm) lm.addEventListener('click', e=>{ if(e.target === lm) lockCloseModal(); });
+    // قفل تلقائي لو التطبيق فضل في الخلفية فترة (مثلاً حد سابه مفتوح ورمى الموبايل)
+    let lockBgAt = 0;
+    document.addEventListener('visibilitychange', ()=>{
+      try{
+        if(document.visibilityState === 'hidden'){ lockBgAt = Date.now(); return; }
+        if(document.visibilityState === 'visible' && currentUser && lockBgAt){
+          const rec = lockRead();
+          const ov = document.getElementById('appLock');
+          const already = !!(ov && ov.classList.contains('on'));
+          if(rec && rec.hash && !already && (Date.now() - lockBgAt) >= LOCK_BG_MS) lockNow();
+          lockBgAt = 0;
+        }
+      }catch(e){}
+    });
   })();
 
   // ---------- الموجودون الآن (presence) ----------
@@ -9757,8 +9817,14 @@ window.__firestoreClinicId = '';
   let chatPeopleOpen = false;
   let dzChatUnsub = null;
   let dzChatBound = false;
+  let chatMigrated = {};
   function chatMeUid(){ return currentUser ? (currentUser.uid || currentUser.id) : ''; }
   function chatIsDm(m){ return !!(m && m.to); }
+  // مجموعة الرسالة: chat للفريق و dm للخاصة
+  function chatColFor(m){
+    if(m && m._col) return m._col;
+    return chatIsDm(m) ? 'dm' : 'chat';
+  }
   function chatSeenKeyFor(dm){
     return 'dz_chat_seen_' + clinicCode + '_' + chatMeUid() + (dm && dm.uid ? ('_dm_' + dm.uid) : '');
   }
@@ -9969,7 +10035,7 @@ window.__firestoreClinicId = '';
     if(arr.length) cur[emoji] = arr; else delete cur[emoji];
     m.reactions = cur;
     renderChat();
-    try{ await clinicRef().collection('chat').doc(id).set({ reactions: cur }, { merge: true }); }
+    try{ await clinicRef().collection(chatColFor(m)).doc(id).set({ reactions: cur }, { merge: true }); }
     catch(e){ console.error('chat react', e); toast('الريأكشن ما اتسجلش — راجع النت أو قواعد الأمان'); }
   }
   function renderChat(){
@@ -10013,7 +10079,7 @@ window.__firestoreClinicId = '';
       const day = chatDayLabel(ts);
       if(day !== lastDay){ html += `<div class="chat-day">${escapeHtml(day)}</div>`; lastDay = day; prev = null; }
       const mine = m.uid === uid;
-      const canDel = mine || isMgr;
+      const canDel = mine || (isMgr && !chatIsDm(m));
       const cont = !!(prev && prev.uid === m.uid && (ts - prev.ts) < 180000);
       const tm = new Date(ts);
       const hhmm = String(tm.getHours()).padStart(2,'0') + ':' + String(tm.getMinutes()).padStart(2,'0');
@@ -10059,28 +10125,63 @@ window.__firestoreClinicId = '';
   function dzStartChat(){
     dzStopChat();
     if(!chatCanUse()) return;
+    const me = chatMeUid();
+    const errEl = document.getElementById('chatErr');
+    let teamRows = [], legacyRows = [], dmRows = {};
+    function chatRebuild(){
+      const arr = [];
+      teamRows.forEach(m=>{ if(m && !chatIsDm(m)) arr.push(Object.assign({ _col:'chat' }, m)); });
+      // رسايل خاصة قديمة لسه في مجموعة chat (من قبل التحديث) — تظهر بس لطرفيها لحد ما تتهاجر
+      legacyRows.forEach(m=>{ if(m && chatIsDm(m) && (m.uid === me || m.to === me) && !dmRows[m.id]) arr.push(Object.assign({ _col:'chat', _legacy:true }, m)); });
+      Object.keys(dmRows).forEach(id=>{ if(dmRows[id]) arr.push(Object.assign({ _col:'dm' }, dmRows[id])); });
+      arr.sort((a,b)=> (Number(a.ts) || 0) - (Number(b.ts) || 0));
+      chatMsgs = arr;
+      if(errEl) errEl.style.display = 'none';
+      try{ chatApplyPendingDm(); }catch(e){}
+      renderChat();
+      { const box = document.getElementById('chatList'); if(box && activeViewName() === 'chat' && document.visibilityState === 'visible' && (box.scrollHeight - box.scrollTop - box.clientHeight) < 140) box.scrollTop = box.scrollHeight; }
+      if(activeViewName() === 'chat' && document.visibilityState === 'visible') chatMarkSeen();
+      renderChatBadge();
+    }
+    function chatErr(err){
+      console.warn('chat', err);
+      if(errEl){ errEl.style.display = 'block'; errEl.textContent = 'الشات مش شغال دلوقتي — غالبًا محتاج تحديث قواعد الأمان في Firebase (شوف docs/firestore-rules.md).'; }
+    }
     try{
-      const errEl = document.getElementById('chatErr');
-      dzChatUnsub = clinicRef().collection('chat').orderBy('ts','desc').limit(200).onSnapshot(snap=>{
-        const arr = [];
-        snap.docs.forEach(d=> arr.push(Object.assign({ id: d.id }, d.data())));
-        arr.reverse();
-        chatMsgs = arr;
-        if(errEl) errEl.style.display = 'none';
-        try{ chatApplyPendingDm(); }catch(e){}
-        renderChat();
-        { const box = document.getElementById('chatList'); if(box && activeViewName() === 'chat' && document.visibilityState === 'visible' && (box.scrollHeight - box.scrollTop - box.clientHeight) < 140) box.scrollTop = box.scrollHeight; }
-        if(activeViewName() === 'chat' && document.visibilityState === 'visible') chatMarkSeen();
-        renderChatBadge();
-      }, err=>{
-        console.warn('chat', err);
-        if(errEl){ errEl.style.display = 'block'; errEl.textContent = 'الشات مش شغال دلوقتي — غالبًا محتاج تحديث قواعد الأمان في Firebase (شوف docs/firestore-rules.md).'; }
-      });
+      const unsubs = [];
+      // شات الفريق (رسايل من غير to)
+      unsubs.push(clinicRef().collection('chat').orderBy('ts','desc').limit(200).onSnapshot(snap=>{
+        const rows = [];
+        snap.docs.forEach(d=> rows.push(Object.assign({ id: d.id }, d.data())));
+        teamRows = rows;
+        legacyRows = rows.filter(m=> m && m.to);
+        // هجرة الرسايل الخاصة القديمة من chat لـ dm (اللي أنا مرسلها بس — ده اللي القواعد بتسمح بيه)
+        rows.forEach(m=>{
+          if(!m || !m.to || m.uid !== me || m.to === me || chatMigrated[m.id]) return;
+          chatMigrated[m.id] = 1;
+          const copy = Object.assign({}, m);
+          delete copy.id;
+          copy.members = [m.uid, m.to];
+          clinicRef().collection('dm').doc(m.id).set(copy)
+            .then(()=> clinicRef().collection('chat').doc(m.id).delete().catch(()=>{}))
+            .catch(()=>{});
+        });
+        chatRebuild();
+      }, err=> chatErr(err)));
+      // الرسايل الخاصة: مجموعة dm — القواعد بتسمح للطرفين بس (اللي بعت واللي مستلم) يقرأوها
+      unsubs.push(clinicRef().collection('dm').where('members','array-contains',me).limit(300).onSnapshot(snap=>{
+        const map = {};
+        snap.docs.forEach(d=>{ map[d.id] = Object.assign({ id: d.id }, d.data()); });
+        dmRows = map;
+        chatRebuild();
+      }, err=> chatErr(err)));
+      dzChatUnsub = ()=>{ unsubs.forEach(u=>{ try{ u(); }catch(e){} }); };
     }catch(e){ console.warn('chat start', e); }
   }
   function dzStopChat(){
     if(dzChatUnsub){ try{ dzChatUnsub(); }catch(e){} dzChatUnsub = null; }
     chatMsgs = [];
+    chatMigrated = {};
     chatDm = null;
     try{ chatClosePeople(); }catch(e){}
     try{ chatClearReply(); }catch(e){}
@@ -10098,20 +10199,21 @@ window.__firestoreClinicId = '';
     const rt = chatReplyTo;
     const target = chatDm;
     const rec = { id, uid, name: currentUser.name || '', role: currentUser.role || '', text: text.slice(0, 1000), ts: Date.now(), at: new Date().toISOString() };
-    if(target){ rec.to = target.uid; rec.toName = target.name || ''; }
+    if(target){ rec.to = target.uid; rec.toName = target.name || ''; rec.members = [uid, target.uid]; }
     if(rt) rec.replyTo = { id: rt.id, name: rt.name, text: chatSnippet(rt.text, 200) };
     inp.value = '';
     inp.style.height = '';
-    try{ await clinicRef().collection('chat').doc(id).set(rec); if(rt) chatClearReply(); try{ dzPushChat(rec); }catch(e){} }
+    const col = target ? 'dm' : 'chat';
+    try{ await clinicRef().collection(col).doc(id).set(rec); if(rt) chatClearReply(); try{ dzPushChat(rec); }catch(e){} }
     catch(e){ console.error('chat send', e); inp.value = text; toast('الرسالة ما اتبعتتش — راجع النت أو قواعد الأمان'); }
   }
   async function chatDelete(id){
     const m = chatMsgs.find(x=> x.id === id);
     if(!m || !currentUser) return;
     const uid = currentUser.uid || currentUser.id;
-    if(m.uid !== uid && currentUser.role !== 'manager'){ toast('تقدر تمسح رسايلك بس'); return; }
+    if(m.uid !== uid && (chatIsDm(m) || currentUser.role !== 'manager')){ toast('تقدر تمسح رسايلك بس'); return; }
     if(!confirm('مسح الرسالة دي؟')) return;
-    try{ await clinicRef().collection('chat').doc(id).delete(); }
+    try{ await clinicRef().collection(chatColFor(m)).doc(id).delete(); }
     catch(e){ toast('تعذر مسح الرسالة'); }
   }
   function chatAutoGrow(inp){

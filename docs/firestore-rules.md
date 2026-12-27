@@ -4,6 +4,8 @@
 >
 > **آخر تحديث (٢٧ ديسمبر ٢٠٢٦):** اتضافت قواعد ٤ مجموعات جديدة: `queue` (حجوزات العيادة اليومية) · `packages` · `instructions` · `approvalReqs` — البلوكات موجودة تحت في قسم «يوميات العيادة / الطابور». نسخة النص الكامل الجاهز للصق: `docs/firestore-rules-full-2026-12-27.txt`.
 >
+> **تحديث (٢٨ ديسمبر ٢٠٢٦ — خصوصية أعلى):** الرسايل الخاصة بقت في مجموعة منفصلة `dm` — القواعد بتسمح **للطرفين بس** (اللي بعت واللي مستلم) يقرأوها، ولا حتى المدير يقدر يقراها. ومجموعة `chat` بقت لرسايل الفريق بس (ممنوع إنشاء رسالة فيها `to`). نفس الاسم للرابط (`docs/firestore-rules-full-2026-12-28.txt` اتحدّث) + نسخة باسم `docs/firestore-rules-full-2026-12-28b.txt`.
+>
 > **إضافة (٢٨ ديسمبر ٢٠٢٦):** مجموعة `pushSubs` (اشتراكات إشعارات Web Push — إشعار والتطبيق مقفول). كل جهاز يكتب/يمسح اشتراكه هو بس، وأعضاء الشات يقدروا يقرأوا الاشتراكات عشان يبعتوا إشعارات. النص الكامل الجاهز للصق: `docs/firestore-rules-full-2026-12-28.txt` (بيشمل تعديل الريأكشن + `pushSubs`).
 >
 > **إضافة (٢٧ ديسمبر ٢٠٢٦):** قواعد مجموعتين جديدتين `presence` (الموجودون دلوقتي) و`chat` (شات الفريق) — اتضاف لاحقًا في نفس اليوم تعديل على قاعدة `chat`: أي عضو يقدر يضيف/يشيل **ريأكشن** على رسالة أي حد (بتغيير حقل `reactions` بس) من غير ما يقدر يعدّل النص. لو منشرتش التعديل ده، الريأكشن هيشتغل على رسايلك بس. انسخ البلوكين من قسم «الموجودون الآن / شات الفريق» تحت (أو الصق نسخة النص الكامل من `docs/firestore-rules-full-2026-12-27b.txt`) وانشرها من الكونسول.
@@ -217,7 +219,10 @@ service cloud.firestore {
     // ===== شات الفريق =====
     match /clinics/{c}/chat/{id} {
       allow read: if isFin(c) || isStockRole(c);
-      allow create: if (isFin(c) || isStockRole(c)) && request.resource.data.uid == request.auth.uid;
+      // رسايل الفريق بس — الرسايل الخاصة مكانها مجموعة dm
+      allow create: if (isFin(c) || isStockRole(c))
+        && request.resource.data.uid == request.auth.uid
+        && !request.resource.data.keys().hasAny(['to','toName']);
       // صاحب الرسالة يعدّل/يمسح رسالته، والمدير يعدّل/يمسح أي رسالة
       allow update: if isMgr(c)
         || ((isFin(c) || isStockRole(c)) && resource.data.uid == request.auth.uid)
@@ -226,6 +231,30 @@ service cloud.firestore {
             && request.resource.data.uid == resource.data.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']));
       allow delete: if isMgr(c) || ((isFin(c) || isStockRole(c)) && resource.data.uid == request.auth.uid);
+    }
+
+    // ===== الرسايل الخاصة (بين شخصين بس) =====
+    match /clinics/{c}/dm/{id} {
+      // الطرفين بس (اللي بعت واللي مستلم) — ولا المدير يقدر يقراها
+      allow read: if (isFin(c) || isStockRole(c))
+        && request.auth.uid in resource.data.members;
+      // المرسل بس ينشئ، والمستلم لازم يكون مختلف عنه، ومجموعة members هي الاتنين بس
+      allow create: if (isFin(c) || isStockRole(c))
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasAny(['to'])
+        && request.resource.data.to != request.auth.uid
+        && request.resource.data.keys().hasOnly(['id','uid','name','role','text','ts','at','to','toName','replyTo','reactions','members'])
+        && request.resource.data.members == [request.resource.data.uid, request.resource.data.to];
+      // صاحب الرسالة يعدّل رسالته (من غير تغيير الطرفين)، والطرفين يقدروا يضيفوا/يشيلوا رياكشن بس
+      allow update: if (isFin(c) || isStockRole(c))
+        && request.auth.uid in resource.data.members
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.to == resource.data.to
+        && request.resource.data.members == resource.data.members
+        && (resource.data.uid == request.auth.uid
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']));
+      // الحذف لصاحب الرسالة بس
+      allow delete: if (isFin(c) || isStockRole(c)) && resource.data.uid == request.auth.uid;
     }
 
     // ===== اشتراكات إشعارات Web Push (والتطبيق مقفول) =====

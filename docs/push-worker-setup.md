@@ -43,7 +43,7 @@
 - أنا بحطهم في `index.html` (`DZ_PUSH_WORKER`) وبرفعهم على `main`.
 
 ### ٤) انشر قواعد Firestore الجديدة
-- الصق النص الكامل من `docs/firestore-rules-full-2026-12-28.txt` في Firebase Console ← Firestore Database ← Rules ← **Publish** (ده بيشمل قاعدة `pushSubs` الجديدة + تعديل الريأكشن).
+- الصق النص الكامل من `docs/firestore-rules-full-2026-12-28b.txt` في Firebase Console ← Firestore Database ← Rules ← **Publish** (ده بيشمل قاعدة `pushSubs` الجديدة + تعديل الريأكشن).
 - من غيرها: التفعيل هيقول «الإشعارات اتفعّلت على الجهاز بس مش اتسجلت في العيادة».
 
 ### ٥) فعّل الإشعارات على أجهزة الفريق
