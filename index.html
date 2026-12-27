@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261227-2300">
+<meta name="app-build" content="20261227-2345">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -875,6 +875,27 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .chat-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:#1f2c34;border-bottom:1px solid rgba(255,255,255,.06);}
 .chat-head-title{font-size:15px;font-weight:700;color:#e9edef;}
 .chat-head-sub{font-size:11.5px;color:#8696a0;margin-top:2px;}
+.chat-back-btn{display:none;width:32px;height:32px;flex:0 0 32px;border:none;border-radius:50%;background:rgba(255,255,255,.07);color:#e9edef;font-size:16px;cursor:pointer;align-items:center;justify-content:center;font-family:inherit;}
+.chat-back-btn.open{display:flex;}
+.chat-head-av{width:34px;height:34px;border-radius:50%;display:none;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#0b141a;flex:0 0 34px;user-select:none;}
+.chat-head-info{flex:1;min-width:0;}
+.chat-people-btn{flex:0 0 auto;border:none;border-radius:16px;background:#2a3942;color:#e9edef;font-family:inherit;font-size:12px;padding:7px 12px;cursor:pointer;white-space:nowrap;}
+.chat-people-btn:hover,.chat-people-btn:focus{background:#374248;}
+.chat-people{display:none;max-height:270px;overflow-y:auto;background:#111b21;border-bottom:1px solid rgba(255,255,255,.07);padding:6px;scrollbar-color:#374248 transparent;}
+.chat-people.open{display:block;}
+.chat-people-title{font-size:11.5px;color:#8696a0;padding:6px 8px 4px;}
+.chat-people-sep{font-size:11.5px;color:#8696a0;padding:10px 8px 4px;border-top:1px solid rgba(255,255,255,.06);margin-top:6px;}
+.chat-people-empty{font-size:12px;color:#8696a0;padding:10px 8px;line-height:1.8;}
+.chat-person{display:flex;align-items:center;gap:10px;width:100%;border:none;background:transparent;color:#e9edef;font-family:inherit;padding:8px;border-radius:10px;cursor:pointer;text-align:right;}
+.chat-person:hover,.chat-person:focus{background:#202c33;}
+.chat-person.active{background:#005c4b;}
+.chat-person-av{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#0b141a;flex:0 0 32px;user-select:none;}
+.chat-person-info{flex:1;min-width:0;display:block;}
+.chat-person-name{display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.chat-person-role{display:block;font-size:11px;color:#8696a0;margin-top:1px;}
+.chat-person.active .chat-person-role{color:#bfe9dd;}
+.chat-person-unread{background:#00a884;color:#0b141a;font-size:11px;font-weight:700;border-radius:10px;padding:1px 7px;flex:0 0 auto;}
+.chat-online-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#2ea05a;margin-right:5px;vertical-align:middle;box-shadow:0 0 0 2px rgba(46,160,90,.25);}
 #chatList{min-height:260px;max-height:58vh;overflow-y:auto;display:flex;flex-direction:column;gap:3px;padding:12px 12px 18px;background-color:#0b141a;background-image:radial-gradient(rgba(255,255,255,.035) 1px, transparent 1px);background-size:22px 22px;scrollbar-color:#374248 transparent;}
 #chatList .empty-note{margin:auto;color:#8696a0;text-align:center;font-size:13px;padding:24px 10px;}
 .chat-day{align-self:center;margin:8px 0 6px;padding:3px 10px;border-radius:8px;background:#182229;color:#8696a0;font-size:11.5px;box-shadow:0 1px 1px rgba(0,0,0,.2);}
@@ -1747,15 +1768,31 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
   <div class="view" id="view-chat">
     <div class="page-head">
       <h2 class="section-title">💬 شات الفريق</h2>
-      <div class="stat-sub">رسايل بين فريق العيادة — أي حد موجود في التطبيق بيشوفها، وبتظهر فورًا على كل الأجهزة.</div>
+      <div class="stat-sub">اكلم الفريق كله أو ابعت رسالة خاصة لحد معين — الرسائل بتظهر فورًا على أجهزة الفريق.</div>
     </div>
     <div id="chatWrap">
       <div class="chat-shell">
         <div class="chat-head">
-          <div>
-            <div class="chat-head-title">شات الفريق</div>
+          <button type="button" class="chat-back-btn" id="chatBackBtn" aria-label="رجوع لشات الفريق" title="رجوع لشات الفريق">→</button>
+          <div class="chat-head-av" id="chatHeadAv"></div>
+          <div class="chat-head-info">
+            <div class="chat-head-title" id="chatHeadTitle">شات الفريق</div>
             <div class="chat-head-sub" id="chatHeadSub">رسايل بين فريق العيادة</div>
           </div>
+          <button type="button" class="chat-people-btn" id="chatPeopleBtn" aria-label="اختيار المحادثة">👥 المحادثات</button>
+        </div>
+        <div class="chat-people" id="chatPeople">
+          <div class="chat-people-title">اختار تحكي مع مين</div>
+          <button type="button" class="chat-person" id="chatTeamRow">
+            <span class="chat-person-av" style="background:#00a884;color:#fff">👥</span>
+            <span class="chat-person-info">
+              <span class="chat-person-name">شات الفريق</span>
+              <span class="chat-person-role">كل الفريق بيشوف الرسائل</span>
+            </span>
+            <span class="chat-person-unread" id="chatTeamUnread" style="display:none"></span>
+          </button>
+          <div class="chat-people-sep">أو اكلم حد معين لوحده</div>
+          <div id="chatPeopleList"></div>
         </div>
         <div id="chatList"></div>
         <div id="chatErr" class="stat-sub" style="display:none;color:var(--rose);margin:8px 12px;"></div>
@@ -9631,7 +9668,7 @@ window.__firestoreClinicId = '';
   })();
 
   // ---------- الموجودون الآن (presence) ----------
-  let dzPresenceUnsub = null, dzPresenceTimer = null, dzOnlineUsers = [];
+  let dzPresenceUnsub = null, dzPresenceTimer = null, dzOnlineUsers = [], dzPresenceAll = [];
   function dzPresenceActive(){ return !!(currentUser && clinicCode && __db && currentUser.role !== 'lab'); }
   async function dzPresenceBeat(){
     if(!dzPresenceActive()) return;
@@ -9655,8 +9692,10 @@ window.__firestoreClinicId = '';
     try{
       dzPresenceUnsub = clinicRef().collection('presence').onSnapshot(snap=>{
         const now = Date.now();
-        dzOnlineUsers = snap.docs.map(d=>Object.assign({ uid: d.id }, d.data())).filter(u=> u && u.ts && (now - Number(u.ts) < 130000));
+        dzPresenceAll = snap.docs.map(d=>Object.assign({ uid: d.id }, d.data())).filter(u=> u && u.uid);
+        dzOnlineUsers = dzPresenceAll.filter(u=> u.ts && (now - Number(u.ts) < 130000));
         renderPresenceBar();
+        try{ renderChatPeople(); }catch(e){}
       }, err=>{ console.warn('presence', err); });
     }catch(e){ console.warn('presence start', e); }
   }
@@ -9667,7 +9706,9 @@ window.__firestoreClinicId = '';
       try{ const uid = currentUser.uid || currentUser.id; clinicRef().collection('presence').doc(uid).delete().catch(()=>{}); }catch(e){}
     }
     dzOnlineUsers = [];
+    dzPresenceAll = [];
     renderPresenceBar();
+    try{ renderChatPeople(); }catch(e){}
   }
 
   // ---------- تنبيه التعليمات الجديدة للموجودين ----------
@@ -9706,26 +9747,131 @@ window.__firestoreClinicId = '';
   let chatMsgs = [];
   let chatReplyTo = null;
   let chatReactTarget = null;
+  let chatDm = null;          // { uid, name, role } لو رسالة خاصة، أو null لشات الفريق
+  let chatPeopleOpen = false;
   let dzChatUnsub = null;
   let dzChatBound = false;
-  function chatLastSeenKey(){ return 'dz_chat_seen_' + clinicCode + '_' + (currentUser ? (currentUser.uid || currentUser.id) : ''); }
-  function chatSeenAt(){
-    const k = chatLastSeenKey();
+  function chatMeUid(){ return currentUser ? (currentUser.uid || currentUser.id) : ''; }
+  function chatIsDm(m){ return !!(m && m.to); }
+  function chatSeenKeyFor(dm){
+    return 'dz_chat_seen_' + clinicCode + '_' + chatMeUid() + (dm && dm.uid ? ('_dm_' + dm.uid) : '');
+  }
+  function chatLastSeenKey(){ return chatSeenKeyFor(null); }
+  function chatSeenAtFor(dm){
+    const k = chatSeenKeyFor(dm);
     let v = null;
     try{ v = localStorage.getItem(k); }catch(e){}
-    if(v === null || v === undefined){ v = String(Date.now()); try{ localStorage.setItem(k, v); }catch(e){} }
+    if(v === null || v === undefined){
+      if(dm && dm.uid) return 0; // محادثة خاصة لسه مفتحتش: أي رسالة فيها تتحسب غير مقروءة
+      v = String(Date.now()); try{ localStorage.setItem(k, v); }catch(e){}
+    }
     return Number(v) || 0;
   }
-  function chatMarkSeen(){ try{ localStorage.setItem(chatLastSeenKey(), String(Date.now())); }catch(e){} renderChatBadge(); }
+  function chatSeenAt(){ return chatSeenAtFor(null); }
+  function chatMarkSeen(){
+    try{ localStorage.setItem(chatSeenKeyFor(chatDm), String(Date.now())); }catch(e){}
+    renderChatBadge(); renderChatPeople();
+  }
   function chatCanUse(){ return !!(currentUser && allowedTabs().includes('chat')); }
+  function chatVisibleMsgs(){
+    const me = chatMeUid();
+    if(!chatDm) return chatMsgs.filter(m=> !chatIsDm(m));
+    return chatMsgs.filter(m=> chatIsDm(m) && ((m.uid === me && m.to === chatDm.uid) || (m.uid === chatDm.uid && m.to === me)));
+  }
+  function chatUnreadTeam(){
+    const me = chatMeUid(), seen = chatSeenAtFor(null);
+    return chatMsgs.filter(m=> m && !chatIsDm(m) && m.uid !== me && Number(m.ts || 0) > seen).length;
+  }
+  function chatUnreadDm(peer){
+    const me = chatMeUid(), seen = chatSeenAtFor({ uid: peer });
+    return chatMsgs.filter(m=> m && m.uid === peer && m.to === me && Number(m.ts || 0) > seen).length;
+  }
+  function chatUnreadTotal(){
+    const me = chatMeUid();
+    let n = chatUnreadTeam();
+    const peers = {};
+    chatMsgs.forEach(m=>{ if(m && m.to === me && m.uid !== me && !peers[m.uid]){ peers[m.uid] = 1; n += chatUnreadDm(m.uid); } });
+    return n;
+  }
   function renderChatBadge(){
     const badge = document.getElementById('chatBadge');
     if(!badge || !currentUser) return;
-    const uid = currentUser.uid || currentUser.id;
-    const seen = chatSeenAt();
-    const unread = chatMsgs.filter(m=> m && m.uid !== uid && Number(m.ts || 0) > seen).length;
+    const unread = chatUnreadTotal();
     badge.style.display = unread ? 'flex' : 'none';
     badge.textContent = unread > 99 ? '99+' : unread;
+  }
+  function chatPeopleList(){
+    const me = chatMeUid();
+    const map = {};
+    const add = u=>{
+      if(!u || !currentUser) return;
+      const id = u.uid || u.id || '';
+      if(!id || id === me || u.role === 'lab') return;
+      if(!map[id]) map[id] = { uid: id, name: u.name || '—', role: u.role || '' };
+    };
+    (users || []).forEach(add);
+    (dzPresenceAll || []).forEach(add);
+    chatMsgs.forEach(m=>{ if(m && !chatIsDm(m)) add({ uid: m.uid, name: m.name, role: m.role }); });
+    const online = {};
+    (dzOnlineUsers || []).forEach(u=>{ if(u && u.uid) online[u.uid] = 1; });
+    return Object.keys(map).map(k=> map[k]).sort((a,b)=>{
+      const oa = online[a.uid] ? 0 : 1, ob = online[b.uid] ? 0 : 1;
+      if(oa !== ob) return oa - ob;
+      try{ return String(a.name).localeCompare(String(b.name), 'ar'); }catch(e){ return String(a.name) < String(b.name) ? -1 : 1; }
+    }).map(p=> Object.assign(p, { online: !!online[p.uid] }));
+  }
+  function renderChatPeople(){
+    const listEl = document.getElementById('chatPeopleList');
+    if(!listEl || !currentUser) return;
+    const teamRow = document.getElementById('chatTeamRow');
+    if(teamRow) teamRow.classList.toggle('active', !chatDm);
+    const tu = document.getElementById('chatTeamUnread');
+    if(tu){ const n = chatUnreadTeam(); tu.style.display = n ? '' : 'none'; tu.textContent = n > 99 ? '99+' : n; }
+    const people = chatPeopleList();
+    if(!people.length){
+      listEl.innerHTML = '<div class="chat-people-empty">لسه محدش تاني ظهر في القائمة — أي حد من الفريق يفتح التطبيق هيظهر هنا تلقائيًا.</div>';
+      return;
+    }
+    listEl.innerHTML = people.map(p=>{
+      const n = chatUnreadDm(p.uid);
+      const active = !!(chatDm && chatDm.uid === p.uid);
+      const roleTxt = (ROLE_LABEL[p.role] || '');
+      return `<button type="button" class="chat-person ${active ? 'active' : ''}" data-uid="${escapeHtml(p.uid)}">
+        <span class="chat-person-av" style="background:${chatColorFor(p.name)}">${escapeHtml(String(p.name).trim().charAt(0) || '?')}</span>
+        <span class="chat-person-info">
+          <span class="chat-person-name">${escapeHtml(p.name)}${p.online ? '<span class="chat-online-dot" title="متصل دلوقتي"></span>' : ''}</span>
+          <span class="chat-person-role">${escapeHtml(roleTxt)}${p.online ? ((roleTxt ? ' · ' : '') + 'متصل دلوقتي') : ''}</span>
+        </span>
+        ${n ? `<span class="chat-person-unread">${n > 99 ? '99+' : n}</span>` : ''}
+      </button>`;
+    }).join('');
+    listEl.querySelectorAll('.chat-person').forEach(b=> b.addEventListener('click', ()=> chatOpenDm(b.dataset.uid)));
+  }
+  function chatClosePeople(){ chatPeopleOpen = false; const p = document.getElementById('chatPeople'); if(p) p.classList.remove('open'); }
+  function chatTogglePeople(force){
+    chatPeopleOpen = (typeof force === 'boolean') ? force : !chatPeopleOpen;
+    const p = document.getElementById('chatPeople');
+    if(p) p.classList.toggle('open', chatPeopleOpen);
+    if(chatPeopleOpen){ renderChatPeople(); if(p){ try{ p.scrollTop = 0; }catch(e){} } }
+  }
+  function chatOpenTeam(){
+    chatDm = null;
+    try{ chatClearReply(); }catch(e){}
+    chatClosePeople();
+    renderChat();
+    chatMarkSeen();
+    const box = document.getElementById('chatList'); if(box) box.scrollTop = box.scrollHeight;
+  }
+  function chatOpenDm(uid){
+    const p = chatPeopleList().find(x=> x.uid === uid);
+    if(!p) return;
+    chatDm = { uid: p.uid, name: p.name, role: p.role };
+    try{ chatClearReply(); }catch(e){}
+    chatClosePeople();
+    renderChat();
+    chatMarkSeen();
+    const box = document.getElementById('chatList'); if(box) box.scrollTop = box.scrollHeight;
+    const inp = document.getElementById('chatInput'); if(inp) inp.focus();
   }
   const CHAT_COLORS = ['#e57373','#f06292','#ba68c8','#9575cd','#7986cb','#64b5f6','#4fc3f7','#4dd0e1','#4db6ac','#81c784','#dce775','#ffd54f','#ffb74d','#ff8a65'];
   function chatColorFor(name){
@@ -9819,15 +9965,40 @@ window.__firestoreClinicId = '';
   function renderChat(){
     const box = document.getElementById('chatList');
     if(!box) return;
-    const sub = document.getElementById('chatHeadSub');
     if(!currentUser){ box.innerHTML = ''; return; }
-    const uid = currentUser.uid || currentUser.id;
+    const uid = chatMeUid();
     const isMgr = currentUser.role === 'manager';
-    if(sub) sub.textContent = chatMsgs.length ? (chatMsgs.length + ' رسالة · رسايل بين فريق العيادة') : 'مفيش رسائل لسه';
-    if(!chatMsgs.length){ box.innerHTML = '<div class="empty-note">مفيش رسايل لسه — اكتب أول رسالة لفريق العيادة</div>'; return; }
+    const dm = chatDm;
+    const list = chatVisibleMsgs();
+    const title = document.getElementById('chatHeadTitle');
+    const sub = document.getElementById('chatHeadSub');
+    const av = document.getElementById('chatHeadAv');
+    const back = document.getElementById('chatBackBtn');
+    if(title) title.textContent = dm ? (dm.name || '—') : 'شات الفريق';
+    if(av){
+      if(dm){ av.style.display = 'flex'; av.style.background = chatColorFor(dm.name || dm.uid); av.textContent = String(dm.name || '?').trim().charAt(0) || '?'; }
+      else { av.style.display = 'none'; av.textContent = ''; }
+    }
+    if(back) back.classList.toggle('open', !!dm);
+    if(sub){
+      if(dm){
+        const online = (dzOnlineUsers || []).some(u=> u && u.uid === dm.uid);
+        sub.textContent = 'رسالة خاصة' + (online ? ' · متصل دلوقتي' : '') + (list.length ? (' · ' + list.length + ' رسالة') : '');
+      } else {
+        sub.textContent = list.length ? (list.length + ' رسالة · رسايل بين فريق العيادة') : 'مفيش رسائل لسه';
+      }
+    }
+    renderChatPeople();
+    renderChatBadge();
+    if(!list.length){
+      box.innerHTML = dm
+        ? `<div class="empty-note">مفيش رسايل بينك وبين ${escapeHtml(dm.name || '—')} لسه — اكتب أول رسالة</div>`
+        : '<div class="empty-note">مفيش رسايل لسه — اكتب أول رسالة لفريق العيادة</div>';
+      return;
+    }
     const nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 90;
     let html = '', lastDay = '', prev = null;
-    chatMsgs.forEach(m=>{
+    list.forEach(m=>{
       const ts = Number(m.ts) || Date.parse(m.at) || Date.now();
       const day = chatDayLabel(ts);
       if(day !== lastDay){ html += `<div class="chat-day">${escapeHtml(day)}</div>`; lastDay = day; prev = null; }
@@ -9899,6 +10070,8 @@ window.__firestoreClinicId = '';
   function dzStopChat(){
     if(dzChatUnsub){ try{ dzChatUnsub(); }catch(e){} dzChatUnsub = null; }
     chatMsgs = [];
+    chatDm = null;
+    try{ chatClosePeople(); }catch(e){}
     try{ chatClearReply(); }catch(e){}
     try{ renderChat(); renderChatBadge(); }catch(e){}
   }
@@ -9912,7 +10085,9 @@ window.__firestoreClinicId = '';
     const uid = currentUser.uid || currentUser.id;
     const id = genId();
     const rt = chatReplyTo;
+    const target = chatDm;
     const rec = { id, uid, name: currentUser.name || '', role: currentUser.role || '', text: text.slice(0, 1000), ts: Date.now(), at: new Date().toISOString() };
+    if(target){ rec.to = target.uid; rec.toName = target.name || ''; }
     if(rt) rec.replyTo = { id: rt.id, name: rt.name, text: chatSnippet(rt.text, 200) };
     inp.value = '';
     inp.style.height = '';
@@ -9972,6 +10147,12 @@ window.__firestoreClinicId = '';
     }
     const replyCancel = document.getElementById('chatReplyCancel');
     if(replyCancel) replyCancel.addEventListener('click', ()=>{ chatClearReply(); const i2 = document.getElementById('chatInput'); if(i2) i2.focus(); });
+    const peopleBtn = document.getElementById('chatPeopleBtn');
+    if(peopleBtn) peopleBtn.addEventListener('click', ()=> chatTogglePeople());
+    const backBtn = document.getElementById('chatBackBtn');
+    if(backBtn) backBtn.addEventListener('click', ()=> chatOpenTeam());
+    const teamRow = document.getElementById('chatTeamRow');
+    if(teamRow) teamRow.addEventListener('click', ()=> chatOpenTeam());
     document.addEventListener('visibilitychange', ()=>{
       if(document.visibilityState === 'visible' && currentUser && activeViewName() === 'chat') chatMarkSeen();
     });
