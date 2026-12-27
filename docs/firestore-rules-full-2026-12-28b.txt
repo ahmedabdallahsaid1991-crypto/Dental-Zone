@@ -306,19 +306,19 @@ service cloud.firestore {
     // طلب تعديل من المعمل على عمل معتمد: المعمل يقدر يحط/يشيل editPending بس، والباقي ثابت.
     function labEditPendingOk(labId) {
       let d = request.resource.data;
-      if (d.labId != labId) return false;
-      if (!d.get('editPending', null)) return true;
-      let e = d.editPending;
-      return e is map
-        && e.keys().hasOnly(['date','patient','doctor','itemId','itemName','qty','notes','expectedDelivery','by','byUid','at'])
-        && e.get('date','') is string && e.get('date','').size() >= 8 && e.get('date','').size() <= 10
-        && e.get('patient','') is string && e.get('patient','').size() > 0 && e.get('patient','').size() <= 200
-        && e.get('doctor','') is string && e.get('doctor','').size() <= 100
-        && e.get('itemId','') is string && e.get('itemName','') is string
-        && e.get('qty', 0) is number && e.qty > 0 && e.qty <= 1000
-        && e.get('notes','') is string && e.get('notes','').size() <= 500
-        && e.get('expectedDelivery','') is string && e.get('expectedDelivery','').size() <= 10
-        && e.get('by','') is string && e.get('byUid','') is string && e.get('at','') is string;
+      let e = d.get('editPending', null);
+      return d.labId == labId
+        && (e == null
+            || (e is map
+                && e.keys().hasOnly(['date','patient','doctor','itemId','itemName','qty','notes','expectedDelivery','by','byUid','at'])
+                && e.get('date','') is string && e.get('date','').size() >= 8 && e.get('date','').size() <= 10
+                && e.get('patient','') is string && e.get('patient','').size() > 0 && e.get('patient','').size() <= 200
+                && e.get('doctor','') is string && e.get('doctor','').size() <= 100
+                && e.get('itemId','') is string && e.get('itemName','') is string
+                && e.get('qty', 0) is number && e.get('qty', 0) > 0 && e.get('qty', 0) <= 1000
+                && e.get('notes','') is string && e.get('notes','').size() <= 500
+                && e.get('expectedDelivery','') is string && e.get('expectedDelivery','').size() <= 10
+                && e.get('by','') is string && e.get('byUid','') is string && e.get('at','') is string));
     }
     match /clinics/{c}/labs/{labId} {
       allow read: if labReadOk(c, labId);
