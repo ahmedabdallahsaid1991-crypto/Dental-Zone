@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261227-1025">
+<meta name="app-build" content="20261227-1115">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -814,6 +814,35 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
   .bk-act{min-height:42px;}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important;scroll-behavior:auto !important;}}
+/* ===== اليوم في لمحة ===== */
+.glance{margin-bottom:16px;}
+.glance-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 10px;margin-bottom:10px;}
+.glance-head .section-title{margin-bottom:0;}
+.glance-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px;}
+.glance-stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;}
+.gs-label{font-size:11.5px;color:#a99e82;margin-bottom:4px;}
+.gs-val{font-size:20px;font-weight:900;color:#f4d98a;line-height:1.3;}
+.gs-val small{font-size:11px;font-weight:600;color:#a99e82;}
+.gs-val.neg{color:#ff8f8f;}
+.gs-sub{font-size:11px;color:#9a8f70;margin-top:3px;line-height:1.6;}
+.glance-grid{display:grid;grid-template-columns:1fr;gap:10px;}
+.glance-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;}
+.glance-card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:800;font-size:13px;margin-bottom:8px;}
+.glance-row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px dashed #2a2519;font-size:13px;}
+.glance-row:last-child{border-bottom:0;}
+.glance-time{min-width:44px;font-weight:800;color:#f4d98a;font-size:12.5px;}
+.glance-name{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.5;}
+.glance-name small{color:#9a8f70;font-size:11px;}
+.glance-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.glance-act{min-height:46px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:#14110a;color:var(--ink);font-family:inherit;font-weight:700;font-size:12.5px;cursor:pointer;transition:background .15s,border-color .15s,transform .08s;}
+.glance-act:hover{background:#19150d;border-color:rgba(212,175,55,.4);}
+.glance-act:active{transform:translateY(1px);}
+.glance-act-gold{background:linear-gradient(180deg,#ecca6c,#cfa63a);color:#120e04;border-color:transparent;font-weight:800;}
+.glance-act-gold:hover{background:linear-gradient(180deg,#f0d27c,#d4ac42);}
+@media (min-width:640px){
+  .glance-stats{grid-template-columns:repeat(4,minmax(0,1fr));}
+  .glance-grid{grid-template-columns:1.5fr 1fr;}
+}
 </style>
 </head>
 <body>
@@ -942,6 +971,28 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
   <!-- DASHBOARD -->
   <div class="view active" id="view-dash">
     <div id="govInstructionsCard"></div>
+    <div id="todayGlance" class="glance">
+      <div class="glance-head">
+        <h2 class="section-title">اليوم في لمحة</h2>
+        <div id="glanceDate" class="stat-sub"></div>
+      </div>
+      <div class="glance-stats" id="glanceStats"></div>
+      <div class="glance-grid">
+        <div class="glance-card" id="glanceTodayCard">
+          <div class="glance-card-head"><span>🗓️ جدول اليوم</span><button type="button" class="btn-mini" id="glanceOpenQueue">فتح الحجوزات</button></div>
+          <div id="glanceList"></div>
+        </div>
+        <div class="glance-card">
+          <div class="glance-card-head"><span>⚡ اختصارات</span></div>
+          <div class="glance-actions">
+            <button type="button" class="glance-act glance-act-gold" id="glanceNewBooking">➕ حجز جديد</button>
+            <button type="button" class="glance-act" id="glanceNewEntry">🧾 إضافة عملية</button>
+            <button type="button" class="glance-act" id="glanceNewExpense">💸 مصروف جديد</button>
+            <button type="button" class="glance-act" id="glanceNewPatient">👤 مريض جديد</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <h2 class="section-title">نظرة عامة</h2>
     <div class="period-row">
       <select id="periodSelect"></select>
@@ -3715,9 +3766,71 @@ window.__firestoreClinicId = '';
     window.print();
   }
 
+  // ---------- «اليوم في لمحة» (لوحة الرئيسية) ----------
+  function renderGlance(){
+    const host = document.getElementById('todayGlance');
+    if(!host) return;
+    if(currentUser && currentUser.role==='lab'){ host.style.display = 'none'; return; }
+    host.style.display = '';
+    const today = govToday();
+    const gd = document.getElementById('glanceDate');
+    if(gd) gd.textContent = bkDayLabel(today);
+    const tabs = currentUser ? allowedTabs() : ['queue','add','expenses','patients'];
+    const canQueue = tabs.includes('queue');
+    const canExp = tabs.includes('expenses');
+    const dayList = (queue||[]).filter(q=>q && q.date===today);
+    const cnt = { booked:0, arrived:0, done:0, cancelled:0 };
+    dayList.forEach(q=>{ const st0 = bkNormStatus(q.status); cnt[st0] = (cnt[st0]||0) + 1; });
+    const todayEntries = (entries||[]).filter(e=>e && e.date===today);
+    const paidToday = todayEntries.reduce((s,e)=> s + (Number(e.paid)||0), 0);
+    const expToday = (expenses||[]).filter(x=>x && x.date===today).reduce((s,x)=> s + (Number(x.amount)||0), 0);
+    const netToday = paidToday - expToday;
+    const st = document.getElementById('glanceStats');
+    if(st){
+      st.innerHTML = `
+        <div class="glance-stat"><div class="gs-label">حجوزات النهاردة</div><div class="gs-val">${dayList.length}</div><div class="gs-sub">${cnt.booked} محجوز · ${cnt.arrived} وصل · ${cnt.done} تم${cnt.cancelled ? (' · ' + cnt.cancelled + ' ملغي') : ''}</div></div>
+        <div class="glance-stat"><div class="gs-label">في العيادة الآن</div><div class="gs-val">${cnt.arrived}</div><div class="gs-sub">${cnt.booked ? (cnt.booked + ' حجز لسه جاي') : 'مفيش حجوزات منتظرة'}</div></div>
+        <div class="glance-stat"><div class="gs-label">إيراد النهاردة (المحصّل)</div><div class="gs-val">${fmt(paidToday)} <small>ج.م</small></div><div class="gs-sub">${todayEntries.length} إيصال</div></div>
+        <div class="glance-stat"><div class="gs-label">صافي النهاردة</div><div class="gs-val${netToday < 0 ? ' neg' : ''}">${fmt(netToday)} <small>ج.م</small></div><div class="gs-sub">${canExp ? ('بعد مصروفات ' + fmt(expToday) + ' ج.م') : 'المصروفات مش متاحة لدورك'}</div></div>`;
+    }
+    const listBox = document.getElementById('glanceList');
+    if(listBox){
+      if(!canQueue){
+        listBox.innerHTML = '<div class="empty-note">حجوزات العيادة اليومية مش متاحة لدورك الحالي</div>';
+      } else {
+        const list = bkSorted(today);
+        listBox.innerHTML = list.length ? list.slice(0, 12).map(q=>{
+          const S = BK_STATUS[bkNormStatus(q.status)];
+          return `<div class="glance-row"><span class="glance-time">${escapeHtml(bkTime(q) || '—')}</span><span class="glance-name">${escapeHtml(q.patientName || '—')}${q.procedure ? `<small>${escapeHtml(q.procedure)}</small>` : ''}</span><span class="bk-badge ${S.cls}">${S.label}</span></div>`;
+        }).join('') + (list.length > 12 ? `<div class="stat-sub" style="margin-top:6px;">+ ${list.length - 12} حجز كمان — افتح الحجوزات</div>` : '')
+          : '<div class="empty-note">مفيش حجوزات النهاردة — اضغط «حجز جديد»</div>';
+      }
+    }
+    const bBook = document.getElementById('glanceNewBooking');
+    if(bBook) bBook.style.display = canQueue ? '' : 'none';
+    const bExp = document.getElementById('glanceNewExpense');
+    if(bExp) bExp.style.display = canExp ? '' : 'none';
+  }
+  (function wireGlance(){
+    const on2 = (id, ev, fn)=>{ const el = document.getElementById(id); if(el) el.addEventListener(ev, fn); };
+    on2('glanceOpenQueue','click', ()=> switchTab('queue'));
+    on2('glanceNewEntry','click', ()=> switchTab('add'));
+    on2('glanceNewExpense','click', ()=> switchTab('expenses'));
+    on2('glanceNewPatient','click', ()=> switchTab('patients'));
+    on2('glanceNewBooking','click', ()=>{
+      switchTab('queue');
+      const f = document.getElementById('bkForm');
+      if(!f) return;
+      if(f.style.display === 'none'){ try{ bkStopEdit(); }catch(e){} const t = document.getElementById('bkAddToggle'); if(t) t.click(); }
+      const dIn = document.getElementById('bkDateIn'); if(dIn) dIn.value = govToday();
+      const n = document.getElementById('bkName'); if(n){ try{ n.focus(); }catch(e){} }
+    });
+  })();
+
   // ---------- Dashboard ----------
   function renderDashboard(){
     try{ govRenderInstructions(); }catch(e){}
+    try{ renderGlance(); }catch(e){ console.warn('glance', e); }
     const scoped = entriesInPeriod(selectedPeriod);
     const totalIncome = scoped.reduce((s,e)=>s+e.paid,0);
     const totalOutstanding = scoped.reduce((s,e)=>s+(e.value-(e.discount||0)-e.paid),0);
@@ -4001,6 +4114,7 @@ window.__firestoreClinicId = '';
   }
 
   function renderExpenses(){
+    try{ renderGlance(); }catch(e){}
     const q = norm(document.getElementById('expenseSearch').value);
     const periodVal = document.getElementById('expenseFilterPeriod').value;
     const list = expensesInPeriod(periodVal).filter(x =>
@@ -8282,16 +8396,49 @@ window.__firestoreClinicId = '';
     const q = (queue||[]).find(x=>x.id===id);
     if(!q || !BK_STATUS[status]) return;
     const oldRaw = q.status;
-    const before = { status: bkNormStatus(oldRaw) };
+    const before = Object.assign({}, q);
+    let reason = '';
+    if(status==='cancelled'){
+      const r = prompt('سبب إلغاء حجز ' + (q.patientName||'') + '؟ (اختياري — بيتسجل)');
+      if(r===null) return;
+      reason = r.trim();
+      q.cancelReason = reason; q.cancelledAt = new Date().toISOString();
+      q.cancelledBy = currentUser ? currentUser.name : '—';
+    } else {
+      q.cancelReason = ''; q.cancelledAt = null; q.cancelledBy = '';
+    }
     q.status = status;
     if(status==='arrived'){ q.startedAt = new Date().toISOString(); if(!q.timeIn) q.timeIn = q.startedAt; }
     if(status==='done'){ q.doneAt = new Date().toISOString(); }
     if(status==='booked'){ q.startedAt = null; q.doneAt = null; }
-    if(!(await saveQueue())){ q.status = oldRaw; toast('الحجز ما اتحفظش'); return; }
-    logAction('تغيير حالة حجز: ' + (q.patientName||'') + ' → ' + BK_STATUS[status].label,
-      { module:'queue', entity:{type:'booking', id:q.id}, before, after:{ status } });
+    if(!(await saveQueue())){ Object.assign(q, before); toast('الحجز ما اتحفظش'); return; }
+    logAction('تغيير حالة حجز: ' + (q.patientName||'') + ' → ' + BK_STATUS[status].label + (reason ? (' · السبب: ' + reason) : ''),
+      { module:'queue', entity:{type:'booking', id:q.id}, before, after:{ status }, reason });
     renderDiary();
     toast('تم تحديث الحجز ✅');
+  }
+  async function bkPostpone(id){
+    const q = (queue||[]).find(x=>x.id===id);
+    if(!q) return;
+    const oldDay = q.date;
+    const suggest = bkAddDays(oldDay || govToday(), 1);
+    const nd = prompt('تأجيل حجز ' + (q.patientName||'') + ' ليوم إيه؟ (اكتب التاريخ بالشكل YYYY-MM-DD)', suggest);
+    if(nd===null) return;
+    const newDay = String(nd).trim();
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(newDay) || isNaN(new Date(newDay + 'T12:00:00'))){ toast('التاريخ لازم يكون بالشكل YYYY-MM-DD'); return; }
+    if(newDay === oldDay){ toast('الحجز في اليوم ده أصلاً'); return; }
+    const r = prompt('سبب التأجيل (اختياري):', '');
+    if(r===null) return;
+    const reason = r.trim();
+    const before = Object.assign({}, q);
+    q.date = newDay; q.status = 'booked'; q.startedAt = null; q.doneAt = null;
+    q.postponedFrom = oldDay; q.postponeReason = reason;
+    q.postponedBy = currentUser ? currentUser.name : '—'; q.postponedAt = new Date().toISOString();
+    if(!(await saveQueue())){ Object.assign(q, before); toast('الحجز ما اتحفظش'); return; }
+    logAction('تأجيل حجز: ' + (q.patientName||'') + ' من ' + oldDay + ' إلى ' + newDay + (reason ? (' · السبب: ' + reason) : ''),
+      { module:'queue', entity:{type:'booking', id:q.id}, before, after:{ date:newDay, status:'booked' }, reason });
+    renderDiary();
+    toast('تم تأجيل الحجز إلى ' + bkDayLabel(newDay) + ' ✅');
   }
   async function bkDelete(id){
     const q = (queue||[]).find(x=>x.id===id);
@@ -8456,11 +8603,13 @@ window.__firestoreClinicId = '';
             ${q.phone ? `<span class="bk-tag">📞 ${escapeHtml(q.phone)}</span>` : ''}
           </div>
           ${q.note ? `<div class="bk-note">📝 ${escapeHtml(q.note)}</div>` : ''}
+          ${q.postponedFrom ? `<div class="bk-note">⏭ مؤجل من ${escapeHtml(q.postponedFrom)}${q.postponeReason ? (' — ' + escapeHtml(q.postponeReason)) : ''}</div>` : ''}
+          ${st0==='cancelled' && q.cancelReason ? `<div class="bk-note">✕ سبب الإلغاء: ${escapeHtml(q.cancelReason)}</div>` : ''}
           <div class="bk-actions">
             ${wa ? `<a class="bk-act bk-wa" href="${wa}" target="_blank" rel="noopener">💬 واتساب</a>` : `<button type="button" class="bk-act bk-edit" data-id="${escapeHtml(q.id)}">💬 أضف رقم</button>`}
             ${q.phone ? `<a class="bk-act bk-call" href="${escapeHtml(bkTelHref(q.phone))}">📞 اتصال</a>` : ''}
-            ${st0==='booked' ? `<button type="button" class="bk-act bk-go bk-status" data-id="${escapeHtml(q.id)}" data-status="arrived">▶ وصل</button><button type="button" class="bk-act bk-status" data-id="${escapeHtml(q.id)}" data-status="cancelled">✕ إلغاء</button>` : ''}
-            ${st0==='arrived' ? `<button type="button" class="bk-act bk-go bk-status" data-id="${escapeHtml(q.id)}" data-status="done">✓ تم</button><button type="button" class="bk-act bk-status" data-id="${escapeHtml(q.id)}" data-status="booked">↩ محجوز</button>` : ''}
+            ${st0==='booked' ? `<button type="button" class="bk-act bk-go bk-status" data-id="${escapeHtml(q.id)}" data-status="arrived">▶ وصل</button><button type="button" class="bk-act bk-postpone" data-id="${escapeHtml(q.id)}">⏭ تأجيل</button><button type="button" class="bk-act bk-status" data-id="${escapeHtml(q.id)}" data-status="cancelled">✕ إلغاء</button>` : ''}
+            ${st0==='arrived' ? `<button type="button" class="bk-act bk-go bk-status" data-id="${escapeHtml(q.id)}" data-status="done">✓ تم</button><button type="button" class="bk-act bk-postpone" data-id="${escapeHtml(q.id)}">⏭ تأجيل</button><button type="button" class="bk-act bk-status" data-id="${escapeHtml(q.id)}" data-status="booked">↩ محجوز</button>` : ''}
             ${st0==='done' ? `<button type="button" class="bk-act bk-status" data-id="${escapeHtml(q.id)}" data-status="booked">↩ محجوز</button>` : ''}
             ${st0==='cancelled' ? `<button type="button" class="bk-act bk-status" data-id="${escapeHtml(q.id)}" data-status="booked">↩ رجّع الحجز</button>` : ''}
             <button type="button" class="bk-act bk-edit" data-id="${escapeHtml(q.id)}">✎ تعديل</button>
@@ -8471,6 +8620,9 @@ window.__firestoreClinicId = '';
     }).join('') : '<div class="empty-note">مفيش حجوزات في اليوم ده — اضغط «➕ حجز جديد» وضيف أول حجز</div>';
     box.querySelectorAll('.bk-status').forEach(b=>{
       b.addEventListener('click', ()=> bkSetStatus(b.dataset.id, b.dataset.status));
+    });
+    box.querySelectorAll('.bk-postpone').forEach(b=>{
+      b.addEventListener('click', ()=> bkPostpone(b.dataset.id));
     });
     box.querySelectorAll('.bk-edit').forEach(b=>{
       b.addEventListener('click', ()=>{ bkStartEdit(b.dataset.id); });
@@ -8494,6 +8646,7 @@ window.__firestoreClinicId = '';
         </div>`;
       }).join('') : '<div class="empty-note">مفيش إيصالات في اليوم ده</div>';
     }
+    try{ renderGlance(); }catch(e){}
   }
   function renderQueue(){ renderDiary(); }
   (function wireBookings(){

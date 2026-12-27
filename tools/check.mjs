@@ -38,13 +38,24 @@ const wireBlock = wire.slice(0, wireEnd > 0 ? wireEnd : wire.length);
 for (const [, id] of wireBlock.matchAll(/\bon\('([A-Za-z0-9_-]+)'/g)) {
   if (!seen.has(id)) errors.push(`wireBookings بيربط عنصر مش موجود: #${id}`);
 }
+// 3b) أزرار لوحة «اليوم في لمحة»
+const glanceStart = src.indexOf('function wireGlance()');
+if (glanceStart < 0) errors.push('wireGlance مش موجودة');
+else {
+  const glanceBlock = src.slice(glanceStart, src.indexOf('})();', glanceStart));
+  for (const [, id] of glanceBlock.matchAll(/\bon2\('([A-Za-z0-9_-]+)'/g)) {
+    if (!seen.has(id)) errors.push(`wireGlance بيربط عنصر مش موجود: #${id}`);
+  }
+}
 
 // 4) عناصر أساسية للحجوزات والنسخ الاحتياطي
 const required = [
   'bkDate', 'bkList', 'bkAddToggle', 'bkSaveBtn', 'bkCancelBtn', 'bkShareDay', 'bkCopyPhones',
   'bkRemindTomorrow', 'bkRepeat', 'bkRepeatRow', 'bkRepeatCount', 'bkName', 'bkPhone', 'bkDateIn',
   'bkTime', 'bkDoctor', 'bkProc', 'bkNote', 'bkStats', 'bkReceipts', 'bkRecCount',
-  'backupBtn', 'restoreFile', 'restoreAutoBtn'
+  'backupBtn', 'restoreFile', 'restoreAutoBtn',
+  'todayGlance', 'glanceDate', 'glanceStats', 'glanceList', 'glanceOpenQueue',
+  'glanceNewBooking', 'glanceNewEntry', 'glanceNewExpense', 'glanceNewPatient'
 ];
 for (const id of required) {
   if (!seen.has(id)) errors.push(`عنصر مطلوب مش موجود: #${id}`);
