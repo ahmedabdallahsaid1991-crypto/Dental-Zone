@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261227-0950">
+<meta name="app-build" content="20261227-1025">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -1444,7 +1444,8 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
       <div class="stat-sub" style="margin-bottom:10px;">حمّل نسخة كاملة من كل بيانات العيادة (العمليات، المرضى، الأطباء، المعامل، الأسعار) عشان تكون في أمان. تقدر تستعيدها في أي وقت لو حصل خطأ.</div>
       <button class="btn-mini" id="backupBtn" style="width:100%;margin-bottom:10px;">⬇ تنزيل نسخة احتياطية (JSON)</button>
       <input type="file" id="restoreFile" accept=".json">
-      <div class="stat-sub" style="margin-top:6px;">استعادة نسخة هتستبدل كل البيانات الحالية لهذه العيادة</div>
+      <button class="btn-mini" id="restoreAutoBtn" style="width:100%;margin-top:8px;display:none;">↩ استعادة آخر نسخة تلقائية</button>
+      <div class="stat-sub" style="margin-top:6px;">استعادة نسخة هتستبدل كل البيانات الحالية لهذه العيادة — وبيتعمل تلقائيًا نسخة أمان على الجهاز قبل الاستعادة. وفيه نسخة تلقائية يومية بتتحفظ على الجهاز.</div>
     </div>
     <div class="stat-sub" id="securityStatus" style="display:none;margin-bottom:12px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;"></div>
     <div class="stat-sub" style="margin-bottom:12px;">حدد لكل شخص دور (مدير / طبيب / استقبال). لو حددت دور "طبيب" اربطه باسمه في قائمة الأطباء عشان يشوف بياناته بس.</div>
@@ -1501,8 +1502,9 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
       <button type="button" class="bk-tool bk-tool-gold" id="bkAddToggle">➕ حجز جديد</button>
       <button type="button" class="bk-tool bk-tool-wa" id="bkShareDay">📤 مشاركة قائمة اليوم</button>
       <button type="button" class="bk-tool" id="bkCopyPhones">📋 نسخ أرقام اليوم</button>
+      <button type="button" class="bk-tool bk-tool-wa" id="bkRemindTomorrow">⏰ تذكير بكرة (0)</button>
     </div>
-    <div class="bk-hint">لإضافة مرضى اليوم لمجموعة واتساب: اضغط «نسخ أرقام اليوم» واستخدم الأرقام جوه واتساب. واتساب لا يسمح لأي تطبيق يضيف أعضاء لمجموعة لوحده. زر «واتساب» جنب كل حجز يفتح رسالة جاهزة على رقم المريض.</div>
+    <div class="bk-hint">لإضافة مرضى اليوم لمجموعة واتساب: اضغط «نسخ أرقام اليوم» واستخدم الأرقام جوه واتساب. واتساب لا يسمح لأي تطبيق يضيف أعضاء لمجموعة لوحده. زر «واتساب» جنب كل حجز يفتح رسالة جاهزة على رقم المريض. زر «تذكير بكرة» بيعمل رسالة مجمعة بمواعيد الغد — واتساب مش بيبعت لوحده، لازم تضغط إرسال.</div>
 
     <div class="import-step bk-form" id="bkForm" style="display:none;">
       <h3 id="bkFormTitle">حجز جديد</h3>
@@ -1517,6 +1519,15 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
       </div>
       <div class="field"><label for="bkProc">الإجراء / الخدمة</label><input type="text" id="bkProc" list="bkProcList" maxlength="120" placeholder="مثال: حشو عصب / تنظيف جير"></div>
       <div class="field"><label for="bkNote">ملاحظة (اختياري)</label><input type="text" id="bkNote" maxlength="160" placeholder="مثال: أول زيارة / مستعجل"></div>
+      <div class="row2" id="bkRepeatRow">
+        <div class="field"><label for="bkRepeat">تكرار الموعد (للحجز الجديد)</label><select id="bkRepeat">
+          <option value="0">بدون تكرار</option>
+          <option value="7">كل أسبوع</option>
+          <option value="14">كل أسبوعين</option>
+          <option value="30">كل شهر</option>
+        </select></div>
+        <div class="field"><label for="bkRepeatCount">عدد المواعيد الكلي</label><input type="number" id="bkRepeatCount" min="2" max="24" value="4" inputmode="numeric"></div>
+      </div>
       <datalist id="bkProcList"></datalist>
       <div class="bk-form-actions">
         <button type="button" class="btn-primary" id="bkSaveBtn">حفظ الحجز</button>
@@ -2812,6 +2823,7 @@ window.__firestoreClinicId = '';
 
     selectedPeriod = currentPeriodKey();
     renderAll();
+    try{ if(!currentUser || currentUser.role!=='lab'){ dzAutoBackupDaily(); dzAutoBakInfo(); } }catch(e){}
     startRealtimeSync();
 
     setTimeout(()=>{
@@ -5684,6 +5696,7 @@ window.__firestoreClinicId = '';
       receiptsCount: docEntries.length
     };
     sum.dues = sum.docShareClinic + sum.docShareCrown + sum.adjTotal;
+    sum.netProfit = sum.totalIncome - sum.labCost - (sum.expensesTotal || 0) - sum.dues;
 
     // ---- التقرير المفصل (فلتر: طبيب، تاريخ، نوع، تصنيف) ----
     const catMap = {}; services.forEach(s=>{ if(s.category) catMap[normName(s.name)] = s.category; });
@@ -5786,6 +5799,15 @@ window.__firestoreClinicId = '';
           ${s.adjTotal ? `<div class="fin-row"><span>تسويات / سلف</span><b class="${s.adjTotal<0?'neg':''}">${s.adjTotal<0?'':'+'}${fmt(s.adjTotal)}</b></div>` : ''}
           <div class="fin-row total grand"><span>٧) إجمالي مستحقات الطبيب</span><b>${fmt(s.dues)}</b></div>
         </div>
+        <h3 class="sub-title">صافي ربح العيادة</h3>
+        <div class="fin-table">
+          <div class="fin-row"><span>إجمالي الدخل المحصّل</span><b>${fmt(s.totalIncome)}</b></div>
+          <div class="fin-row"><span>− تكلفة / مدفوعات المعمل</span><b class="neg">- ${fmt(s.labCost)}</b></div>
+          ${s.expensesTotal===null ? '' : `<div class="fin-row"><span>− المصروفات التشغيلية</span><b class="neg">- ${fmt(s.expensesTotal)}</b></div>`}
+          <div class="fin-row"><span>− مستحقات الأطباء</span><b class="neg">- ${fmt(s.dues)}</b></div>
+          <div class="fin-row total grand"><span>صافي ربح العيادة</span><b class="${s.netProfit<0?'neg':''}">${fmt(s.netProfit)}</b></div>
+        </div>
+        <div class="stat-sub" style="margin-top:8px;">${s.expensesTotal===null ? 'فلتر الطبيب مفعّل: المصروفات التشغيلية مش محسوبة هنا، ومستحقات الأطباء للطبيب المختار بس.' : 'صافي الربح = الدخل المحصّل − المعمل − المصروفات التشغيلية − مستحقات الأطباء.'}</div>
         <div class="stat-sub" style="margin-top:8px;">الحساب على المدفوع الفعلي بتاريخ الإيصال، وبنفس منطق الرئيسية. المصروفات التشغيلية والتسويات منفصلة عن الإيرادات ومستحقات الأطباء.</div>`;
     } else {
       const d = rep.det;
@@ -5827,7 +5849,13 @@ window.__firestoreClinicId = '';
         ${row('٢) نسبة الطبيب من إجراءات العيادات', fmt(s.docShareClinic))}
         ${row('٥) نسبة الطبيب من التركيبات (بعد المعمل)', fmt(s.docShareCrown))}
         ${s.adjTotal ? row('تسويات / سلف', (s.adjTotal<0?'':'+')+fmt(s.adjTotal)) : ''}
-        ${row('٧) إجمالي مستحقات الطبيب', fmt(s.dues), 'total')}`;
+        ${row('٧) إجمالي مستحقات الطبيب', fmt(s.dues), 'total')}
+        <div class="receipt-sub" style="margin-top:14px;">صافي ربح العيادة</div>
+        ${row('إجمالي الدخل المحصّل', fmt(s.totalIncome))}
+        ${row('− تكلفة / مدفوعات المعمل', '- '+fmt(s.labCost))}
+        ${s.expensesTotal===null ? '' : row('− المصروفات التشغيلية', '- '+fmt(s.expensesTotal))}
+        ${row('− مستحقات الأطباء', '- '+fmt(s.dues))}
+        ${row('صافي ربح العيادة', fmt(s.netProfit), 'total')}`;
     } else {
       const d = rep.det;
       body = `
@@ -5865,7 +5893,8 @@ window.__firestoreClinicId = '';
         { 'البند':'٦) إجمالي الدخل المحصّل', 'القيمة': s.totalIncome },
         { 'البند':'صافي الدخل بعد خصم المعمل', 'القيمة': s.netIncomeAfterLab },
         { 'البند':'تسويات / سلف', 'القيمة': s.adjTotal },
-        { 'البند':'٧) إجمالي مستحقات الطبيب', 'القيمة': s.dues }
+        { 'البند':'٧) إجمالي مستحقات الطبيب', 'القيمة': s.dues },
+        { 'البند':'صافي ربح العيادة (بعد المصروفات ومستحقات الأطباء)', 'القيمة': s.netProfit }
       ];
       if(s.expensesTotal!==null) rows.splice(5, 0, { 'البند':'المصروفات التشغيلية', 'القيمة': s.expensesTotal });
     } else {
@@ -7525,15 +7554,80 @@ window.__firestoreClinicId = '';
     toast('تم حفظ اسم العيادة');
   });
 
-  document.getElementById('backupBtn').addEventListener('click', ()=>{
-    const backup = {
+  // ---------- Backup / restore (كل الأقسام + الحجوزات الجديدة) ----------
+  function dzBackupObject(){
+    return {
       exportedAt: new Date().toISOString(),
-      clinicCode: clinicCode,
-      backupVersion: 2, appBuild: (typeof CURRENT_BUILD!=='undefined' ? CURRENT_BUILD : ''),
+      clinicCode,
+      backupVersion: 3, appBuild: (typeof CURRENT_BUILD!=='undefined' ? CURRENT_BUILD : ''),
       entries, doctors, patients, settings, labsData, services, adjustments,
       expenses, inventoryItems, inventoryTx, treatmentPlans, notifications, auditLog, priceHistory, visits,
+      queue, pkgList, instructions, approvalReqs,
       users: users.map(u=>({ id:u.id, name:u.name, role:u.role, linkedDoctor:u.linkedDoctor, pin:'' }))
     };
+  }
+  const AUTO_BAK_KEY = 'dz_autobak_' + clinicCode;
+  function dzSaveAutoBackup(){
+    try{
+      const j = JSON.stringify(dzBackupObject());
+      if(j.length > 4000000) return false;          // مساحة localStorage محدودة
+      localStorage.setItem(AUTO_BAK_KEY, JSON.stringify({ at: new Date().toISOString(), data: JSON.parse(j) }));
+      return true;
+    }catch(e){ return false; }
+  }
+  let dzAutoBakTried = false;
+  function dzAutoBackupDaily(){
+    if(dzAutoBakTried) return; dzAutoBakTried = true;
+    try{
+      const cur = JSON.parse(localStorage.getItem(AUTO_BAK_KEY) || 'null');
+      if(cur && cur.at && String(cur.at).slice(0,10) === govToday()) return;
+      dzSaveAutoBackup();
+    }catch(e){}
+  }
+  function dzAutoBakInfo(){
+    const b = document.getElementById('restoreAutoBtn');
+    if(!b) return;
+    try{
+      const cur = JSON.parse(localStorage.getItem(AUTO_BAK_KEY) || 'null');
+      if(cur && cur.data){ b.style.display = ''; b.textContent = '↩ استعادة آخر نسخة تلقائية (' + String(cur.at||'').slice(0,10) + ')'; }
+      else b.style.display = 'none';
+    }catch(e){ b.style.display = 'none'; }
+  }
+  async function dzApplyBackup(data){
+    entries = data.entries || [];
+    doctors = data.doctors || [];
+    patients = data.patients || [];
+    settings = data.settings || { me:'' };
+    labsData = data.labsData || { labs:[], items:[], work:[], invoices:[], payments:[] };
+    if(!labsData.invoices) labsData.invoices = [];
+    if(!labsData.payments) labsData.payments = [];
+    services = data.services || [];
+    adjustments = data.adjustments || [];
+    if(Array.isArray(data.expenses)) expenses = data.expenses;
+    if(Array.isArray(data.inventoryItems)) inventoryItems = data.inventoryItems;
+    if(Array.isArray(data.inventoryTx)) inventoryTx = data.inventoryTx;
+    if(Array.isArray(data.treatmentPlans)) treatmentPlans = data.treatmentPlans;
+    if(Array.isArray(data.notifications)) notifications = data.notifications;
+    if(Array.isArray(data.auditLog)) auditLog = data.auditLog;
+    if(Array.isArray(data.priceHistory)) priceHistory = data.priceHistory;
+    if(Array.isArray(data.visits)) visits = data.visits;
+    if(Array.isArray(data.queue)) queue = data.queue;
+    if(Array.isArray(data.pkgList)) pkgList = data.pkgList;
+    if(Array.isArray(data.instructions)) instructions = data.instructions;
+    if(Array.isArray(data.approvalReqs)) approvalReqs = data.approvalReqs;
+    const results = [
+      await saveEntries(), await saveDoctors(), await savePatients(), await saveSettings(),
+      await saveLabs({ noReload:true }), await saveServices(), await saveAdjustments(),
+      await saveExpenses(), await saveInventoryItems(), await saveInventoryTx(), await saveTreatmentPlans(), await saveNotifications(),
+      await saveColl('audit', true), await savePriceHistory(), await saveVisits(),
+      await saveQueue(), await savePkgs(), await saveInstructions(), await saveApprovalReqs()
+    ];
+    renderAll();
+    document.getElementById('topbarSub').textContent = 'عدد العمليات المسجلة: ' + entries.length;
+    return results;
+  }
+  document.getElementById('backupBtn').addEventListener('click', ()=>{
+    const backup = dzBackupObject();
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type:'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -7558,40 +7652,30 @@ window.__firestoreClinicId = '';
         if(!data || !Array.isArray(data.entries) || !Array.isArray(data.doctors)){
           toast('الملف مش نسخة احتياطية صحيحة'); inputEl.value=''; return;
         }
-        const ok = confirm('هتستبدل بيانات العيادة الحالية (الإيصالات والأطباء والمرضى والمعامل والمصروفات والمخزن وخطط العلاج…) بالنسخة دي. المستخدمين وحساباتهم هتفضل زي ما هي. الأقسام اللي مش موجودة في النسخة (نسخ قديمة) مش هتتغيّر. متأكد؟');
+        const ok = confirm('هتستبدل بيانات العيادة الحالية (الإيصالات والأطباء والمرضى والمعامل والمصروفات والمخزن وخطط العلاج والحجوزات…) بالنسخة دي. المستخدمين وحساباتهم هتفضل زي ما هي. الأقسام اللي مش موجودة في النسخة (نسخ قديمة) مش هتتغيّر. متأكد؟');
         if(!ok){ inputEl.value=''; return; }
-        entries = data.entries || [];
-        doctors = data.doctors || [];
-        patients = data.patients || [];
-        settings = data.settings || { me:'' };
-        labsData = data.labsData || { labs:[], items:[], work:[], invoices:[], payments:[] };
-        if(!labsData.invoices) labsData.invoices = [];
-        if(!labsData.payments) labsData.payments = [];
-        services = data.services || [];
-        adjustments = data.adjustments || [];
-        if(Array.isArray(data.expenses)) expenses = data.expenses;
-        if(Array.isArray(data.inventoryItems)) inventoryItems = data.inventoryItems;
-        if(Array.isArray(data.inventoryTx)) inventoryTx = data.inventoryTx;
-        if(Array.isArray(data.treatmentPlans)) treatmentPlans = data.treatmentPlans;
-        if(Array.isArray(data.notifications)) notifications = data.notifications;
-        if(Array.isArray(data.auditLog)) auditLog = data.auditLog;
-        if(Array.isArray(data.priceHistory)) priceHistory = data.priceHistory;
-        if(Array.isArray(data.visits)) visits = data.visits;
-        const results = [
-          await saveEntries(), await saveDoctors(), await savePatients(), await saveSettings(),
-          await saveLabs({ noReload:true }), await saveServices(), await saveAdjustments(),
-          await saveExpenses(), await saveInventoryItems(), await saveInventoryTx(), await saveTreatmentPlans(), await saveNotifications(),
-          await saveColl('audit', true), await savePriceHistory(), await saveVisits()
-        ];
+        const safetyOk = dzSaveAutoBackup();           // نسخة أمان تلقائية قبل الاستبدال
+        const results = await dzApplyBackup(data);
         if(results.some(r=>!r)){ toast('الاستعادة ما كملتش بالكامل — بعض الأقسام ما اتحفظتش. راجع الاتصال وحاول تاني'); }
-        renderAll();
-        document.getElementById('topbarSub').textContent = 'عدد العمليات المسجلة: ' + entries.length;
-        if(!results.some(r=>!r)) toast('تم استعادة النسخة الاحتياطية بنجاح');
-        logAction('استعادة نسخة احتياطية من ملف');
+        else toast('تم استعادة النسخة الاحتياطية بنجاح' + (safetyOk ? ' — النسخة القديمة محفوظة كنسخة أمان' : ''));
+        logAction('استعادة نسخة احتياطية من ملف' + (safetyOk ? ' (اتعملت نسخة أمان تلقائية)' : ''));
       }catch(err){ console.error(err); toast('تعذر قراءة الملف، تأكد إنه ملف نسخة احتياطية صحيح'); }
       inputEl.value = '';
     };
     reader.readAsText(file);
+  });
+
+  const restoreAutoBtnEl = document.getElementById('restoreAutoBtn');
+  if(restoreAutoBtnEl) restoreAutoBtnEl.addEventListener('click', async ()=>{
+    let saved = null;
+    try{ saved = JSON.parse(localStorage.getItem(AUTO_BAK_KEY) || 'null'); }catch(e){}
+    if(!saved || !saved.data || !Array.isArray(saved.data.entries)){ toast('مفيش نسخة تلقائية محفوظة على الجهاز ده'); return; }
+    const when = String(saved.at||'').slice(0,16).replace('T',' ');
+    if(!confirm('هترجع البيانات لآخر نسخة تلقائية محفوظة على الجهاز (' + when + '). البيانات الحالية هتتستبدل. متأكد؟')) return;
+    const results = await dzApplyBackup(saved.data);
+    if(results.some(r=>!r)) toast('الاستعادة ما كملتش بالكامل — بعض الأقسام ما اتحفظتش. راجع الاتصال وحاول تاني');
+    else toast('تم استعادة آخر نسخة تلقائية ✅');
+    logAction('استعادة آخر نسخة أمان تلقائية (' + when + ')');
   });
   document.getElementById('addUserBtn').addEventListener('click', async ()=>{
     const name = document.getElementById('newUserName').value.trim();
@@ -8086,6 +8170,12 @@ window.__firestoreClinicId = '';
       return GOV_DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS_AR[d.getMonth()] + ' ' + d.getFullYear();
     }catch(e){ return day || ''; }
   }
+  function bkAddDays(day, days){
+    const d = new Date((day || govToday()) + 'T12:00:00');
+    if(isNaN(d)) return day;
+    d.setDate(d.getDate() + Number(days||0));
+    return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  }
   // تحويل رقم التليفون المصري لصيغة دولية للواتساب: 01xxxxxxxxx → 201xxxxxxxxx
   function bkPhoneDigits(raw){
     let s = String(raw||'').replace(/\D/g,'');
@@ -8172,6 +8262,9 @@ window.__firestoreClinicId = '';
     const t = document.getElementById('bkFormTitle'); if(t) t.textContent = 'حجز جديد';
     const b = document.getElementById('bkSaveBtn'); if(b) b.textContent = 'حفظ الحجز';
     const c = document.getElementById('bkCancelBtn'); if(c) c.style.display = 'none';
+    const rr = document.getElementById('bkRepeatRow'); if(rr) rr.style.display = '';
+    const rp = document.getElementById('bkRepeat'); if(rp) rp.value = '0';
+    const rc = document.getElementById('bkRepeatCount'); if(rc) rc.value = '4';
     bkApplyForm(null);
   }
   function bkStartEdit(id){
@@ -8181,6 +8274,7 @@ window.__firestoreClinicId = '';
     const t = document.getElementById('bkFormTitle'); if(t) t.textContent = 'تعديل الحجز';
     const b = document.getElementById('bkSaveBtn'); if(b) b.textContent = 'حفظ التعديل';
     const c = document.getElementById('bkCancelBtn'); if(c) c.style.display = '';
+    const rr = document.getElementById('bkRepeatRow'); if(rr) rr.style.display = 'none';
     bkApplyForm(q);
     bkFormOpen(true);
   }
@@ -8203,8 +8297,7 @@ window.__firestoreClinicId = '';
     const q = (queue||[]).find(x=>x.id===id);
     if(!q) return;
     const isMgr = !!(currentUser && currentUser.role==='manager');
-    const isOwner = !!(currentUser && q.createdByUid && q.createdByUid === (currentUser.uid||currentUser.id));
-    if(!isMgr && !isOwner){ toast('حذف الحجز للمدير أو اللي عمله بس'); return; }
+    if(!isMgr){ toast('حذف الحجز للمدير بس — استخدم «إلغاء» بدل الحذف'); return; }
     if(!confirm('حذف حجز ' + (q.patientName||'') + ' نهائيًا؟')) return;
     const snap = JSON.stringify(queue);
     queue = queue.filter(x=>x.id!==id);
@@ -8246,14 +8339,48 @@ window.__firestoreClinicId = '';
       doctor, procedure, note, status:'booked', timeIn: date===govToday() ? now.toISOString() : '',
       createdAt: now.toISOString(), createdBy: currentUser ? currentUser.name : '—',
       createdByUid: currentUser ? (currentUser.uid||currentUser.id||'') : '' };
-    queue.push(rec);
-    if(!(await saveQueue())){ queue = queue.filter(x=>x.id!==rec.id); toast('الحجز ما اتحفظش'); return; }
-    logAction('حجز جديد: ' + name + ' · ' + date + (time ? (' · ' + time) : ''),
-      { module:'queue', entity:{type:'booking', id:rec.id}, after:rec });
+    const step = parseInt((document.getElementById('bkRepeat')||{}).value || '0', 10) || 0;
+    let count = 1;
+    if(step>0){
+      count = parseInt((document.getElementById('bkRepeatCount')||{}).value || '4', 10) || 4;
+      count = Math.max(2, Math.min(24, count));
+    }
+    const grp = count>1 ? genId() : '';
+    const newRecs = [];
+    for(let i=0;i<count;i++){
+      if(i===0){ newRecs.push(rec); continue; }
+      newRecs.push(Object.assign({}, rec, { id:genId(), date:bkAddDays(date, step*i), timeIn:'', createdAt:new Date().toISOString(), repeatGroup:grp }));
+    }
+    newRecs.forEach(r=> queue.push(r));
+    if(!(await saveQueue())){ const ids = new Set(newRecs.map(r=>r.id)); queue = queue.filter(x=>!ids.has(x.id)); toast('الحجز ما اتحفظش'); return; }
+    if(count>1){
+      const lastDay = newRecs[newRecs.length-1].date;
+      logAction('حجز متكرر: ' + name + ' · ' + count + ' مواعيد من ' + date + ' إلى ' + lastDay + (time ? (' · ' + time) : ''),
+        { module:'queue', entity:{type:'booking', id:rec.id}, after:{ repeatCount:count, repeatStep:step, firstDate:date, lastDate:lastDay } });
+    } else {
+      logAction('حجز جديد: ' + name + ' · ' + date + (time ? (' · ' + time) : ''),
+        { module:'queue', entity:{type:'booking', id:rec.id}, after:rec });
+    }
     bkStopEdit();
     diaryDay = date;
     renderDiary();
-    toast('تم حفظ الحجز ✅');
+    toast(count>1 ? ('تم حفظ ' + count + ' حجوزات ✅ (تكرار كل ' + step + ' يوم من ' + date + ')') : 'تم حفظ الحجز ✅');
+  }
+  function bkRemindTomorrow(){
+    const day = bkAddDays(govToday(), 1);
+    const list = bkSorted(day).filter(q=> bkNormStatus(q.status)==='booked');
+    if(!list.length){ toast('مفيش حجوزات محجوزة لبكرة'); return; }
+    const text = '⏰ تذكير بمواعيد بكرة — ' + bkClinicName() + '\n' + '📅 ' + bkDayLabel(day) + '\n'
+      + list.map((q,i)=> (i+1) + ') ' + (bkTime(q) || 'بدون موعد') + ' — ' + (q.patientName||'—')
+        + (q.procedure ? (' — ' + q.procedure) : '') + (q.doctor ? (' — ' + docLabel(q.doctor)) : '')).join('\n')
+      + '\n\nلو محتاج تغيّر الموعد كلّمنا.';
+    const done = ()=> logAction('تجهيز تذكير واتساب لحجوزات بكرة (' + list.length + ' حجز)', { module:'queue' });
+    const openWa = ()=>{ window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener'); done(); };
+    if(navigator.share){
+      navigator.share({ title:'تذكير حجوزات بكرة', text }).then(done, err=>{ if(!(err && err.name==='AbortError')) openWa(); });
+      return;
+    }
+    openWa();
   }
   async function bkShareDay(){
     const day = diaryDayInit();
@@ -8305,11 +8432,13 @@ window.__firestoreClinicId = '';
         <span class="bk-chip bk-chip-money">💰 إيصالات ${recs.length} · ${fmt(totalValue)} ج.م · مدفوع ${fmt(totalPaid)} ج.م</span>`;
     }
     const isMgr = !!(currentUser && currentUser.role==='manager');
+    const tmrCount = bkSorted(bkAddDays(govToday(), 1)).filter(q=> bkNormStatus(q.status)==='booked').length;
+    const rmBtn = document.getElementById('bkRemindTomorrow');
+    if(rmBtn){ rmBtn.textContent = '⏰ تذكير بكرة (' + tmrCount + ')'; rmBtn.disabled = !tmrCount; rmBtn.style.opacity = tmrCount ? '' : '.45'; }
     box.innerHTML = list.length ? list.map(q=>{
       const st0 = bkNormStatus(q.status), S = BK_STATUS[st0];
       const t = bkTime(q);
-      const isOwner = !!(currentUser && q.createdByUid && q.createdByUid === (currentUser.uid||currentUser.id));
-      const canDel = isMgr || isOwner;
+      const canDel = isMgr;
       const wa = q.phone ? bkWhatsAppHref(q.phone, bkMessage(q, day)) : '';
       return `<div class="bk-card ${S.cls}">
         <div class="bk-timebox">
@@ -8383,6 +8512,7 @@ window.__firestoreClinicId = '';
     on('bkSaveBtn','click', ()=> govSaveBooking());
     on('bkShareDay','click', ()=> bkShareDay());
     on('bkCopyPhones','click', ()=> bkCopyDayPhones());
+    on('bkRemindTomorrow','click', ()=> bkRemindTomorrow());
     on('bkName','input', ()=>{
       const name = (document.getElementById('bkName').value||'').trim();
       const p = patients.find(x=>norm(x.name)===norm(name));
