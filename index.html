@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261226-2040">
+<meta name="app-build" content="20261227-0915">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Dental Zone">
@@ -642,8 +643,8 @@ img,canvas,table{max-width:100%;}
   <div class="setup-desc" id="authDesc">ادخل ببريدك الإلكتروني وكلمة المرور</div>
   <input type="text" id="authClinicName" placeholder="اسم عيادتك">
   <input type="text" id="authName" placeholder="اسمك" style="display:none;">
-  <input type="email" id="authEmail" placeholder="البريد الإلكتروني">
-  <input type="password" id="authPassword" placeholder="كلمة المرور">
+  <input type="email" id="authEmail" placeholder="البريد الإلكتروني" autocomplete="email" inputmode="email">
+  <input type="password" id="authPassword" placeholder="كلمة المرور" autocomplete="current-password">
   <div id="authConsentRow">
     <input type="checkbox" id="authConsentCheck">
     <div class="consent-text">
@@ -1792,6 +1793,10 @@ window.__firestoreClinicId = '';
     renderServices();
     renderCompareRangeOptions();
     renderCompareChart();
+    try{ renderDiary(); }catch(e){}
+    try{ const qpEl = document.getElementById('queuePane'); if(qpEl && qpEl.style.display!=='none') renderQueue(); }catch(e){}
+    try{ govRenderInstructions(); }catch(e){}
+    try{ govRenderApprovalRequests(); }catch(e){}
   }
 
   // ---------- New version check (mobile cache fix) ----------
@@ -1936,7 +1941,8 @@ window.__firestoreClinicId = '';
         return true;
       }catch(e){
         console.error('saveCollection', name, e);
-        if(!quiet) toast('تعذر الحفظ — التغيير ما اتسجلش. راجع الاتصال أو الصلاحيات');
+        const denied = e && (e.code==='permission-denied' || /permission/i.test(String(e.message||'')));
+        if(!quiet) toast(denied ? 'تعذر الحفظ — قواعد قاعدة البيانات بتمنع العملية دي' : 'تعذر الحفظ — التغيير ما اتسجلش. راجع الاتصال أو الصلاحيات');
         return false;
       }
     };
@@ -1971,7 +1977,7 @@ window.__firestoreClinicId = '';
       // المخزن: نتأكد إن مجموع الحركات = رصيد كل صنف (بنضيف حركة تسوية لو فيه فرق)
       const sums = {};
       data.invTx.forEach(t=>{ sums[t.itemId] = (sums[t.itemId]||0) + (t.type==='in' ? Number(t.qty) : -Number(t.qty)); });
-      const today = new Date().toISOString().slice(0,10); let adj = 0;
+      const today = govToday(); let adj = 0;
       data.invItems.forEach(it=>{
         const diff = Math.round(((Number(it.qty)||0) - (sums[it.id]||0))*1e6)/1e6;
         if(Math.abs(diff) > 1e-9){
@@ -2382,7 +2388,7 @@ window.__firestoreClinicId = '';
     const items = labsData.items.filter(i=>i.labId===lab.id);
     document.getElementById('lpItem').innerHTML = '<option value="">اختار الصنف</option>' + items.map(i=>`<option value="${i.id}">${escapeHtml(i.name)}</option>`).join('');
     document.getElementById('lpDoctor').innerHTML = '<option value="">الطبيب (اختياري)</option>' + (lab.doctorList||[]).map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
-    if(!document.getElementById('lpDate').value) document.getElementById('lpDate').value = new Date().toISOString().slice(0,10);
+    if(!document.getElementById('lpDate').value) document.getElementById('lpDate').value = govToday();
     const works = labsData.work.filter(w=>w.labId===lab.id).sort((a,b)=>a.date<b.date?1:(a.date>b.date?-1:0));
     const pend = works.filter(w=>w.approval==='pending').length;
     document.getElementById('labPortalSummary').textContent = `${works.length} عمل · بانتظار اعتماد العيادة: ${pend}`;
@@ -2422,7 +2428,7 @@ window.__firestoreClinicId = '';
     if(qty<=0 || qty>1000){ toast('اكتب عدد صحيح (من ١ إلى ١٠٠٠)'); return; }
     if(patient.length>200){ toast('اسم المريض طويل جدًا'); return; }
     labsData.work.push({
-      id: genId(), labId: lab.id, date: document.getElementById('lpDate').value || new Date().toISOString().slice(0,10),
+      id: genId(), labId: lab.id, date: document.getElementById('lpDate').value || govToday(),
       patient, doctor: document.getElementById('lpDoctor').value, itemId: item.id, itemName: item.name, qty,
       notes: document.getElementById('lpNotes').value.trim(), status:'جديد', approval:'pending', expectedDelivery: document.getElementById('lpExpected').value || '',
       unitPrice:0, discPct:0, total:0, createdBy: currentUser.name, createdAt: new Date().toISOString()
@@ -2581,6 +2587,10 @@ window.__firestoreClinicId = '';
     if(!docMode){ try{ const r = await window.storage.get(K.treatmentPlans, SHARED); treatmentPlans = r ? JSON.parse(r.value) : []; }catch(e){ treatmentPlans = []; } }
     if(!docMode){ try{ const r = await window.storage.get(K.priceHistory, SHARED); priceHistory = r ? JSON.parse(r.value) : []; }catch(e){ priceHistory = []; } }
     if(!docMode){ try{ const r = await window.storage.get(K.visits, SHARED); visits = r ? JSON.parse(r.value) : []; }catch(e){ visits = []; } }
+    if(!docMode){ try{ const r = await window.storage.get(K.queue, SHARED); queue = r ? JSON.parse(r.value) : []; }catch(e){ queue = []; } }
+    if(!docMode){ try{ const r = await window.storage.get(K.packages, SHARED); pkgList = r ? JSON.parse(r.value) : []; }catch(e){ pkgList = []; } }
+    if(!docMode){ try{ const r = await window.storage.get(K.instructions, SHARED); instructions = r ? JSON.parse(r.value) : []; }catch(e){ instructions = []; } }
+    if(!docMode){ try{ const r = await window.storage.get(K.approvalReqs, SHARED); approvalReqs = r ? JSON.parse(r.value) : []; }catch(e){ approvalReqs = []; } }
     if(docMode && !docsAttached) await attachAllDocs();
     if(opts.labs!==false) await loadLabsData();
   }
@@ -2659,7 +2669,7 @@ window.__firestoreClinicId = '';
     if(name==='audit') renderAuditLog();
     if(name==='notifications') renderNotifications();
     if(name==='approvals'){ renderApprovals(); try{ govRenderApprovalRequests(); }catch(e){} }
-    if(name==='queue'){ try{ renderDiary(); }catch(e){} }
+    if(name==='queue'){ try{ renderDiary(); const qpEl=document.getElementById('queuePane'); if(qpEl && qpEl.style.display!=='none') renderQueue(); }catch(e){} }
     if(name==='packages'){ try{ renderPackages(); }catch(e){} }
     if(name==='labportal') renderLabPortal();
     if(name==='reports') openReportsTab();
@@ -3036,7 +3046,7 @@ window.__firestoreClinicId = '';
   document.getElementById('fQty').addEventListener('input', updateRemaining);
   fDiscount.addEventListener('input', updateRemaining);
   fPaid.addEventListener('input', updateRemaining);
-  document.getElementById('fDate').value = new Date().toISOString().slice(0,10);
+  document.getElementById('fDate').value = govToday();
 
   function checkReceiptDuplicate(){
     const receipt = document.getElementById('fReceipt').value.trim();
@@ -3058,7 +3068,7 @@ window.__firestoreClinicId = '';
 
   function resetForm(){
     document.getElementById('entryForm').reset();
-    document.getElementById('fDate').value = new Date().toISOString().slice(0,10);
+    document.getElementById('fDate').value = govToday();
     document.getElementById('fType').value = 'اجراءات';
     if(currentUser && currentUser.role==='doctor' && currentUser.linkedDoctor){
       document.getElementById('fDoctor').value = currentUser.linkedDoctor;
@@ -3320,7 +3330,7 @@ window.__firestoreClinicId = '';
   function labDeliveryInfo(w){
     const actual = w.deliveredAt || ((w.status==='تم التسليم' && w.statusAt) ? w.statusAt.slice(0,10) : '');
     const exp = w.expectedDelivery || '';
-    const today = new Date().toISOString().slice(0,10);
+    const today = govToday();
     return { actual, exp, late: !actual && !!exp && exp < today };
   }
   function labDeliveryHtml(w){
@@ -3333,7 +3343,7 @@ window.__firestoreClinicId = '';
   function labCasePaid(workId){ return (labsData.payments||[]).filter(p=>p.workId===workId).reduce((s,p)=>s+p.amount,0); }
   function labAccountHtml(lab){
     const due = labDue(lab.id), paid = labPaidTotal(lab.id);
-    const today = new Date().toISOString().slice(0,10);
+    const today = govToday();
     const pays = (labsData.payments||[]).filter(p=>p.labId===lab.id).sort((a,b)=> (b.date||'')>(a.date||'')?1:((b.date||'')<(a.date||'')?-1:0));
     const cases = labsData.work.filter(w=>w.labId===lab.id && isCountedWork(w) && (w.total - labCasePaid(w.id)) > 0.005).sort((a,b)=>a.date<b.date?1:-1);
     return `
@@ -3416,7 +3426,7 @@ window.__firestoreClinicId = '';
       ${doctorFilter==='__all__' ? `
         <div class="receipt-row"><span>المدفوع للمعمل في الفترة</span><b>- ${fmt((labsData.payments||[]).filter(p=>p.labId===labId && (periodKey==='all' || (periodKey.startsWith('year:') ? periodKeyForDate(p.date).startsWith(periodKey.slice(5)+'-') : periodKeyForDate(p.date)===periodKey))).reduce((s,p)=>s+p.amount,0))} ج.م</b></div>
         <div class="receipt-row total"><span>الرصيد المتبقي للمعمل (تراكمي)</span><b>${fmt(labDue(labId)-labPaidTotal(labId))} ج.م</b></div>` : ''}
-      ${printFooterHtml('تاريخ الطباعة: ' + new Date().toISOString().slice(0,10))}
+      ${printFooterHtml('تاريخ الطباعة: ' + govToday())}
     `;
     window.print();
   }
@@ -3479,7 +3489,7 @@ window.__firestoreClinicId = '';
       <div class="receipt-divider"></div>
       ${body}
       <div class="receipt-row total"><span>صافي مستحق الطبيب</span><b>${fmt(data.net)} ج.م</b></div>
-      ${printFooterHtml('تاريخ الطباعة: ' + new Date().toISOString().slice(0,10))}
+      ${printFooterHtml('تاريخ الطباعة: ' + govToday())}
     `;
     window.print();
   }
@@ -3702,10 +3712,10 @@ window.__firestoreClinicId = '';
 
   // ---------- Expenses ----------
   let editingExpenseId = null;
-  document.getElementById('expDate').value = new Date().toISOString().slice(0,10);
+  document.getElementById('expDate').value = govToday();
 
   function resetExpenseForm(){
-    document.getElementById('expDate').value = new Date().toISOString().slice(0,10);
+    document.getElementById('expDate').value = govToday();
     document.getElementById('expAmount').value = '';
     document.getElementById('expCategory').value = 'مستلزمات طبية';
     document.getElementById('expDesc').value = '';
@@ -3717,7 +3727,7 @@ window.__firestoreClinicId = '';
   document.getElementById('cancelExpenseEditBtn').addEventListener('click', resetExpenseForm);
 
   document.getElementById('addExpenseBtn').addEventListener('click', async ()=>{
-    const date = document.getElementById('expDate').value || new Date().toISOString().slice(0,10);
+    const date = document.getElementById('expDate').value || govToday();
     const amount = parseFloat(document.getElementById('expAmount').value);
     const category = document.getElementById('expCategory').value;
     const description = document.getElementById('expDesc').value.trim();
@@ -4032,7 +4042,7 @@ window.__firestoreClinicId = '';
       <div class="split-group">
         <div class="split-title"><span>تسويات / سلف (تُخصم أو تُضاف لنصيب الطبيب)</span></div>
         <div class="row3">
-          <div class="field" style="margin-bottom:8px;"><input type="date" class="adj-date" data-name="${escapeHtml(name)}" value="${new Date().toISOString().slice(0,10)}"></div>
+          <div class="field" style="margin-bottom:8px;"><input type="date" class="adj-date" data-name="${escapeHtml(name)}" value="${govToday()}"></div>
           <div class="field" style="margin-bottom:8px;">
             <select class="adj-kind" data-name="${escapeHtml(name)}">
               <option value="سلفة">سلفة</option>
@@ -4148,7 +4158,7 @@ window.__firestoreClinicId = '';
         const noteInp = box.querySelector(`.adj-note[data-name="${name}"]`);
         const amount = parseFloat(amountInp.value);
         if(!amount){ toast('اكتب قيمة التسوية'); return; }
-        adjustments.push({ id: genId(), doctorName: name, date: dateInp.value || new Date().toISOString().slice(0,10), kind: kindSel.value, amount, note: noteInp.value.trim() });
+        adjustments.push({ id: genId(), doctorName: name, date: dateInp.value || govToday(), kind: kindSel.value, amount, note: noteInp.value.trim() });
         await saveAdjustments();
         renderDoctorsSettings();
         renderDashboard();
@@ -4185,7 +4195,7 @@ window.__firestoreClinicId = '';
     delete editingLabWorkId[lid];
     const box = document.getElementById('labsList');
     const dateInp = box.querySelector(`.lab-work-date[data-lid="${lid}"]`);
-    if(dateInp) dateInp.value = new Date().toISOString().slice(0,10);
+    if(dateInp) dateInp.value = govToday();
     const patientInp = box.querySelector(`.lab-work-patient[data-lid="${lid}"]`);
     if(patientInp) patientInp.value = '';
     const doctorSel = box.querySelector(`.lab-work-doctor[data-lid="${lid}"]`);
@@ -4263,7 +4273,7 @@ window.__firestoreClinicId = '';
             <button class="btn-mini gold lab-approve-all" data-lid="${lab.id}" style="width:100%;margin-bottom:10px;">اعتماد الكل</button>` : ''}
           <h3 class="sub-title">سجل شغل المعمل</h3>
           <div class="row3">
-            <div class="field" style="margin-bottom:8px;"><input type="date" class="lab-work-date" data-lid="${lab.id}" value="${new Date().toISOString().slice(0,10)}"></div>
+            <div class="field" style="margin-bottom:8px;"><input type="date" class="lab-work-date" data-lid="${lab.id}" value="${govToday()}"></div>
             <div class="field" style="margin-bottom:8px;"><input type="text" class="lab-work-patient" data-lid="${lab.id}" placeholder="اسم المريض" list="patientsDatalist"></div>
             <div class="field" style="margin-bottom:8px;">
               <select class="lab-work-doctor" data-lid="${lab.id}">
@@ -4452,7 +4462,7 @@ window.__firestoreClinicId = '';
           const idx = labsData.work.findIndex(w=>w.id===editId);
           if(idx>-1){
             labsData.work[idx] = Object.assign({}, labsData.work[idx], {
-              date: dateInp.value || new Date().toISOString().slice(0,10),
+              date: dateInp.value || govToday(),
               patient: patientInp.value.trim(), doctor: doctorSel.value||'', itemId: item.id, itemName: item.name,
               qty, unitPrice: item.price, discPct, total, expectedDelivery: expectedVal, deliveredAt: deliveredVal,
               editedBy: currentUser?currentUser.name:'—', editedAt: new Date().toISOString()
@@ -4465,7 +4475,7 @@ window.__firestoreClinicId = '';
           logAction(`تعديل صف معمل: ${labObj?labObj.name:lid} · ${item.name}`);
         } else {
           labsData.work.push({
-            id: genId(), labId: lid, date: dateInp.value || new Date().toISOString().slice(0,10),
+            id: genId(), labId: lid, date: dateInp.value || govToday(),
             patient: patientInp.value.trim(), doctor: doctorSel.value||'', itemId: item.id, itemName: item.name, qty, unitPrice: item.price, discPct, total, expectedDelivery: expectedVal, deliveredAt: deliveredVal
           });
           toast('تمت إضافة الصنف لسجل المعمل');
@@ -4764,7 +4774,7 @@ window.__firestoreClinicId = '';
       logAction(`تعديل صنف مخزن: ${name}`);
     } else {
       const qty = n('invQty');
-      const item = Object.assign({ id: genId(), qty, addedDate: new Date().toISOString().slice(0,10), addedBy: currentUser?currentUser.name:'—' }, fields);
+      const item = Object.assign({ id: genId(), qty, addedDate: govToday(), addedBy: currentUser?currentUser.name:'—' }, fields);
       inventoryItems.unshift(item);
       if(qty>0) inventoryTx.unshift({ id: genId(), itemId: item.id, type:'in', qty, date: item.addedDate, note:'رصيد افتتاحي', recordedBy: item.addedBy });
       toast('تم إضافة الصنف');
@@ -4776,7 +4786,7 @@ window.__firestoreClinicId = '';
   });
 
   // ----- stock movement form -----
-  document.getElementById('mvDate').value = new Date().toISOString().slice(0,10);
+  document.getElementById('mvDate').value = govToday();
   function refreshMvUnitOptions(){
     const item = invFindItem(document.getElementById('mvItem').value);
     const sel = document.getElementById('mvUnit');
@@ -4805,7 +4815,7 @@ window.__firestoreClinicId = '';
     inventoryTx.unshift({
       id: genId(), itemId: item.id, type, qty,
       enteredQty, enteredUnit: enteredUnit||'',
-      date: document.getElementById('mvDate').value || new Date().toISOString().slice(0,10),
+      date: document.getElementById('mvDate').value || govToday(),
       note: document.getElementById('mvNote').value.trim(), recordedBy: currentUser?currentUser.name:'—'
     });
     if(!(await saveInvPair(snapMI, snapMT))){ toast('الحركة ما اتسجلتش — تعذر الحفظ'); return; }
@@ -4945,7 +4955,7 @@ window.__firestoreClinicId = '';
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, sheetWithHeader(bal, period), 'الأرصدة');
     XLSX.utils.book_append_sheet(wb, sheetWithHeader(mv, period), 'الحركة');
-    XLSX.writeFile(wb, `Dental-Zone-مخزن-${new Date().toISOString().slice(0,10)}.xlsx`);
+    XLSX.writeFile(wb, `Dental-Zone-مخزن-${govToday()}.xlsx`);
     logAction('تصدير تقرير المخزن Excel');
   });
 
@@ -4968,7 +4978,7 @@ window.__firestoreClinicId = '';
       ${rows || '<div class="receipt-row"><span>لا توجد أصناف</span></div>'}
       <div class="receipt-row total"><span>قيمة المخزون</span><b>${fmt(totalValue)} ج.م</b></div>
       ${mrows ? '<div class="receipt-divider"></div><div class="receipt-sub">حركة المخزن</div>'+mrows : ''}
-      ${printFooterHtml('تاريخ الطباعة: ' + new Date().toISOString().slice(0,10))}
+      ${printFooterHtml('تاريخ الطباعة: ' + govToday())}
     `;
     window.print();
   });
@@ -5061,7 +5071,7 @@ window.__firestoreClinicId = '';
     let sigs = []; try{ sigs = JSON.parse(localStorage.getItem(sigKey)||'[]'); }catch(e){ sigs = []; }
     if(sigs.includes(invImportParsed.sig) && !confirm('البيانات دي شبه اتستوردت قبل كده. تكمل الاستيراد برضه؟')) return;
     const who = currentUser ? currentUser.name : '—';
-    const today = new Date().toISOString().slice(0,10);
+    const today = govToday();
     const snapII = JSON.stringify(inventoryItems), snapIT = JSON.stringify(inventoryTx);
     let added=0, updated=0;
     invImportParsed.rows.forEach(r=>{
@@ -5621,7 +5631,7 @@ window.__firestoreClinicId = '';
         ${d.adj ? `<div class="receipt-row"><span>تسويات / سلف</span><b>${d.adj<0?'':'+'}${fmt(d.adj)}</b></div>` : ''}
         <div class="receipt-row total"><span>إجمالي مستحقات الطبيب</span><b>${fmt(d.dues)}</b></div>`;
     }
-    return `${printHeaderHtml(title)}<div class="receipt-sub">${escapeHtml(repFilterText(f))}</div>${body}${printFooterHtml('تاريخ الطباعة: ' + new Date().toISOString().slice(0,10))}`;
+    return `${printHeaderHtml(title)}<div class="receipt-sub">${escapeHtml(repFilterText(f))}</div>${body}${printFooterHtml('تاريخ الطباعة: ' + govToday())}`;
   }
   function printHtmlDoc(html, landscape){
     const box = document.getElementById('printReceipt');
@@ -5739,7 +5749,7 @@ window.__firestoreClinicId = '';
       return { plan:pl, total, paid: pl.paid||0, remaining: total-(pl.paid||0),
                done: pl.procedures.filter(x=>x.status==='تم').length, open: pl.procedures.filter(x=>x.status!=='تم' && x.status!=='ملغي').length };
     });
-    const today = new Date().toISOString().slice(0,10);
+    const today = govToday();
     const sessions = [];
     plans.forEach(pl=>(pl.sessions||[]).forEach(s=>sessions.push(Object.assign({ planDate: pl.date }, s))));
     sessions.sort((a,b)=> (a.date+(a.time||''))>(b.date+(b.time||''))?1:-1);
@@ -6046,7 +6056,7 @@ window.__firestoreClinicId = '';
     const birth = document.getElementById('pfBirth').value;
     const ageRaw = document.getElementById('pfAge').value.trim();
     if(phone && !/^[0-9+\-\s()]{5,20}$/.test(phone)){ toast('رقم الهاتف غير صحيح'); return; }
-    if(birth && birth > new Date().toISOString().slice(0,10)){ toast('تاريخ الميلاد في المستقبل'); return; }
+    if(birth && birth > govToday()){ toast('تاريخ الميلاد في المستقبل'); return; }
     if(ageRaw && (!/^\d{1,3}$/.test(ageRaw) || Number(ageRaw)>120)){ toast('العمر غير صحيح'); return; }
     const snap = JSON.stringify(patients);
     p.phone = phone; p.birthDate = birth; p.age = birth ? '' : ageRaw;
@@ -6307,7 +6317,7 @@ window.__firestoreClinicId = '';
       const patient = patients.find(p=>p.id===patientId);
       openPlanEditor({
         id: null, patientId, patientName: patient?patient.name:patientName,
-        date: new Date().toISOString().slice(0,10), doctor:'', diagnosis:'', notes:'',
+        date: govToday(), doctor:'', diagnosis:'', notes:'',
         procedures: [], medications: [], sessions: [], paid: 0
       });
     });
@@ -6981,7 +6991,10 @@ window.__firestoreClinicId = '';
       : 'ادخل باسم عيادتك وبريدك الإلكتروني وكلمة المرور';
     document.getElementById('authSubmitBtn').textContent = mode==='signup' ? 'إنشاء الحساب' : 'دخول';
     const pwField = document.getElementById('authPassword');
-    if(pwField) pwField.placeholder = mode==='signup' ? 'كلمة المرور (٨ أحرف على الأقل)' : 'كلمة المرور';
+    if(pwField){
+      pwField.placeholder = mode==='signup' ? 'كلمة المرور (٨ أحرف على الأقل)' : 'كلمة المرور';
+      pwField.autocomplete = mode==='signup' ? 'new-password' : 'current-password';
+    }
     document.getElementById('authToggleMode').textContent = mode==='signup' ? 'عندك حساب بالفعل؟ سجّل دخول' : 'لسه معندكش حساب؟ سجّل عيادة جديدة';
     const consentRow = document.getElementById('authConsentRow');
     if(consentRow) consentRow.classList.toggle('show', mode==='signup');
@@ -7158,6 +7171,10 @@ window.__firestoreClinicId = '';
     }
   }
   document.getElementById('authSubmitBtn').addEventListener('click', handleAuthSubmit);
+  ['authClinicName','authName','authEmail','authPassword'].forEach(id=>{
+    const el = document.getElementById(id);
+    if(el) el.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); handleAuthSubmit(); } });
+  });
   document.getElementById('authForgotPassword').addEventListener('click', async ()=>{
     const email = document.getElementById('authEmail').value.trim();
     const errEl = document.getElementById('authError');
@@ -7312,7 +7329,7 @@ window.__firestoreClinicId = '';
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Dental-Zone-Backup-${clinicCode}-${new Date().toISOString().slice(0,10)}.json`;
+    a.download = `Dental-Zone-Backup-${clinicCode}-${govToday()}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -7587,7 +7604,8 @@ window.__firestoreClinicId = '';
   const GOV_DAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
   const GOV_KEY_MODULE = { entries:'records', patients:'patients', expenses:'expenses', doctors:'doctors',
     settings:'users', services:'prices', adjustments:'reports', invItems:'inventory', invTx:'inventory',
-    plans:'patients', visits:'patients', priceHistory:'prices', labs:'labs', users:'users' };
+    plans:'patients', visits:'patients', priceHistory:'prices', labs:'labs', users:'users',
+    queue:'queue', instructions:'users' };
   function govToday(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
   const GOV_MANAGER_MODULES = ['dash','add','records','expenses','patients','queue','doctors','labs',
     'prices','inventory','reports','compare','import','users','audit','notifications','approvals'];
@@ -7781,7 +7799,7 @@ window.__firestoreClinicId = '';
           <div style="font-weight:900;">${escapeHtml(q.patientName||'')}</div>
           <span class="proc-status ${q.status==='done'?'st-تم':(late?'st-ملغي':'st-جارٍ')}">${ST[q.status]||q.status}</span>
         </div>
-        <div class="stat-sub">دخل ${escapeHtml((q.timeIn||'').slice(11,16))}${q.doctor?(' · '+escapeHtml(docLabel(q.doctor))):''}${q.status==='waiting'?(' · مستني '+govWaitText(mins)):''}${q.status==='in'?(' · جوه من '+govWaitText(mins)):''}${q.note?(' · '+escapeHtml(q.note)):''}</div>
+        <div class="stat-sub">دخل ${escapeHtml(localHm(q.timeIn))}${q.doctor?(' · '+escapeHtml(docLabel(q.doctor))):''}${q.status==='waiting'?(' · مستني '+govWaitText(mins)):''}${q.status==='in'?(' · جوه من '+govWaitText(mins)):''}${q.note?(' · '+escapeHtml(q.note)):''}</div>
         <div class="row-edit" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
           ${q.status==='waiting'?`<button class="btn-mini gold q-act" data-id="${q.id}" data-act="in">▶ دخل</button>`:''}
           ${q.status==='in'?`<button class="btn-mini gold q-act" data-id="${q.id}" data-act="done">✓ خلص</button>`:''}
@@ -7893,7 +7911,13 @@ window.__firestoreClinicId = '';
     diaryDay = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
     renderDiary();
   }
-  function diaryHm(iso){ return (iso && iso.length>=16) ? iso.slice(11,16) : ''; }
+  // وقت محلي (ساعة:دقيقة) — timeIn بيتخزن ISO بتوقيت UTC، فمينفعش نقص منه نص الساعة
+  function localHm(iso){
+    const d = iso ? new Date(iso) : null;
+    if(!d || isNaN(d)) return (iso && String(iso).length>=16) ? String(iso).slice(11,16) : '';
+    return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+  }
+  function diaryHm(iso){ return localHm(iso); }
   function diaryAppointments(day){
     const rows = [];
     (visits || []).forEach(v=>{
