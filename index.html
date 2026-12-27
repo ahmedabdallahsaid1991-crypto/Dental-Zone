@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="20261228-0400">
+  <meta name="app-build" content="20261228-0430">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -1765,6 +1765,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
         <div class="field" style="margin-bottom:8px;"><label>تاريخ التسليم المتوقع (اختياري)</label><input type="date" id="lpExpected"></div>
         <div></div>
       </div>
+      <div class="stat-sub" id="lpValuePreview" style="margin-bottom:8px;font-weight:700;"></div>
       <div class="edit-banner" id="lpEditBanner" style="display:none;margin-bottom:8px;">
         <span id="lpEditBannerText">وضع التعديل</span>
         <button type="button" class="btn-mini" id="lpEditCancel">إلغاء</button>
@@ -2875,6 +2876,23 @@ window.__firestoreClinicId = '';
     (dates||[]).forEach(d=>{ if(/^\d{4}-\d{2}/.test(String(d||''))) keys.add(String(d).slice(0,7)); });
     return Array.from(keys).sort().reverse().map(k=>`<option value="${k}" ${k===selected?'selected':''}>${monthLabel(k)}</option>`).join('');
   }
+  function labItemForWork(w){ return labsData.items.find(i=>i.id===w.itemId) || labsData.items.find(i=>i.labId===w.labId && normName(i.name)===normName(w.itemName)); }
+  function labPendingValue(w){ const it = labItemForWork(w); const q = Number(w.qty)||0; return it && q>0 ? q*(Number(it.price)||0) : 0; }
+  function labWorkValueText(w){
+    if(isCountedWork(w)) return w.total ? (' · الإجمالي '+fmt(w.total)+' ج.م') : '';
+    if(w.approval==='rejected') return '';
+    const v = labPendingValue(w);
+    return v ? (' · القيمة المتوقعة '+fmt(v)+' ج.م') : '';
+  }
+  function updateLpPreview(){
+    const sel = document.getElementById('lpItem'), el = document.getElementById('lpValuePreview');
+    if(!sel || !el) return;
+    const qtyEl = document.getElementById('lpQty');
+    const qty = parseFloat(qtyEl ? qtyEl.value : 0) || 0;
+    const item = labsData.items.find(i=>i.id===sel.value);
+    if(!item){ el.textContent = 'اختار الصنف والعدد لعرض قيمة الإجراء'; return; }
+    el.textContent = `قيمة الإجراء: ${fmt(item.price)} ج.م × ${qty} = ${fmt((Number(item.price)||0)*qty)} ج.م`;
+  }
   let labPortalMonth = '';
   let lpEditingId = null;
   const labViewMonth = {};
@@ -2887,7 +2905,7 @@ window.__firestoreClinicId = '';
     const items = labsData.items.filter(i=>i.labId===lab.id);
     const itemSel = document.getElementById('lpItem'), docSel = document.getElementById('lpDoctor');
     const prevItem = itemSel.value, prevDoc = docSel.value;
-    itemSel.innerHTML = '<option value="">اختار الصنف</option>' + items.map(i=>`<option value="${i.id}">${escapeHtml(i.name)}</option>`).join('');
+    itemSel.innerHTML = '<option value="">اختار الصنف</option>' + items.map(i=>`<option value="${i.id}">${escapeHtml(i.name)} (${fmt(i.price)} ج.م)</option>`).join('');
     docSel.innerHTML = '<option value="">الطبيب (اختياري)</option>' + (lab.doctorList||[]).map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
     if(prevItem) itemSel.value = prevItem;
     if(prevDoc) docSel.value = prevDoc;
@@ -2903,6 +2921,10 @@ window.__firestoreClinicId = '';
     }
     const works = labPortalMonth==='all' ? allWorks : allWorks.filter(w=>monthKeyOf(w.date)===labPortalMonth || w.approval==='pending' || w.editPending);
     document.getElementById('labPortalSummary').textContent = `${allWorks.length} عمل · بانتظار اعتماد العيادة: ${pend}` + (labPortalMonth==='all' ? '' : ` · معروض: ${works.length} (${monthLabel(labPortalMonth)})`);
+    itemSel.onchange = updateLpPreview;
+    const lpQtyEl = document.getElementById('lpQty');
+    if(lpQtyEl) lpQtyEl.oninput = updateLpPreview;
+    updateLpPreview();
     if(!allWorks.length){ box.innerHTML = '<div class="empty-note">لا توجد أعمال بعد</div>'; return; }
     if(!works.length){ box.innerHTML = '<div class="empty-note">لا توجد أعمال في الشهر ده</div>'; return; }
     const apprLabel = w => w.approval==='pending' ? '⏳ بانتظار الاعتماد' : (w.approval==='rejected' ? '❌ مرفوض' : '✅ معتمد');
@@ -2911,7 +2933,7 @@ window.__firestoreClinicId = '';
         <div class="a-top"><span class="a-user">${escapeHtml(w.patient||'—')}</span><span>${escapeHtml(w.date||'')}</span></div>
         ${escapeHtml(w.itemName||'')} × ${w.qty}${w.doctor?(' · د. '+escapeHtml(w.doctor)):''}${w.notes?(' · '+escapeHtml(w.notes)):''}
         ${(w.expectedDelivery||w.deliveredAt||w.status==='تم التسليم')?`<div class="stat-sub">${labDeliveryHtml(w).replace(/<br>/g,' · ')}</div>`:''}
-        <div class="stat-sub" style="margin:4px 0;">${apprLabel(w)}${w.approval==='rejected'&&w.rejectReason?(' — '+escapeHtml(w.rejectReason)):''}${(isCountedWork(w)&&w.total)?(' · الإجمالي '+fmt(w.total)+' ج.م'):''}${w.editPending?(' · ✏️ تعديل بانتظار موافقة العيادة'):''}${(!w.editPending && w.editReject)?(' · ❌ آخر تعديل مرفوض'+(w.editReject.reason?(': '+escapeHtml(w.editReject.reason)):'')):''}</div>
+        <div class="stat-sub" style="margin:4px 0;">${apprLabel(w)}${w.approval==='rejected'&&w.rejectReason?(' — '+escapeHtml(w.rejectReason)):''}${labWorkValueText(w)}${w.editPending?(' · ✏️ تعديل بانتظار موافقة العيادة'):''}${(!w.editPending && w.editReject)?(' · ❌ آخر تعديل مرفوض'+(w.editReject.reason?(': '+escapeHtml(w.editReject.reason)):'')):''}</div>
         ${w.editPending ? `<div class="stat-sub" style="margin:4px 0;color:var(--gold);">التعديل المطلوب: ${escapeHtml(w.editPending.date||'')} · ${escapeHtml(w.editPending.itemName||'')} × ${w.editPending.qty}${w.editPending.patient?(' · '+escapeHtml(w.editPending.patient)):''}</div>` : ''}
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <select class="status-select lp-status" data-id="${w.id}">${LAB_STATUSES.map(s=>`<option ${(w.status||'جديد')===s?'selected':''}>${s}</option>`).join('')}</select>
@@ -2950,6 +2972,7 @@ window.__firestoreClinicId = '';
         try{ banner.scrollIntoView({behavior:'smooth', block:'center'}); }catch(e){}
       }
       document.getElementById('lpAddBtn').textContent = 'حفظ التعديل';
+      updateLpPreview();
     }));
     box.querySelectorAll('.lp-edit-cancel').forEach(b=>b.addEventListener('click', async ()=>{
       const w = labsData.work.find(x=>x.id===b.dataset.id); if(!w || !w.editPending) return;
@@ -2964,6 +2987,7 @@ window.__firestoreClinicId = '';
     document.getElementById('lpPatient').value=''; document.getElementById('lpNotes').value=''; document.getElementById('lpExpected').value=''; document.getElementById('lpQty').value=1;
     const banner = document.getElementById('lpEditBanner'); if(banner) banner.style.display = 'none';
     const btn = document.getElementById('lpAddBtn'); if(btn) btn.textContent = 'إرسال للعيادة للاعتماد';
+    updateLpPreview();
   }
   const lpCancelEditBtn = document.getElementById('lpEditCancel');
   if(lpCancelEditBtn) lpCancelEditBtn.addEventListener('click', ()=>{ resetLabPortalForm(); renderLabPortal(); });
@@ -4866,6 +4890,18 @@ window.__firestoreClinicId = '';
 
   function labTotal(labId){ return labsData.work.filter(w=>w.labId===labId && isCountedWork(w)).reduce((s,w)=>s+w.total,0); }
   let editingLabWorkId = {}; // { [labId]: workEntryId } — تعديل صف شغل معمل
+  function updateLabWorkPreview(lid){
+    const box = document.getElementById('labsList'); if(!box) return;
+    const el = box.querySelector(`.lab-work-preview[data-lid="${lid}"]`); if(!el) return;
+    const itemSel = box.querySelector(`.lab-work-item[data-lid="${lid}"]`);
+    const qtyInp = box.querySelector(`.lab-work-qty[data-lid="${lid}"]`);
+    const discInp = box.querySelector(`.lab-work-disc[data-lid="${lid}"]`);
+    const item = itemSel ? labsData.items.find(it=>it.id===itemSel.value) : null;
+    const qty = parseFloat(qtyInp ? qtyInp.value : 0) || 0;
+    const disc = Math.max(0, Math.min(100, parseFloat(discInp ? discInp.value : 0) || 0));
+    if(!item || qty<=0){ el.textContent = 'اختار الصنف والعدد لعرض قيمة الإجراء'; return; }
+    el.textContent = `قيمة الإجراء: ${fmt(item.price)} ج.م × ${qty}${disc?(' - خصم '+disc+'٪'):''} = ${fmt(qty*(Number(item.price)||0)*(1-disc/100))} ج.م`;
+  }
   function resetLabWorkForm(lid){
     delete editingLabWorkId[lid];
     const box = document.getElementById('labsList');
@@ -4886,6 +4922,7 @@ window.__firestoreClinicId = '';
     if(banner) banner.style.display = 'none';
     const addBtn = box.querySelector(`.lab-add-work[data-lid="${lid}"]`);
     if(addBtn) addBtn.textContent = 'إضافة';
+    updateLabWorkPreview(lid);
   }
 
   function renderLabs(){
@@ -4945,7 +4982,7 @@ window.__firestoreClinicId = '';
             <h3 class="sub-title" style="color:var(--rose);">⏳ أعمال بانتظار اعتمادك (${pendingWork.length})</h3>
             ${pendingWork.map(w=>`
               <div class="audit-item"><div class="a-top"><span class="a-user">${escapeHtml(w.patient||'—')}</span><span>${escapeHtml(w.date||'')}</span></div>
-                ${escapeHtml(w.itemName||'')} × ${w.qty}${w.doctor?(' · د. '+escapeHtml(w.doctor)):''}${w.notes?(' · '+escapeHtml(w.notes)):''}<span class="stat-sub"> · من ${escapeHtml(w.createdBy||'المعمل')}</span>
+                ${escapeHtml(w.itemName||'')} × ${w.qty}${w.doctor?(' · د. '+escapeHtml(w.doctor)):''}${w.notes?(' · '+escapeHtml(w.notes)):''}${(labPendingValue(w)?(' · القيمة المتوقعة '+fmt(labPendingValue(w))+' ج.م'):'')}<span class="stat-sub"> · من ${escapeHtml(w.createdBy||'المعمل')}</span>
                 <div style="display:flex;gap:8px;margin-top:6px;">
                   <button class="btn-mini gold lab-approve" data-id="${w.id}">✓ اعتماد</button>
                   <button class="btn-mini lab-reject" data-id="${w.id}">✕ رفض</button>
@@ -4990,6 +5027,7 @@ window.__firestoreClinicId = '';
             <div class="field" style="margin-bottom:8px;"><input type="number" class="lab-work-disc" data-lid="${lab.id}" placeholder="خصم% (اختياري)" min="0" max="100"></div>
             <button class="btn-mini lab-add-work" data-lid="${lab.id}">إضافة</button>
           </div>
+          <div class="stat-sub lab-work-preview" data-lid="${lab.id}" style="margin-bottom:8px;font-weight:700;"></div>
           <div class="row2">
             <div class="field" style="margin-bottom:8px;"><label>التسليم المتوقع</label><input type="date" class="lab-work-expected" data-lid="${lab.id}"></div>
             <div class="field" style="margin-bottom:8px;"><label>التسليم الفعلي</label><input type="date" class="lab-work-delivered" data-lid="${lab.id}"></div>
@@ -5047,6 +5085,10 @@ window.__firestoreClinicId = '';
       labViewMonth[sel.dataset.lid] = sel.value;
       renderLabs();
     }));
+    box.querySelectorAll('.lab-work-item,.lab-work-qty,.lab-work-disc').forEach(el=>{
+      el.addEventListener(el.tagName==='SELECT' ? 'change' : 'input', ()=> updateLabWorkPreview(el.dataset.lid));
+    });
+    labsData.labs.forEach(l=>{ if(expandedLabs.has(l.id)) updateLabWorkPreview(l.id); });
     box.querySelectorAll('.lab-head').forEach(h=>{
       h.addEventListener('click', (ev)=>{
         if(ev.target.closest('[data-remove-lab]')) return;
@@ -5204,6 +5246,7 @@ window.__firestoreClinicId = '';
         if(banner) banner.style.display = 'flex';
         const addBtn = box.querySelector(`.lab-add-work[data-lid="${lid}"]`);
         if(addBtn) addBtn.textContent = 'حفظ التعديل';
+        updateLabWorkPreview(lid);
       });
     });
     box.querySelectorAll('.cancel-lab-work-edit').forEach(btn=>{
