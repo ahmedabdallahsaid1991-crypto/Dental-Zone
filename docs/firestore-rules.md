@@ -4,6 +4,8 @@
 >
 > **آخر تحديث (٢٧ ديسمبر ٢٠٢٦):** اتضافت قواعد ٤ مجموعات جديدة: `queue` (حجوزات العيادة اليومية) · `packages` · `instructions` · `approvalReqs` — البلوكات موجودة تحت في قسم «يوميات العيادة / الطابور». نسخة النص الكامل الجاهز للصق: `docs/firestore-rules-full-2026-12-27.txt`.
 >
+> **إضافة (٢٨ ديسمبر ٢٠٢٦):** مجموعة `pushSubs` (اشتراكات إشعارات Web Push — إشعار والتطبيق مقفول). كل جهاز يكتب/يمسح اشتراكه هو بس، وأعضاء الشات يقدروا يقرأوا الاشتراكات عشان يبعتوا إشعارات. النص الكامل الجاهز للصق: `docs/firestore-rules-full-2026-12-28.txt` (بيشمل تعديل الريأكشن + `pushSubs`).
+>
 > **إضافة (٢٧ ديسمبر ٢٠٢٦):** قواعد مجموعتين جديدتين `presence` (الموجودون دلوقتي) و`chat` (شات الفريق) — اتضاف لاحقًا في نفس اليوم تعديل على قاعدة `chat`: أي عضو يقدر يضيف/يشيل **ريأكشن** على رسالة أي حد (بتغيير حقل `reactions` بس) من غير ما يقدر يعدّل النص. لو منشرتش التعديل ده، الريأكشن هيشتغل على رسايلك بس. انسخ البلوكين من قسم «الموجودون الآن / شات الفريق» تحت (أو الصق نسخة النص الكامل من `docs/firestore-rules-full-2026-12-27b.txt`) وانشرها من الكونسول.
 >
 > المشروع: `dental-zone-941e4` · المسار: Firebase Console ← Firestore Database ← Rules.
@@ -224,6 +226,17 @@ service cloud.firestore {
             && request.resource.data.uid == resource.data.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']));
       allow delete: if isMgr(c) || ((isFin(c) || isStockRole(c)) && resource.data.uid == request.auth.uid);
+    }
+
+    // ===== اشتراكات إشعارات Web Push (والتطبيق مقفول) =====
+    match /clinics/{c}/pushSubs/{id} {
+      // أي عضو في الشات يقدر يقرا اشتراكات زمايله عشان يبعتلهم إشعار لما يبعت رسالة
+      allow read: if isFin(c) || isStockRole(c);
+      // كل جهاز يكتب اشتراكه هو بس، وباسم صاحبه
+      allow create, update: if signedIn() && isMember(c)
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid','name','role','endpoint','p256dh','auth','ts','at']);
+      allow delete: if signedIn() && isMember(c) && resource.data.uid == request.auth.uid;
     }
 
 

@@ -101,3 +101,41 @@ self.addEventListener('fetch', function (e) {
 
   /* ٤) أي حاجة تانية (Firestore / Auth) تعدي زي ما هي */
 });
+
+/* ===== إشعارات Web Push (والتطبيق مقفول) ===== */
+self.addEventListener('push', function (e) {
+  var data = {};
+  try { data = e.data ? (e.data.json ? e.data.json() : {}) : {}; } catch (err) { data = {}; }
+  if (!data || typeof data !== 'object') data = {};
+  var title = data.title || 'Dental Zone';
+  var opts = {
+    body: data.body || '',
+    icon: './icon-192.png',
+    badge: './favicon-32.png',
+    dir: 'rtl',
+    lang: 'ar',
+    data: { url: data.url || './' }
+  };
+  if (data.tag) opts.tag = String(data.tag);
+  e.waitUntil(self.registration.showNotification(title, opts));
+});
+
+self.addEventListener('notificationclick', function (e) {
+  try { e.notification.close(); } catch (err) {}
+  var target = './';
+  try { target = (e.notification.data && e.notification.data.url) || './'; } catch (err) {}
+  e.waitUntil((async function () {
+    try {
+      var all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (var i = 0; i < all.length; i++) {
+        var c = all[i];
+        if (c.url && c.url.indexOf(self.location.origin) === 0) {
+          try { c.postMessage({ dzOpen: target }); } catch (err) {}
+          if (c.focus) { try { await c.focus(); } catch (err) {} }
+          return;
+        }
+      }
+      if (self.clients.openWindow) await self.clients.openWindow(target);
+    } catch (err) {}
+  })());
+});

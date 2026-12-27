@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261227-2345">
+<meta name="app-build" content="20261228-0100">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -881,6 +881,8 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .chat-head-info{flex:1;min-width:0;}
 .chat-people-btn{flex:0 0 auto;border:none;border-radius:16px;background:#2a3942;color:#e9edef;font-family:inherit;font-size:12px;padding:7px 12px;cursor:pointer;white-space:nowrap;}
 .chat-people-btn:hover,.chat-people-btn:focus{background:#374248;}
+.chat-people-btn.on{background:#005c4b;color:#d7f7ee;}
+.chat-people-btn.on:hover,.chat-people-btn.on:focus{background:#006e5a;}
 .chat-people{display:none;max-height:270px;overflow-y:auto;background:#111b21;border-bottom:1px solid rgba(255,255,255,.07);padding:6px;scrollbar-color:#374248 transparent;}
 .chat-people.open{display:block;}
 .chat-people-title{font-size:11.5px;color:#8696a0;padding:6px 8px 4px;}
@@ -1779,6 +1781,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
             <div class="chat-head-title" id="chatHeadTitle">شات الفريق</div>
             <div class="chat-head-sub" id="chatHeadSub">رسايل بين فريق العيادة</div>
           </div>
+          <button type="button" class="chat-people-btn" id="chatPushBtn" aria-label="إشعارات والتطبيق مقفول" title="إشعارات والتطبيق مقفول">🔕</button>
           <button type="button" class="chat-people-btn" id="chatPeopleBtn" aria-label="اختيار المحادثة">👥 المحادثات</button>
         </div>
         <div class="chat-people" id="chatPeople">
@@ -8171,6 +8174,7 @@ window.__firestoreClinicId = '';
 
   function logout(){
     try{ dzStopCollab(); }catch(e){}
+    try{ dzPushRemoveDoc(); }catch(e){}
     try{ lockHide(); lockCloseModal(); }catch(e){}
     if(currentUser) logAction('تسجيل خروج');
     currentUser = null;
@@ -9393,8 +9397,9 @@ window.__firestoreClinicId = '';
       const txt = (document.getElementById('govInstrInput').value||'').trim();
       if(!txt){ toast('اكتب التعليمات الأول'); return; }
       instructions.forEach(i=>{ i.active = false; });
-      instructions.unshift({ id: genId(), text: txt, by: currentUser?currentUser.name:'—', ts: new Date().toISOString(), active:true });
-      if(await saveInstructions()){ govRenderInstructions(); toast('تم حفظ التعليمات'); }
+      const newInstr = { id: genId(), text: txt, by: currentUser?currentUser.name:'—', ts: new Date().toISOString(), active:true };
+      instructions.unshift(newInstr);
+      if(await saveInstructions()){ govRenderInstructions(); toast('تم حفظ التعليمات'); try{ dzPushInstr(newInstr); }catch(e){} }
     });
     const ob = document.getElementById('govInstrOff');
     if(ob) ob.addEventListener('click', async ()=>{
@@ -9748,6 +9753,7 @@ window.__firestoreClinicId = '';
   let chatReplyTo = null;
   let chatReactTarget = null;
   let chatDm = null;          // { uid, name, role } لو رسالة خاصة، أو null لشات الفريق
+  let dzPendingDm = null;     // رسالة خاصة مطلوب فتحها من إشعار: { uid, name }
   let chatPeopleOpen = false;
   let dzChatUnsub = null;
   let dzChatBound = false;
@@ -9872,6 +9878,10 @@ window.__firestoreClinicId = '';
     chatMarkSeen();
     const box = document.getElementById('chatList'); if(box) box.scrollTop = box.scrollHeight;
     const inp = document.getElementById('chatInput'); if(inp) inp.focus();
+  }
+  function chatApplyPendingDm(){
+    const p = dzPendingDm; dzPendingDm = null;
+    if(p && !chatDm) chatDm = { uid: p.uid, name: p.name || '—', role: '' };
   }
   const CHAT_COLORS = ['#e57373','#f06292','#ba68c8','#9575cd','#7986cb','#64b5f6','#4fc3f7','#4dd0e1','#4db6ac','#81c784','#dce775','#ffd54f','#ffb74d','#ff8a65'];
   function chatColorFor(name){
@@ -10057,6 +10067,7 @@ window.__firestoreClinicId = '';
         arr.reverse();
         chatMsgs = arr;
         if(errEl) errEl.style.display = 'none';
+        try{ chatApplyPendingDm(); }catch(e){}
         renderChat();
         { const box = document.getElementById('chatList'); if(box && activeViewName() === 'chat' && document.visibilityState === 'visible' && (box.scrollHeight - box.scrollTop - box.clientHeight) < 140) box.scrollTop = box.scrollHeight; }
         if(activeViewName() === 'chat' && document.visibilityState === 'visible') chatMarkSeen();
@@ -10091,7 +10102,7 @@ window.__firestoreClinicId = '';
     if(rt) rec.replyTo = { id: rt.id, name: rt.name, text: chatSnippet(rt.text, 200) };
     inp.value = '';
     inp.style.height = '';
-    try{ await clinicRef().collection('chat').doc(id).set(rec); if(rt) chatClearReply(); }
+    try{ await clinicRef().collection('chat').doc(id).set(rec); if(rt) chatClearReply(); try{ dzPushChat(rec); }catch(e){} }
     catch(e){ console.error('chat send', e); inp.value = text; toast('الرسالة ما اتبعتتش — راجع النت أو قواعد الأمان'); }
   }
   async function chatDelete(id){
@@ -10147,6 +10158,8 @@ window.__firestoreClinicId = '';
     }
     const replyCancel = document.getElementById('chatReplyCancel');
     if(replyCancel) replyCancel.addEventListener('click', ()=>{ chatClearReply(); const i2 = document.getElementById('chatInput'); if(i2) i2.focus(); });
+    const pushBtn = document.getElementById('chatPushBtn');
+    if(pushBtn) pushBtn.addEventListener('click', ()=> dzPushToggle());
     const peopleBtn = document.getElementById('chatPeopleBtn');
     if(peopleBtn) peopleBtn.addEventListener('click', ()=> chatTogglePeople());
     const backBtn = document.getElementById('chatBackBtn');
@@ -10168,11 +10181,240 @@ window.__firestoreClinicId = '';
     dzStartPresence();
     dzCollabAfterPerms();
     try{ renderNotifBtn(); }catch(e){}
+    try{ dzPushAfterLogin(); }catch(e){}
+    try{ dzOpenFromUrlOrMessage(); }catch(e){}
   }
   function dzStopCollab(){
     try{ dzStopPresence(); }catch(e){}
     try{ dzStopChat(); }catch(e){}
     if(dzNotifTimer){ clearInterval(dzNotifTimer); dzNotifTimer = null; }
+  }
+
+  // ---------- إشعارات Web Push (والتطبيق مقفول) عبر Cloudflare Worker ----------
+  // رابط الـ Worker بعد النشر (شوف docs/push-worker-setup.md). فاضي = الإشعارات الخلفية متوقفة.
+  let DZ_PUSH_WORKER = '';
+  function dzPushSupported(){
+    return !!(typeof navigator !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined');
+  }
+  function dzPushWorkerBase(){ return String(DZ_PUSH_WORKER || '').replace(/\/+$/, ''); }
+  function dzPushDeviceId(){
+    let id = '';
+    try{ id = localStorage.getItem('dz_push_dev') || ''; }catch(e){}
+    if(!id){ id = genId(); try{ localStorage.setItem('dz_push_dev', id); }catch(e){} }
+    return id;
+  }
+  function dzPushB64ToBytes(s){
+    s = String(s || '').replace(/-/g, '+').replace(/_/g, '/');
+    while(s.length % 4) s += '=';
+    const raw = atob(s);
+    const out = new Uint8Array(raw.length);
+    for(let i=0;i<raw.length;i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  async function dzPushVapidKey(force){
+    const base = dzPushWorkerBase();
+    if(!base) throw new Error('no-worker');
+    try{
+      const c = JSON.parse(localStorage.getItem('dz_push_vapid') || 'null');
+      if(!force && c && c.url === base && c.key) return c.key;
+    }catch(e){}
+    const res = await fetch(base + '/vapid');
+    if(!res || !res.ok) throw new Error('vapid fetch');
+    const data = await res.json();
+    if(!data || !data.key) throw new Error('no-vapid');
+    try{ localStorage.setItem('dz_push_vapid', JSON.stringify({ url: base, key: data.key })); }catch(e){}
+    return data.key;
+  }
+  async function dzPushCurrentSub(){
+    if(!dzPushSupported()) return null;
+    try{
+      const reg = await navigator.serviceWorker.ready;
+      return await reg.pushManager.getSubscription();
+    }catch(e){ return null; }
+  }
+  async function dzPushSave(sub){
+    if(!currentUser || !sub) return false;
+    try{
+      const j = sub.toJSON ? sub.toJSON() : sub;
+      const keys = j.keys || {};
+      const rec = {
+        uid: chatMeUid(), name: currentUser.name || '', role: currentUser.role || '',
+        endpoint: j.endpoint || '', p256dh: keys.p256dh || '', auth: keys.auth || '',
+        ts: Date.now(), at: new Date().toISOString()
+      };
+      if(!rec.endpoint || !rec.p256dh || !rec.auth) return false;
+      await clinicRef().collection('pushSubs').doc(dzPushDeviceId()).set(rec);
+      return true;
+    }catch(e){ console.warn('push save', e); return false; }
+  }
+  async function dzPushRemoveDoc(){
+    try{
+      if(!currentUser || !clinicCode) return;
+      await clinicRef().collection('pushSubs').doc(dzPushDeviceId()).delete();
+    }catch(e){}
+  }
+  async function dzPushEnsure(){
+    if(!dzPushSupported() || !dzPushWorkerBase() || !currentUser || currentUser.role === 'lab') return;
+    if(Notification.permission !== 'granted') return;
+    try{
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if(!sub){
+        const key = await dzPushVapidKey(false);
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: dzPushB64ToBytes(key) });
+      }
+      if(sub) await dzPushSave(sub);
+    }catch(e){ console.warn('push ensure', e); }
+  }
+  async function dzPushAfterLogin(){
+    await dzPushEnsure();
+    try{ renderPushUi(); }catch(e){}
+  }
+  async function dzPushEnable(){
+    if(!dzPushSupported()){ toast('المتصفح ده مش بيدعم إشعارات الخلفية'); return false; }
+    if(!dzPushWorkerBase()){ toast('الإشعارات والتطبيق مقفول محتاجة إعداد سيرفر الإشعارات الأول — شوف docs/push-worker-setup.md'); return false; }
+    let perm = Notification.permission;
+    if(perm === 'default'){ try{ perm = await Notification.requestPermission(); }catch(e){} }
+    if(perm !== 'granted'){ toast('لازم تسمح بالإشعارات من المتصفح'); try{ renderPushUi(); }catch(e){} return false; }
+    try{
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if(!sub){
+        const key = await dzPushVapidKey(true);
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: dzPushB64ToBytes(key) });
+      }
+      const ok = await dzPushSave(sub);
+      try{ renderPushUi(); }catch(e){}
+      if(!ok){ toast('الإشعارات اتفعّلت على الجهاز بس مش اتسجلت في العيادة — راجع قواعد الأمان (pushSubs)'); return false; }
+      toast('تم تفعيل الإشعارات ✅ هتوصلك رسايل الشات والتعليمات حتى لو التطبيق مقفول');
+      try{ logAction('تفعيل إشعارات الشات والتطبيق مقفول'); }catch(e){}
+      return true;
+    }catch(e){
+      console.warn('push enable', e);
+      toast('تعذر تفعيل إشعارات الخلفية — ' + (e && e.name === 'NotAllowedError' ? 'مسموش' : 'حاول تاني'));
+      try{ renderPushUi(); }catch(err){}
+      return false;
+    }
+  }
+  async function dzPushDisable(){
+    try{
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if(sub){ try{ await sub.unsubscribe(); }catch(e){} }
+    }catch(e){}
+    await dzPushRemoveDoc();
+    try{ renderPushUi(); }catch(e){}
+    toast('اتقفلت الإشعارات على الجهاز ده');
+    return true;
+  }
+  async function dzPushToggle(){
+    const sub = await dzPushCurrentSub();
+    if(sub) await dzPushDisable(); else await dzPushEnable();
+  }
+  async function renderPushUi(){
+    const b = document.getElementById('chatPushBtn');
+    if(!b) return;
+    if(!currentUser || currentUser.role === 'lab' || !allowedTabs().includes('chat')){ b.style.display = 'none'; return; }
+    b.style.display = '';
+    let on = false;
+    try{ on = !!(await dzPushCurrentSub()); }catch(e){}
+    b.textContent = on ? '🔔' : '🔕';
+    b.classList.toggle('on', on);
+    const tip = on ? 'الإشعارات والتطبيق مقفول: مفعّلة — اضغط للإلغاء' : 'تفعيل الإشعارات والتطبيق مقفول';
+    b.title = tip; b.setAttribute('aria-label', tip);
+  }
+  async function dzPushRecipients(excludeUid, onlyUid){
+    if(!dzPushWorkerBase() || !currentUser) return [];
+    let snap;
+    try{ snap = await clinicRef().collection('pushSubs').get(); }catch(e){ console.warn('push subs', e); return []; }
+    const out = [];
+    snap.docs.forEach(d=>{
+      const s = d.data() || {};
+      if(!s.endpoint || !s.p256dh || !s.auth) return;
+      if(excludeUid && s.uid === excludeUid) return;
+      if(onlyUid){ if(s.uid !== onlyUid) return; }
+      else if(s.role === 'lab') return;
+      out.push({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth });
+    });
+    return out;
+  }
+  async function dzPushSend(payload){
+    const base = dzPushWorkerBase();
+    if(!base || !payload || !Array.isArray(payload.subs) || !payload.subs.length) return false;
+    const msg = {
+      title: String(payload.title || '').slice(0, 120),
+      body: String(payload.body || '').slice(0, 500),
+      tag: String(payload.tag || '').slice(0, 80),
+      url: String(payload.url || './').slice(0, 300)
+    };
+    let okAny = false;
+    await Promise.all(payload.subs.map(s=>{
+      try{
+        return fetch(base + '/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, msg, { subs: [s] })) })
+          .then(r=>{ if(r && r.ok) okAny = true; }).catch(()=>{});
+      }catch(e){ return Promise.resolve(); }
+    }));
+    return okAny;
+  }
+  async function dzPushChat(rec){
+    try{
+      if(!dzPushWorkerBase() || !rec) return;
+      const target = rec.to || '';
+      const subs = await dzPushRecipients(rec.uid || chatMeUid(), target || null);
+      if(!subs.length) return;
+      const nm = rec.name || '—';
+      const payload = target
+        ? { title: '💬 رسالة خاصة من ' + nm, body: chatSnippet(rec.text || '', 140), tag: 'dz-dm-' + (rec.uid || ''), url: './?open=chat&dm=' + encodeURIComponent(rec.uid || '') + '&dmName=' + encodeURIComponent(nm) }
+        : { title: '💬 شات الفريق — ' + nm, body: chatSnippet(rec.text || '', 140), tag: 'dz-team', url: './?open=chat' };
+      payload.subs = subs;
+      await dzPushSend(payload);
+    }catch(e){ console.warn('push chat', e); }
+  }
+  async function dzPushInstr(item){
+    try{
+      if(!dzPushWorkerBase() || !currentUser || !item || !item.text) return;
+      const subs = await dzPushRecipients(chatMeUid(), null);
+      if(!subs.length) return;
+      await dzPushSend({ title: '📌 تعليمات جديدة من الإدارة', body: chatSnippet(item.text, 160), tag: 'dz-instr', url: './?open=dash', subs });
+    }catch(e){ console.warn('push instr', e); }
+  }
+  let dzOpenBound = false;
+  function dzOpenParamsFrom(raw){
+    try{
+      const u = new URL(raw || location.href, location.href);
+      const open = u.searchParams.get('open');
+      if(!open) return null;
+      return { open: open, dm: u.searchParams.get('dm') || '', dmName: u.searchParams.get('dmName') || '' };
+    }catch(e){ return null; }
+  }
+  function dzApplyOpenRequest(req){
+    if(!req || !currentUser) return;
+    if(req.open === 'chat'){
+      if(!allowedTabs().includes('chat')) return;
+      if(req.dm) dzPendingDm = { uid: req.dm, name: req.dmName || '—' };
+      if(dzChatUnsub){ try{ chatApplyPendingDm(); }catch(e){} }
+      try{ switchTab('chat'); }catch(e){}
+    } else if(req.open === 'dash'){
+      try{ switchTab('dash'); }catch(e){}
+    }
+  }
+  function dzOpenFromUrlOrMessage(){
+    if(!dzOpenBound){
+      dzOpenBound = true;
+      try{
+        if('serviceWorker' in navigator){
+          navigator.serviceWorker.addEventListener('message', e=>{
+            const d = e.data || {};
+            if(d.dzOpen){ try{ dzApplyOpenRequest(dzOpenParamsFrom(d.dzOpen)); }catch(err){} }
+          });
+        }
+      }catch(e){}
+    }
+    const req = dzOpenParamsFrom(location.href);
+    if(req){
+      try{ history.replaceState(null, '', location.pathname); }catch(e){}
+      dzApplyOpenRequest(req);
+    }
   }
 
   // ---------- إشعارات مواعيد بكرة على الجهاز ----------
@@ -10219,6 +10461,7 @@ window.__firestoreClinicId = '';
     if(perm === 'default'){ try{ perm = await Notification.requestPermission(); }catch(e){} }
     if(perm !== 'granted'){ toast('لازم تسمح بالإشعارات من المتصفح'); renderNotifBtn(); return false; }
     renderNotifBtn();
+    try{ await dzPushEnsure(); }catch(e){}
     const fired = await dzFireTomorrowNotif(true);
     toast(fired ? 'تم تفعيل الإشعارات ✅ هيذكّرك بمواعيد بكرة أول ما تفتح التطبيق' : 'تم تفعيل الإشعارات ✅ (مفيش حجوزات بكرة دلوقتي)');
     logAction('تفعيل إشعارات مواعيد الغد على الجهاز');

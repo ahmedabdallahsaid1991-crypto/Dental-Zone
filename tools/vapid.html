@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>مفاتيح إشعارات Dental Zone (VAPID)</title>
+<style>
+  body{font-family:Tahoma,Arial,sans-serif;background:#0f1720;color:#e9edef;max-width:760px;margin:0 auto;padding:20px 16px 60px;line-height:1.9;}
+  h1{font-size:20px;color:#e3c46b;margin:0 0 8px;}
+  h2{font-size:16px;margin:22px 0 4px;color:#7fe0a5;}
+  p{font-size:14px;color:#b6c2c9;margin:6px 0;}
+  button{font-family:inherit;font-size:14px;border:none;border-radius:10px;padding:10px 16px;cursor:pointer;background:#c9a961;color:#1a1408;font-weight:700;}
+  button.sec{background:#2a3942;color:#e9edef;font-weight:500;margin-top:6px;}
+  textarea{width:100%;box-sizing:border-box;font-family:monospace;font-size:12px;direction:ltr;text-align:left;background:#0b141a;color:#e9edef;border:1px solid #2a3942;border-radius:10px;padding:10px;margin-top:6px;word-break:break-all;}
+  .note{background:rgba(201,169,97,.1);border:1px solid rgba(201,169,97,.35);border-radius:10px;padding:10px 12px;font-size:13px;margin:12px 0;}
+  .ok{color:#7fe0a5;font-size:13px;margin-top:4px;min-height:20px;}
+</style>
+</head>
+<body>
+  <h1>🔑 مفاتيح إشعارات Dental Zone (VAPID)</h1>
+  <p>الصفحة دي بتولّد مفتاحين على جهازك. مفيش أي حاجة بتتبعت للنت — انسخ المفاتيح بإيدك وحطها في Cloudflare Worker زي ما هو مكتوب في <b>docs/push-worker-setup.md</b>.</p>
+  <button id="gen" type="button">توليد المفاتيح</button>
+  <div id="out" style="display:none">
+    <div class="note">اعمل المفاتيح مرة واحدة بس. لو ولّدت مفاتيح جديدة، المفاتيح القديمة هتبطل ومحتاج تحط الجديدة في Worker من جديد.</div>
+    <h2>١) المفتاح الخاص — VAPID_PRIVATE_KEY</h2>
+    <p>انسخ السطر كله زي ما هو وحطه في Cloudflare باسم <b>VAPID_PRIVATE_KEY</b> كنوع <b>Secret</b>. متبعتش السطر ده لحد.</p>
+    <textarea id="priv" rows="4" readonly dir="ltr"></textarea>
+    <button class="sec" id="copyPriv" type="button">نسخ المفتاح الخاص</button>
+    <div class="ok" id="okPriv"></div>
+    <h2>٢) المفتاح العام — VAPID_PUBLIC_KEY</h2>
+    <p>انسخ السطر ده وحطه في Cloudflare باسم <b>VAPID_PUBLIC_KEY</b> كنوع <b>Text</b>. السطر ده مش سري، وابعتُه في الشات مع رابط الـ Worker.</p>
+    <textarea id="pub" rows="2" readonly dir="ltr"></textarea>
+    <button class="sec" id="copyPub" type="button">نسخ المفتاح العام</button>
+    <div class="ok" id="okPub"></div>
+  </div>
+  <script>
+  (function () {
+    function b64u(input) {
+      var bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+      var s = '';
+      for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+      return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+    function copyText(id, okId) {
+      var el = document.getElementById(id);
+      var ok = document.getElementById(okId);
+      function done() { if (ok) { ok.textContent = 'اتنسخ ✅'; setTimeout(function () { ok.textContent = ''; }, 2500); } }
+      function fallback() {
+        try { el.focus(); el.select(); document.execCommand('copy'); done(); } catch (e) { if (ok) ok.textContent = 'انسخ باليد من الصندوق'; }
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(el.value).then(done, fallback);
+      } else fallback();
+    }
+    document.getElementById('gen').addEventListener('click', async function () {
+      var btn = this;
+      btn.disabled = true;
+      try {
+        if (!window.crypto || !crypto.subtle) throw new Error('no crypto');
+        var kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+        var jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+        var priv = JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y, d: jwk.d });
+        var rawPub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+        var pub = b64u(rawPub);
+        document.getElementById('priv').value = priv;
+        document.getElementById('pub').value = pub;
+        document.getElementById('out').style.display = 'block';
+        btn.textContent = 'توليد مفاتيح جديدة (بدّل المفاتيح القديمة)';
+      } catch (e) {
+        alert('المتصفح ده مش بيدعم توليد المفاتيح — افتح الصفحة من Chrome أو Safari أو Firefox.');
+      }
+      btn.disabled = false;
+    });
+    document.getElementById('copyPriv').addEventListener('click', function () { copyText('priv', 'okPriv'); });
+    document.getElementById('copyPub').addEventListener('click', function () { copyText('pub', 'okPub'); });
+  })();
+  </script>
+</body>
+</html>
