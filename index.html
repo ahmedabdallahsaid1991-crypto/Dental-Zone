@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261228-0230">
+<meta name="app-build" content="20261228-0310">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -6685,7 +6685,12 @@ window.__firestoreClinicId = '';
       const i = lines.findIndex(l=>/وصلنا|من\s*[:：]/.test(l));
       if(i>=0){ const mm = lines.slice(i, i+3).join(' ').match(/(?<!\d)(\d{3,7})(?!\d)\s+([\u0600-\u06FF][\u0600-\u06FF\s]{5,90})/); if(mm){ out.medNum = mm[1]; out.patientName = mm[2].replace(/\s+/g,' ').trim(); } }
     }
-    const ph = joined.match(/(?<!\d)01[0125]\d{8}(?!\d)/); if(ph) out.phone = ph[0];
+    // هاتف المريض: من سطر بيانات المريض بس — مش من تليفونات العيادة اللي في أول الإيصال
+    const phoneRe = /(?<!\d)01[0125]\d{8}(?!\d)/;
+    const piLine = out.medNum ? lines.findIndex(l=> new RegExp('(?<!\\d)' + out.medNum + '(?!\\d)').test(l)) : -1;
+    if(piLine >= 0){ for(const l of lines.slice(piLine, piLine+5)){ const mm = l.match(phoneRe); if(mm){ out.phone = mm[0]; break; } } }
+    if(!out.phone){ for(const l of lines){ if(/(هاتف|تليفون|موبايل|جوال|محمول)\s*المريض/.test(l)){ const mm = l.match(phoneRe); if(mm){ out.phone = mm[0]; break; } } } }
+    if(!out.phone && out.medNum){ for(const l of lines){ if(l.includes(out.medNum) && /هاتف|تليفون|موبايل|جوال|محمول/.test(l)){ const mm = l.match(phoneRe); if(mm){ out.phone = mm[0]; break; } } } }
 
     // المبلغ المدفوع في الإيصال ده ("مبلغ وقدره")
     let am = joined.match(/قدره\s*[:：]?\s*([\d.,]+)/);
@@ -6752,7 +6757,7 @@ window.__firestoreClinicId = '';
     const dlines = ocrNormalizeText(ctx.digitsText || '').split('\n').map(l=>l.trim()).filter(Boolean);
     const all = joined + '\n' + dlines.join('\n');
     const guessed = [];
-    if(!out.phone){ const p2 = all.match(/(?<!\d)01[0125]\d{8}(?!\d)/); if(p2) out.phone = p2[0]; }
+    if(!out.phone){ for(const l of dlines){ if(/(هاتف|تليفون|موبايل|جوال|محمول)\s*المريض/.test(l)){ const p2 = l.match(/01[0125]\d{8}/); if(p2){ out.phone = p2[0]; break; } } } }
     if(!out.medNum){ const mm = all.match(/(?<![\d,.\/])(\d{3,7})(?![\d,.\/])\s*[-–—]/); if(mm){ out.medNum = mm[1]; guessed.push('medNum'); } }
     if(!out.receipt){
       for(const l of dlines.slice(0,12)){
@@ -6839,24 +6844,78 @@ window.__firestoreClinicId = '';
       tryNext();
     });
   }
-  // تجهيز الصورة: تصغير + تدرج رمادي + تباين، عشان القراءة تبقى أسرع وأدق على الموبايل
+  // بندور على منطقة الورق (أفتح منطقة كبيرة متصلة) في الصورة عشان نقصها.
+  // الصور اللي فيها الإيصال وسط خلفية غامقة أو ترابيزة كانت بتضيّع نص الصورة على الفاضي
+  // والخط يفضل صغير — القص + التكبير بيخلّي القراءة أدق بكتير.
+  function ocrPaperBox(d, w, h){
+    const step = Math.max(1, Math.round(Math.max(w,h)/700));
+    const sw = Math.ceil(w/step), sh = Math.ceil(h/step);
+    const gray = new Uint8Array(sw*sh);
+    const hist = new Uint32Array(256);
+    for(let y=0;y<sh;y++){
+      for(let x=0;x<sw;x++){
+        const i = ((y*step)*w + (x*step))*4;
+        const g = (d[i]*0.299 + d[i+1]*0.587 + d[i+2]*0.114)|0;
+        gray[y*sw+x] = g; hist[g]++;
+      }
+    }
+    // عتبة أوتسو تلقائيًا
+    const tot = sw*sh;
+    let sum = 0; for(let v=0;v<256;v++) sum += v*hist[v];
+    let sumB = 0, wB = 0, best = 0, thr = 128;
+    for(let v=0;v<256;v++){
+      wB += hist[v]; if(!wB) continue;
+      const wF = tot - wB; if(!wF) break;
+      sumB += v*hist[v];
+      const mB = sumB/wB, mF = (sum - sumB)/wF;
+      const between = wB*wF*(mB-mF)*(mB-mF);
+      if(between > best){ best = between; thr = v; }
+    }
+    // أول/آخر عمود وصف فيهم ورق كفاية (مش شرط يكونوا متصلين — أسطر الكتابة بتقطع الورق بس مش بتلغيه)
+    let xa = -1, xb = -1, ya = -1, yb = -1;
+    for(let x=0;x<sw;x++){ let c=0; for(let y=0;y<sh;y++){ if(gray[y*sw+x] > thr) c++; } if(c > sh*0.04){ if(xa<0) xa=x; xb=x; } }
+    for(let y=0;y<sh;y++){ let c=0; for(let x=0;x<sw;x++){ if(gray[y*sw+x] > thr) c++; } if(c > sw*0.04){ if(ya<0) ya=y; yb=y; } }
+    if(xa < 0 || ya < 0) return null;
+    if((xb-xa+1) < sw*0.2 || (yb-ya+1) < sh*0.2) return null;
+    let X0 = xa*step, X1 = (xb+1)*step, Y0 = ya*step, Y1 = (yb+1)*step;
+    // لو الورق مالي الصورة خلاص، مفيش داعي للقص
+    if((X1-X0) > w*0.94 && (Y1-Y0) > h*0.94) return null;
+    const mx = Math.round((X1-X0)*0.03), my = Math.round((Y1-Y0)*0.03);
+    X0 = Math.max(0, X0-mx); Y0 = Math.max(0, Y0-my); X1 = Math.min(w, X1+mx); Y1 = Math.min(h, Y1+my);
+    if((X1-X0) < w*0.15 || (Y1-Y0) < h*0.15) return null;
+    return { x:X0, y:Y0, w:X1-X0, h:Y1-Y0 };
+  }
+  // تجهيز الصورة: قص الورق + تكبير + تدرج رمادي + تباين، عشان القراءة تبقى أدق على الموبايل
   async function ocrPrepareImage(file){
     let bmp = null;
     try{ bmp = await createImageBitmap(file, { imageOrientation:'from-image' }); }catch(e){}
     if(!bmp){
       bmp = await new Promise((res,rej)=>{ const img = new Image(); img.onload = ()=>res(img); img.onerror = rej; img.src = URL.createObjectURL(file); });
     }
+    // صورة شغل مؤقتة مش أكبر من 2600 بكسل عشان القص يبقى دقيق
     const w0 = bmp.width, h0 = bmp.height;
-    const scale = Math.min(1, 2000/Math.max(w0,h0));
-    const cv = document.createElement('canvas'); cv.width = Math.round(w0*scale); cv.height = Math.round(h0*scale);
-    const ctx = cv.getContext('2d'); ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+    const pre = Math.min(1, 2600/Math.max(w0,h0));
+    const rawCv = document.createElement('canvas'); rawCv.width = Math.round(w0*pre); rawCv.height = Math.round(h0*pre);
+    const rctx = rawCv.getContext('2d'); rctx.drawImage(bmp, 0, 0, rawCv.width, rawCv.height);
+    const rimg = rctx.getImageData(0,0,rawCv.width,rawCv.height); const rd = rimg.data;
+    for(let i=0;i<rd.length;i+=4){ const g = (rd[i]*0.299 + rd[i+1]*0.587 + rd[i+2]*0.114)|0; rd[i]=rd[i+1]=rd[i+2]=g; }
+    let box = null;
+    try{ box = ocrPaperBox(rd, rawCv.width, rawCv.height); }catch(e){ box = null; }
+    const cropped = !!box;
+    if(!box) box = { x:0, y:0, w:rawCv.width, h:rawCv.height };
+    // نكبّر لحد ما أطول ضلع يبقى حوالي 2000 بكسل (الخط الصغير بيبان أحسن بكتير للتيسيركت)
+    const long0 = Math.max(box.w, box.h);
+    const scale = cropped ? Math.min(2.6, Math.max(1, 2000/long0)) : Math.min(1.6, Math.max(1, 2000/long0));
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(box.w*scale); cv.height = Math.round(box.h*scale);
+    const ctx = cv.getContext('2d');
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(rawCv, box.x, box.y, box.w, box.h, 0, 0, cv.width, cv.height);
     const img = ctx.getImageData(0,0,cv.width,cv.height); const d = img.data;
     const hist = new Uint32Array(256);
     for(let i=0;i<d.length;i+=4){ const g = (d[i]*0.299 + d[i+1]*0.587 + d[i+2]*0.114)|0; d[i]=d[i+1]=d[i+2]=g; hist[g]++; }
     const total = cv.width*cv.height; let acc=0, lo=0, hi=255;
-    // قص ٠٫٥٪ بدل ٢٪: الإيصال اللي بيملا الكادر بيبقى أكتر من ٩٨٪ ورق أبيض، والقص عند ٢٪
-    // كان بيطلع lo=255 فيحوّل الصورة كلها سودة (قراءة فاضية تمامًا). ولو المدى لسه ضيق
-    // بنرجع لأغمق/أفتح مستوى موجود فعلًا في الصورة.
+    // قص ٠٫٥٪ من الطرفين (مع الرجوع للمدى الفعلي لو ضيق) — نفس منطق النسخة القديمة
     for(let v=0;v<256;v++){ acc+=hist[v]; if(acc>=total*0.005){ lo=v; break; } }
     acc=0; for(let v=255;v>=0;v--){ acc+=hist[v]; if(acc>=total*0.005){ hi=v; break; } }
     if(hi-lo < 24){ lo=0; for(let v=0;v<256;v++){ if(hist[v]){ lo=v; break; } } hi=255; for(let v=255;v>=0;v--){ if(hist[v]){ hi=v; break; } } }
@@ -6999,6 +7058,13 @@ window.__firestoreClinicId = '';
         try{ await w2.setParameters({ tessedit_pageseg_mode: String((T.PSM && T.PSM.SINGLE_COLUMN) || 4) }); }catch(e){}
         const res = await w2.recognize(canvas);
         raw = (res && res.data && res.data.text) || '';
+        // لو المخرَج قليل جدًا جرّب وضع «بلوك واحد» (أحيانًا بيقرا الإيصال الطويل أحسن)
+        if(raw.replace(/\s/g,'').length < 30){
+          try{ await w2.setParameters({ tessedit_pageseg_mode: String((T.PSM && T.PSM.SINGLE_BLOCK) || 6) }); }catch(e){}
+          const res2 = await w2.recognize(canvas);
+          const raw2 = (res2 && res2.data && res2.data.text) || '';
+          if(raw2.replace(/\s/g,'').length > raw.replace(/\s/g,'').length) raw = raw2;
+        }
       } finally { try{ await w2.terminate(); }catch(e){} ocrCurWorker = null; }
       ocrSetProgress('');
       if(tok !== ocrRunToken) return;
