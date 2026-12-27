@@ -4,6 +4,8 @@
 >
 > **آخر تحديث (٢٧ ديسمبر ٢٠٢٦):** اتضافت قواعد ٤ مجموعات جديدة: `queue` (حجوزات العيادة اليومية) · `packages` · `instructions` · `approvalReqs` — البلوكات موجودة تحت في قسم «يوميات العيادة / الطابور». نسخة النص الكامل الجاهز للصق: `docs/firestore-rules-full-2026-12-27.txt`.
 >
+> **إضافة (٢٧ ديسمبر ٢٠٢٦ — لسه محتاجة نشر):** قواعد مجموعتين جديدتين `presence` (الموجودون دلوقتي) و`chat` (شات الفريق). انسخ البلوكين من قسم «الموجودون الآن / شات الفريق» تحت (أو الصق نسخة النص الكامل من `docs/firestore-rules-full-2026-12-27b.txt`) وانشرها من الكونسول عشان الشات وشريط الموجودين يشتغلوا.
+>
 > المشروع: `dental-zone-941e4` · المسار: Firebase Console ← Firestore Database ← Rules.
 > الملف ده نسخة مراجَعة للمراجعة وتاريخ التغييرات بس. أي تعديل بيتم ويُنشر من الكونسول، وبعد النشر يتحدّث الملف ده.
 > المقترح اللي كان هنا قبل كده (نسخة أضعف، فيها `match /{document=**}` بيسمح لأي عضو يكتب أي حاجة) اتشال — **متلصقوش في الكونسول**.
@@ -203,6 +205,20 @@ service cloud.firestore {
       allow read, create: if isFin(c);
       allow update, delete: if isMgr(c);
     }
+
+    // ===== الموجودون الآن (presence) =====
+    match /clinics/{c}/presence/{uid} {
+      allow read: if isMember(c) || isSupervisor();
+      allow write: if signedIn() && isMember(c) && request.auth.uid == uid;
+    }
+
+    // ===== شات الفريق =====
+    match /clinics/{c}/chat/{id} {
+      allow read: if isFin(c) || isStockRole(c);
+      allow create: if (isFin(c) || isStockRole(c)) && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if isMgr(c) || ((isFin(c) || isStockRole(c)) && resource.data.uid == request.auth.uid);
+    }
+
 
 
 

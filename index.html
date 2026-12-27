@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261227-1530">
+<meta name="app-build" content="20261227-1900">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -849,6 +849,36 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
   .glance-stats{grid-template-columns:repeat(4,minmax(0,1fr));}
   .glance-grid{grid-template-columns:1.5fr 1fr;}
 }
+/* ===== قفل التطبيق · حضور · شات · إشعارات ===== */
+#app.dz-locked{filter:blur(14px);pointer-events:none;user-select:none;}
+#appLock{position:fixed;inset:0;z-index:9990;background:#080706;display:none;align-items:center;justify-content:center;padding:24px;}
+#appLock.on{display:flex;}
+.lock-box{width:100%;max-width:360px;text-align:center;color:var(--ink);}
+.lock-icon{font-size:44px;margin-bottom:8px;}
+.lock-title{font-size:20px;font-weight:900;color:var(--gold);}
+.lock-sub{font-size:13px;color:var(--ink-soft);margin:4px 0 16px;}
+#lockPinInput{width:100%;text-align:center;font-size:26px;letter-spacing:10px;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-family:inherit;margin-bottom:10px;direction:ltr;}
+.lock-err{color:var(--rose);font-size:12.5px;min-height:18px;margin-bottom:8px;}
+.dz-quick-modal{display:none;position:fixed;inset:0;z-index:9800;background:rgba(0,0,0,.78);align-items:center;justify-content:center;padding:18px;}
+.dz-quick-modal.open{display:flex;}
+.dz-quick-box{width:100%;max-width:420px;max-height:88vh;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;color:var(--ink);}
+.dz-quick-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+.dz-quick-head b{font-size:15px;color:var(--gold);}
+.dz-quick-close{border:none;background:none;color:var(--rose);font-size:16px;cursor:pointer;}
+.dz-quick-box .field{margin-bottom:10px;}
+#presenceBar{display:none;background:rgba(46,160,90,.12);color:#7fe0a5;font-size:12.5px;padding:8px 16px;line-height:1.8;border-bottom:1px solid rgba(46,160,90,.25);}
+#presenceBar b{color:#b8f5cf;}
+.presence-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#2ea05a;margin-left:4px;box-shadow:0 0 0 3px rgba(46,160,90,.25);}
+.instr-item{padding:10px 12px;border:1px solid rgba(201,169,97,.35);border-radius:12px;background:rgba(201,169,97,.08);margin-bottom:8px;font-size:14px;line-height:1.9;white-space:pre-wrap;}
+#chatList{min-height:220px;max-height:55vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--card);border:1px solid var(--line);border-radius:16px;}
+.chat-msg{max-width:85%;padding:8px 12px;border-radius:14px;background:var(--card-2);border:1px solid var(--line);align-self:flex-start;font-size:13px;line-height:1.7;}
+.chat-msg.mine{align-self:flex-end;background:rgba(201,169,97,.16);border-color:rgba(201,169,97,.4);}
+.chat-meta{font-size:11px;color:var(--ink-soft);margin-bottom:3px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+.chat-meta b{color:var(--gold);}
+.chat-del{border:none;background:none;color:var(--rose);font-size:11px;cursor:pointer;padding:0 2px;font-family:inherit;}
+.chat-text{white-space:pre-wrap;word-break:break-word;}
+#chatCompose{display:flex;gap:8px;margin-top:10px;align-items:flex-end;}
+#chatInput{flex:1;min-height:44px;max-height:130px;resize:vertical;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 12px;font-family:inherit;font-size:14px;}
 </style>
 </head>
 <body>
@@ -953,6 +983,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
   <div id="pendingBanner" style="display:none;"></div>
 <div id="offlineBar" style="display:none;"></div>
 <div id="govShiftBar"></div>
+<div id="presenceBar"></div>
 
   <div class="tabs">
     <button class="tab-btn active" data-view="dash">الرئيسية</button>
@@ -970,6 +1001,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
     <button class="tab-btn" data-view="users">المستخدمون</button>
     <button class="tab-btn" data-view="audit">سجل النشاط</button>
     <button class="tab-btn" data-view="queue">حجوزات العيادة</button>
+    <button class="tab-btn" data-view="chat">الشات <span id="chatBadge" class="notif-badge" style="display:none;position:static;margin-right:2px;"></span></button>
     <button class="tab-btn" data-view="labportal">أعمال معملي</button>
     <button class="tab-btn" data-view="approvals">الموافقات <span id="approvalsBadge" class="notif-badge" style="display:none;position:static;margin-right:2px;"></span></button>
   </div>
@@ -1562,6 +1594,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
       <button type="button" class="bk-tool bk-tool-wa" id="bkShareDay">📤 مشاركة قائمة اليوم</button>
       <button type="button" class="bk-tool" id="bkCopyPhones">📋 نسخ أرقام اليوم</button>
       <button type="button" class="bk-tool bk-tool-wa" id="bkRemindTomorrow">⏰ تذكير بكرة (0)</button>
+      <button type="button" class="bk-tool" id="bkNotifBtn">🔔 تفعيل إشعارات المواعيد</button>
     </div>
     <div class="bk-hint">لإضافة مرضى اليوم لمجموعة واتساب: اضغط «نسخ أرقام اليوم» واستخدم الأرقام جوه واتساب. واتساب لا يسمح لأي تطبيق يضيف أعضاء لمجموعة لوحده. زر «واتساب» جنب كل حجز يفتح رسالة جاهزة على رقم المريض. زر «تذكير بكرة» بيعمل رسالة مجمعة بمواعيد الغد — واتساب مش بيبعت لوحده، لازم تضغط إرسال.</div>
 
@@ -1665,6 +1698,22 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
     <div id="labPortalList"></div>
   </div>
 
+  <!-- TEAM CHAT -->
+  <div class="view" id="view-chat">
+    <div class="page-head">
+      <h2 class="section-title">💬 شات الفريق</h2>
+      <div class="stat-sub">رسايل بين فريق العيادة — أي حد موجود في التطبيق بيشوفها، وبتظهر فورًا على كل الأجهزة.</div>
+    </div>
+    <div id="chatWrap">
+      <div id="chatList"></div>
+      <div id="chatErr" class="stat-sub" style="display:none;color:var(--rose);margin-top:8px;"></div>
+      <div id="chatCompose">
+        <textarea id="chatInput" rows="1" placeholder="اكتب رسالة… (Enter للإرسال)" maxlength="1000"></textarea>
+        <button type="button" class="btn-mini gold" id="chatSendBtn">إرسال</button>
+      </div>
+    </div>
+  </div>
+
   <!-- APPROVALS (supervisor only) -->
   <div class="view" id="view-approvals">
     <h2 class="section-title">طلبات الاعتماد</h2>
@@ -1689,6 +1738,32 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 
 </div>
 
+<!-- APP LOCK -->
+<div id="appLock" role="dialog" aria-modal="true" aria-label="التطبيق مقفول">
+  <div class="lock-box">
+    <div class="lock-icon">🔒</div>
+    <div class="lock-title">التطبيق مقفول</div>
+    <div class="lock-sub" id="lockUserSub"></div>
+    <input type="password" id="lockPinInput" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="اكتب رمز PIN">
+    <div class="lock-err" id="lockErr"></div>
+    <button type="button" class="btn-primary" id="lockUnlockBtn" style="width:100%;">فتح</button>
+    <button type="button" class="btn-mini gold" id="lockBioBtn" style="display:none;width:100%;margin-top:10px;">👆 فتح بالبصمة / الوجه</button>
+    <button type="button" class="linklike" id="lockLogoutBtn" style="margin-top:14px;">تسجيل خروج بحساب تاني</button>
+  </div>
+</div>
+<div id="lockModal" class="dz-quick-modal">
+  <div class="dz-quick-box">
+    <div class="dz-quick-head"><b>🔒 قفل التطبيق</b><button type="button" class="dz-quick-close" id="lockCloseBtn">✕</button></div>
+    <div id="lockModalBody"></div>
+  </div>
+</div>
+<div id="instrAlert" class="dz-quick-modal">
+  <div class="dz-quick-box">
+    <div class="dz-quick-head"><b>📌 تعليمات جديدة من الإدارة</b></div>
+    <div id="instrAlertBody"></div>
+    <button type="button" class="btn-primary" id="instrAlertOk" style="width:100%;margin-top:8px;">تمام — قريتها</button>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 <div id="updateBanner" style="display:none;"><span>فيه نسخة جديدة من التطبيق</span><button id="updateNowBtn">تحديث الآن</button></div>
 <div id="printReceipt"><div id="printReceiptContent"></div></div>
@@ -1912,11 +1987,11 @@ window.__firestoreClinicId = '';
     }
   }
   const ROLE_TABS = {
-    manager: ['dash','add','records','expenses','patients','queue','doctors','labs','prices','inventory','reports','compare','import','users','audit','notifications','approvals'],
-    doctor: ['dash','add','records','patients','queue','compare'],
-    reception: ['add','records','expenses','patients','queue'],
-    purchasing: ['inventory'],
-    inventory: ['inventory'],
+    manager: ['dash','add','records','expenses','patients','queue','chat','doctors','labs','prices','inventory','reports','compare','import','users','audit','notifications','approvals'],
+    doctor: ['dash','add','records','patients','queue','chat','compare'],
+    reception: ['add','records','expenses','patients','queue','chat'],
+    purchasing: ['inventory','chat'],
+    inventory: ['inventory','chat'],
     lab: ['labportal']
   };
   const PENDING_MANAGER_TABS = ['doctors','labs','prices','users'];
@@ -2064,6 +2139,31 @@ window.__firestoreClinicId = '';
     return expenses.filter(x => periodKeyForDate(x.date) === key);
   }
 
+  function activeViewName(){
+    const v = document.querySelector('.view.active');
+    return v ? v.id.replace('view-','') : '';
+  }
+  // رسم التاب المفتوح بس — التابات التانية بتترسم أول ما تفتحها (أخف على الموبايل)
+  function renderActiveView(){
+    const name = activeViewName();
+    if(name==='dash') renderDashboard();
+    else if(name==='records') renderRecords();
+    else if(name==='expenses'){ renderExpenseFilterPeriod(); renderExpenses(); }
+    else if(name==='inventory') renderInventory();
+    else if(name==='patients') renderPatients();
+    else if(name==='doctors') renderDoctorsSettings();
+    else if(name==='labs') renderLabs();
+    else if(name==='prices') renderServices();
+    else if(name==='compare'){ renderCompareRangeOptions(); renderCompareChart(); }
+    else if(name==='queue'){ try{ renderDiary(); }catch(e){} }
+    else if(name==='users') renderUsers();
+    else if(name==='audit') renderAuditLog();
+    else if(name==='notifications') renderNotifications();
+    else if(name==='approvals'){ renderApprovals(); try{ govRenderApprovalRequests(); }catch(e){} }
+    else if(name==='chat'){ renderChat(); }
+    else if(name==='labportal') renderLabPortal();
+    else if(name==='reports') openReportsTab();
+  }
   function renderAll(){
     if(currentUser && currentUser.role==='lab'){ renderLabPortal(); return; }
     renderPeriodSelect(); renderFilterPeriodSelect();
@@ -2071,19 +2171,9 @@ window.__firestoreClinicId = '';
     rebuildPatientDatalist();
     rebuildServicesDatalist();
     renderDashboard();
-    renderRecords();
-    renderExpenseFilterPeriod();
-    renderExpenses();
-    renderInventory();
-    renderPatients();
-    renderDoctorsSettings();
-    renderLabs();
-    renderServices();
-    renderCompareRangeOptions();
-    renderCompareChart();
-    try{ renderDiary(); }catch(e){}
     try{ govRenderInstructions(); }catch(e){}
     try{ govRenderApprovalRequests(); }catch(e){}
+    renderActiveView();
   }
 
   // ---------- New version check (mobile cache fix) ----------
@@ -2893,6 +2983,7 @@ window.__firestoreClinicId = '';
     renderAll();
     try{ if(!currentUser || currentUser.role!=='lab'){ dzAutoBackupDaily(); dzAutoBakInfo(); } }catch(e){}
     startRealtimeSync();
+    try{ dzScheduleNotifCheck(); }catch(e){}
 
     setTimeout(()=>{
       const splash = document.getElementById('splashScreen');
@@ -2948,12 +3039,12 @@ window.__firestoreClinicId = '';
     try{ const activeTabEl = document.querySelector('.tab-btn.active'); if(activeTabEl && activeTabEl.scrollIntoView) activeTabEl.scrollIntoView({ block:'nearest', inline:'center' }); }catch(e){}
     if(name==='dash') renderDashboard();
     if(name==='records') renderRecords();
-    if(name==='expenses') renderExpenses();
+    if(name==='expenses'){ renderExpenseFilterPeriod(); renderExpenses(); }
     if(name==='inventory') renderInventory();
     if(name==='patients') renderPatients();
     if(name==='labs') renderLabs();
     if(name==='prices') renderServices();
-    if(name==='compare') renderCompareChart();
+    if(name==='compare'){ renderCompareRangeOptions(); renderCompareChart(); }
     if(name==='users') renderUsers();
     if(name==='audit') renderAuditLog();
     if(name==='notifications') renderNotifications();
@@ -2962,6 +3053,8 @@ window.__firestoreClinicId = '';
     if(name==='packages'){ try{ renderPackages(); }catch(e){} }
     if(name==='labportal') renderLabPortal();
     if(name==='reports') openReportsTab();
+    if(name==='doctors') renderDoctorsSettings();
+    if(name==='chat'){ renderChat(); chatMarkSeen(); }
   }
   document.querySelectorAll('.tab-btn').forEach(btn=>btn.addEventListener('click', ()=>switchTab(btn.dataset.view)));
 
@@ -7823,6 +7916,7 @@ window.__firestoreClinicId = '';
 
   async function finishLogin(me, logMsg){
     currentUser = me;
+    appLockAfterLogin();
     if(memberMode) users = await fetchUsersFor();
     document.getElementById('authScreen').style.display = 'none';
     document.getElementById('setupScreen').style.display = 'none';
@@ -7839,6 +7933,7 @@ window.__firestoreClinicId = '';
     }
     if(logMsg) logAction(logMsg);
     refreshSecurityStatus();
+    try{ dzStartCollab(); }catch(e){}
   }
 
   // إنشاء عيادة جديدة والمستخدم يبقى صاحبها (مدير) — بيرفض لو الاسم مستخدم
@@ -7979,6 +8074,8 @@ window.__firestoreClinicId = '';
   });
 
   function logout(){
+    try{ dzStopCollab(); }catch(e){}
+    try{ lockHide(); lockCloseModal(); }catch(e){}
     if(currentUser) logAction('تسجيل خروج');
     currentUser = null;
     if(inactivityTimer) clearTimeout(inactivityTimer);
@@ -8024,8 +8121,12 @@ window.__firestoreClinicId = '';
     userEl.style.display = 'flex';
     const bellHtml = currentUser.role==='manager' ? `<button id="notifBellBtn">🔔<span id="notifBadge" class="notif-badge" style="display:none;"></span></button>` : '';
     const isSup = currentUser.email && currentUser.email.toLowerCase()===SUPERVISOR_EMAIL;
-    userEl.innerHTML = `أهلاً، <b>${escapeHtml(currentUser.name)}</b> · ${ROLE_LABEL[currentUser.role]}${isSup?' · <b>مشرف عام</b>':''} ${bellHtml} <button id="logoutBtn">تسجيل خروج</button>`;
+    userEl.innerHTML = `أهلاً، <b>${escapeHtml(currentUser.name)}</b> · ${ROLE_LABEL[currentUser.role]}${isSup?' · <b>مشرف عام</b>':''} ${bellHtml} <button id="lockAppBtn" title="قفل التطبيق على الجهاز ده">🔒 قفل</button> <button id="lockSettingsBtn" title="إعدادات قفل التطبيق">⚙️</button> <button id="logoutBtn">تسجيل خروج</button>`;
     document.getElementById('logoutBtn').addEventListener('click', logout);
+    const lockBtn = document.getElementById('lockAppBtn');
+    if(lockBtn) lockBtn.addEventListener('click', ()=>{ const rec = lockRead(); if(rec && rec.hash) lockNow(); else openLockModal(); });
+    const lockSetBtn = document.getElementById('lockSettingsBtn');
+    if(lockSetBtn) lockSetBtn.addEventListener('click', openLockModal);
     if(isSup) refreshApprovalsBadge();
     if(currentUser.role==='manager'){
       document.getElementById('notifBellBtn').addEventListener('click', ()=> switchTab('notifications'));
@@ -8049,8 +8150,8 @@ window.__firestoreClinicId = '';
 
     document.getElementById('exportBtn').style.display = currentUser.role==='manager' ? '' : 'none';
 
-    renderDashboard();
-    renderRecords();
+    try{ renderActiveView(); }catch(e){ renderDashboard(); }
+    try{ dzCollabAfterPerms(); }catch(e){}
   }
 
   // ---------- Users management (manager only) ----------
@@ -8408,7 +8509,7 @@ window.__firestoreClinicId = '';
     ['patients','المرضى'],['queue','حجوزات العيادة اليومية'],['doctors','الأطباء'],
     ['labs','المعامل'],['prices','الأسعار'],['inventory','المخزن'],['reports','التقارير'],
     ['compare','مقارنات'],['import','استيراد'],['users','المستخدمون'],['audit','سجل المراجعة'],
-    ['notifications','التنبيهات'],['labportal','أعمال معملي'],['approvals','الاعتمادات']
+    ['notifications','التنبيهات'],['chat','شات الفريق'],['labportal','أعمال معملي'],['approvals','الاعتمادات']
   ];
   const GOV_LABEL = (function(){ const o={}; GOV_MODULES.forEach(m=>o[m[0]]=m[1]); return o; })();
   const GOV_LEVEL = { none:0, view:1, edit:2 };
@@ -8420,7 +8521,7 @@ window.__firestoreClinicId = '';
     queue:'queue', instructions:'users' };
   function govToday(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
   const GOV_MANAGER_MODULES = ['dash','add','records','expenses','patients','queue','doctors','labs',
-    'prices','inventory','reports','compare','import','users','audit','notifications','approvals'];
+    'prices','inventory','reports','compare','import','users','audit','notifications','chat','approvals'];
   function govRoleDefault(u, mod){
     if(!u) return 'none';
     if(u.role==='manager') return GOV_MANAGER_MODULES.indexOf(mod)>=0 ? 'edit' : 'none';
@@ -9063,6 +9164,7 @@ window.__firestoreClinicId = '';
     const tmrCount = bkSorted(bkAddDays(govToday(), 1)).filter(q=> bkNormStatus(q.status)==='booked').length;
     const rmBtn = document.getElementById('bkRemindTomorrow');
     if(rmBtn){ rmBtn.textContent = '⏰ تذكير بكرة (' + tmrCount + ')'; rmBtn.disabled = !tmrCount; rmBtn.style.opacity = tmrCount ? '' : '.45'; }
+    try{ renderNotifBtn(); }catch(e){}
     box.innerHTML = list.length ? list.map(q=>{
       const st0 = bkNormStatus(q.status), S = BK_STATUS[st0];
       const t = bkTime(q);
@@ -9154,6 +9256,7 @@ window.__firestoreClinicId = '';
     on('bkShareDay','click', ()=> bkShareDay());
     on('bkCopyPhones','click', ()=> bkCopyDayPhones());
     on('bkRemindTomorrow','click', ()=> bkRemindTomorrow());
+    on('bkNotifBtn','click', ()=> dzEnableNotif());
     on('bkName','input', ()=>{
       const name = (document.getElementById('bkName').value||'').trim();
       const p = patients.find(x=>norm(x.name)===norm(name));
@@ -9202,6 +9305,7 @@ window.__firestoreClinicId = '';
       instructions.forEach(i=>{ i.active = false; });
       if(await saveInstructions()){ govRenderInstructions(); toast('اتوقفت التعليمات'); }
     });
+    try{ dzCheckInstrAlerts(); }catch(e){}
   }
 
   // ---------- بحث سريع ----------
@@ -9294,6 +9398,427 @@ window.__firestoreClinicId = '';
     renderRecords(); renderDashboard(); renderExpenses(); renderPatients();
     toast('تم الاعتماد والتنفيذ');
   }
+  // ================= قفل التطبيق · الموجودون الآن · تنبيه التعليمات · الشات · إشعارات المواعيد =================
+
+  // ---------- قفل التطبيق (PIN + بصمة/وجه) ----------
+  function lockStorageKey(){ return 'dz_lock_' + clinicCode + '_' + (currentUser ? (currentUser.uid || currentUser.id) : ''); }
+  function lockRead(){ try{ return JSON.parse(localStorage.getItem(lockStorageKey()) || 'null'); }catch(e){ return null; } }
+  function lockWrite(rec){ try{ if(rec) localStorage.setItem(lockStorageKey(), JSON.stringify(rec)); else localStorage.removeItem(lockStorageKey()); }catch(e){} }
+  function bufToB64(buf){ let s=''; const u=new Uint8Array(buf); for(let i=0;i<u.length;i++) s+=String.fromCharCode(u[i]); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+  function b64ToBuf(s){ s=String(s||'').replace(/-/g,'+').replace(/_/g,'/'); const bin=atob(s); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return u.buffer; }
+  async function lockHash(pin, salt){
+    const data = 'dz|' + salt + '|' + String(pin);
+    if(window.crypto && crypto.subtle){
+      try{
+        const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
+        return Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,'0')).join('');
+      }catch(e){}
+    }
+    let h1 = 0x811c9dc5;
+    for(let i=0;i<data.length;i++){ h1 ^= data.charCodeAt(i); h1 = (h1 * 0x01000193) >>> 0; }
+    return 'f' + h1.toString(16);
+  }
+  async function lockBioSupported(){
+    try{
+      if(!window.PublicKeyCredential || !navigator.credentials) return false;
+      if(PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+      return true;
+    }catch(e){ return false; }
+  }
+  async function lockBioRegister(){
+    const rec = lockRead(); if(!rec) return false;
+    if(!(await lockBioSupported())){ toast('البصمة / الوجه مش متاحة على الجهاز أو المتصفح ده'); return false; }
+    try{
+      const cred = await navigator.credentials.create({ publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        rp: { name: 'Dental Zone' },
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: (currentUser.email || currentUser.name || 'user'), displayName: (currentUser.name || 'مستخدم') },
+        pubKeyCredParams: [{ type:'public-key', alg:-7 }, { type:'public-key', alg:-257 }],
+        authenticatorSelection: { authenticatorAttachment:'platform', userVerification:'required', residentKey:'preferred' },
+        timeout: 60000
+      }});
+      if(!cred) return false;
+      rec.bioId = bufToB64(cred.rawId);
+      lockWrite(rec);
+      return true;
+    }catch(e){ console.warn('bio register', e); toast('تعذر تفعيل البصمة على الجهاز ده'); return false; }
+  }
+  async function lockBioVerify(){
+    const rec = lockRead(); if(!rec || !rec.bioId) return false;
+    try{
+      const assertion = await navigator.credentials.get({ publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        allowCredentials: [{ type:'public-key', id: b64ToBuf(rec.bioId) }],
+        userVerification: 'required',
+        timeout: 60000
+      }});
+      return !!assertion;
+    }catch(e){ return false; }
+  }
+  function lockNow(){
+    const rec = lockRead(); if(!rec || !rec.hash || !currentUser) return;
+    const ov = document.getElementById('appLock'); if(!ov) return;
+    const sub = document.getElementById('lockUserSub'); if(sub) sub.textContent = (currentUser.name || '') + ' · ' + (ROLE_LABEL[currentUser.role] || '');
+    const pin = document.getElementById('lockPinInput'); if(pin) pin.value = '';
+    const err = document.getElementById('lockErr'); if(err) err.textContent = '';
+    const bio = document.getElementById('lockBioBtn'); if(bio) bio.style.display = rec.bioId ? 'block' : 'none';
+    ov.classList.add('on');
+    const appEl = document.getElementById('app'); if(appEl) appEl.classList.add('dz-locked');
+    setTimeout(()=>{ try{ if(pin) pin.focus(); }catch(e){} }, 150);
+  }
+  function lockHide(){
+    const ov = document.getElementById('appLock'); if(ov) ov.classList.remove('on');
+    const appEl = document.getElementById('app'); if(appEl) appEl.classList.remove('dz-locked');
+  }
+  function appLockAfterLogin(){
+    try{ if(currentUser && lockRead() && lockRead().hash) lockNow(); }catch(e){}
+  }
+  async function lockTryUnlock(){
+    const rec = lockRead(); if(!rec || !currentUser) return;
+    const pin = document.getElementById('lockPinInput'); const err = document.getElementById('lockErr');
+    const val = (pin.value || '').trim();
+    if(!/^\d{4,6}$/.test(val)){ err.textContent = 'الرمز 4 لـ 6 أرقام'; return; }
+    const h = await lockHash(val, rec.salt || '');
+    if(h !== rec.hash){ err.textContent = 'الرمز غلط — جرّب تاني'; pin.value = ''; try{ pin.focus(); }catch(e){} return; }
+    lockHide(); resetInactivityTimer();
+  }
+  async function lockTryBio(){
+    const ok = await lockBioVerify();
+    if(!ok){ const err = document.getElementById('lockErr'); if(err) err.textContent = 'البصمة ما اتأكدتش — استخدم الرمز'; return; }
+    lockHide(); resetInactivityTimer();
+  }
+  function lockCloseModal(){ const m = document.getElementById('lockModal'); if(m) m.classList.remove('open'); }
+  async function openLockModal(){
+    const box = document.getElementById('lockModalBody'); const modal = document.getElementById('lockModal');
+    if(!box || !modal || !currentUser) return;
+    const rec = lockRead(); const has = !!(rec && rec.hash);
+    const bioOk = await lockBioSupported();
+    const msg = t => { const e = document.getElementById('lockMsg'); if(e) e.textContent = t || ''; };
+    if(!has){
+      box.innerHTML = `
+        <div class="stat-sub" style="margin-bottom:10px;">اعمل رمز PIN من 4 لـ 6 أرقام. أول ما القفل يتفعّل، التطبيق هيطلبه أول ما تفتحه على الجهاز ده.</div>
+        <div class="field"><label>رمز PIN جديد</label><input type="password" id="lockNewPin" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="4 لـ 6 أرقام"></div>
+        <div class="field"><label>تأكيد الرمز</label><input type="password" id="lockNewPin2" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="اكتبه تاني"></div>
+        <div class="lock-err" id="lockMsg"></div>
+        <button type="button" class="btn-primary" id="lockSetBtn" style="width:100%;">تفعيل القفل</button>
+        ${bioOk ? '<button type="button" class="btn-mini gold" id="lockSetBioBtn" style="width:100%;margin-top:8px;">تفعيل القفل + البصمة</button>' : ''}
+        <div class="stat-sub" style="margin-top:8px;">القفل خاص بالجهاز ده وبالحساب ده — مش بيأثر على الأجهزة التانية.</div>`;
+      const doSet = async (withBio)=>{
+        const p1 = document.getElementById('lockNewPin').value.trim(), p2 = document.getElementById('lockNewPin2').value.trim();
+        if(!/^\d{4,6}$/.test(p1)){ msg('الرمز لازم يكون من 4 لـ 6 أرقام'); return; }
+        if(p1 !== p2){ msg('الرمزين مش زي بعض'); return; }
+        const salt = genId();
+        const hash = await lockHash(p1, salt);
+        lockWrite({ hash, salt, bioId: '' });
+        if(withBio) await lockBioRegister();
+        lockCloseModal();
+        toast('تم تفعيل قفل التطبيق ✅');
+        logAction('تفعيل قفل التطبيق على الجهاز');
+      };
+      document.getElementById('lockSetBtn').addEventListener('click', ()=> doSet(false));
+      const sb = document.getElementById('lockSetBioBtn'); if(sb) sb.addEventListener('click', ()=> doSet(true));
+    } else {
+      box.innerHTML = `
+        <div class="stat-sub" style="margin-bottom:10px;">القفل مفعّل على الجهاز ده${rec.bioId ? ' · فتح البصمة/الوجه مفعّل' : ''}.</div>
+        <button type="button" class="btn-primary" id="lockNowBtn" style="width:100%;">🔒 اقفل التطبيق الآن</button>
+        <button type="button" class="btn-mini ${rec.bioId ? '' : 'gold'}" id="lockBioToggleBtn" style="width:100%;margin-top:8px;">${rec.bioId ? 'إلغاء فتح البصمة' : '👆 تفعيل فتح البصمة / الوجه'}</button>
+        <hr style="border:none;border-top:1px solid var(--line);margin:14px 0;">
+        <div class="field"><label>الرمز الحالي</label><input type="password" id="lockCurPin" inputmode="numeric" maxlength="6" autocomplete="off"></div>
+        <div class="field"><label>رمز جديد (4 لـ 6 أرقام)</label><input type="password" id="lockChgPin" inputmode="numeric" maxlength="6" autocomplete="off"></div>
+        <div class="lock-err" id="lockMsg"></div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn-mini gold" id="lockChgBtn" style="flex:1;">تغيير الرمز</button>
+          <button type="button" class="btn-mini" id="lockOffBtn" style="flex:1;">إلغاء القفل</button>
+        </div>`;
+      const checkCur = async ()=>{
+        const cur = document.getElementById('lockCurPin').value.trim();
+        if(!/^\d{4,6}$/.test(cur)){ msg('اكتب الرمز الحالي'); return false; }
+        const h = await lockHash(cur, rec.salt || '');
+        if(h !== rec.hash){ msg('الرمز الحالي غلط'); return false; }
+        return true;
+      };
+      document.getElementById('lockNowBtn').addEventListener('click', ()=>{ lockCloseModal(); lockNow(); });
+      document.getElementById('lockBioToggleBtn').addEventListener('click', async ()=>{
+        if(rec.bioId){ rec.bioId = ''; lockWrite(rec); toast('تم إلغاء فتح البصمة'); openLockModal(); return; }
+        const ok = await lockBioRegister(); if(ok){ toast('تم تفعيل فتح البصمة ✅'); openLockModal(); }
+      });
+      document.getElementById('lockChgBtn').addEventListener('click', async ()=>{
+        if(!(await checkCur())) return;
+        const np = document.getElementById('lockChgPin').value.trim();
+        if(!/^\d{4,6}$/.test(np)){ msg('الرمز الجديد لازم يكون 4 لـ 6 أرقام'); return; }
+        rec.salt = genId(); rec.hash = await lockHash(np, rec.salt); lockWrite(rec);
+        lockCloseModal();
+        toast('تم تغيير رمز القفل ✅');
+      });
+      document.getElementById('lockOffBtn').addEventListener('click', async ()=>{
+        if(!(await checkCur())) return;
+        if(!confirm('إلغاء قفل التطبيق على الجهاز ده؟')) return;
+        lockWrite(null);
+        lockCloseModal();
+        toast('تم إلغاء قفل التطبيق');
+      });
+    }
+    modal.classList.add('open');
+  }
+  (function bindLockUi(){
+    const b1 = document.getElementById('lockUnlockBtn'); if(b1) b1.addEventListener('click', lockTryUnlock);
+    const b2 = document.getElementById('lockBioBtn'); if(b2) b2.addEventListener('click', lockTryBio);
+    const b3 = document.getElementById('lockLogoutBtn'); if(b3) b3.addEventListener('click', ()=>{ lockHide(); logout(); });
+    const b4 = document.getElementById('lockCloseBtn'); if(b4) b4.addEventListener('click', lockCloseModal);
+    const pin = document.getElementById('lockPinInput');
+    if(pin) pin.addEventListener('keydown', e=>{ if(e.key === 'Enter'){ e.preventDefault(); lockTryUnlock(); } });
+    const lm = document.getElementById('lockModal');
+    if(lm) lm.addEventListener('click', e=>{ if(e.target === lm) lockCloseModal(); });
+  })();
+
+  // ---------- الموجودون الآن (presence) ----------
+  let dzPresenceUnsub = null, dzPresenceTimer = null, dzOnlineUsers = [];
+  function dzPresenceActive(){ return !!(currentUser && clinicCode && __db && currentUser.role !== 'lab'); }
+  async function dzPresenceBeat(){
+    if(!dzPresenceActive()) return;
+    try{
+      const uid = currentUser.uid || currentUser.id;
+      await clinicRef().collection('presence').doc(uid).set({ uid, name: currentUser.name || '', role: currentUser.role || '', ts: Date.now(), at: new Date().toISOString() });
+    }catch(e){ /* ممكن القواعد لسه ما اتحدثتش */ }
+  }
+  function renderPresenceBar(){
+    const el = document.getElementById('presenceBar');
+    if(!el) return;
+    if(!currentUser || currentUser.role === 'lab' || !dzOnlineUsers.length){ el.style.display = 'none'; el.innerHTML = ''; return; }
+    el.style.display = 'block';
+    el.innerHTML = `<span class="presence-dot"></span> موجودين دلوقتي (${dzOnlineUsers.length}): ` + dzOnlineUsers.map(u=>`<b>${escapeHtml(u.name || '—')}</b>${u.role && ROLE_LABEL[u.role] ? ` <small>(${ROLE_LABEL[u.role]})</small>` : ''}`).join(' · ');
+  }
+  function dzStartPresence(){
+    dzStopPresence();
+    if(!dzPresenceActive()) return;
+    dzPresenceBeat();
+    dzPresenceTimer = setInterval(dzPresenceBeat, 45000);
+    try{
+      dzPresenceUnsub = clinicRef().collection('presence').onSnapshot(snap=>{
+        const now = Date.now();
+        dzOnlineUsers = snap.docs.map(d=>Object.assign({ uid: d.id }, d.data())).filter(u=> u && u.ts && (now - Number(u.ts) < 130000));
+        renderPresenceBar();
+      }, err=>{ console.warn('presence', err); });
+    }catch(e){ console.warn('presence start', e); }
+  }
+  function dzStopPresence(){
+    if(dzPresenceTimer){ clearInterval(dzPresenceTimer); dzPresenceTimer = null; }
+    if(dzPresenceUnsub){ try{ dzPresenceUnsub(); }catch(e){} dzPresenceUnsub = null; }
+    if(dzPresenceActive()){
+      try{ const uid = currentUser.uid || currentUser.id; clinicRef().collection('presence').doc(uid).delete().catch(()=>{}); }catch(e){}
+    }
+    dzOnlineUsers = [];
+    renderPresenceBar();
+  }
+
+  // ---------- تنبيه التعليمات الجديدة للموجودين ----------
+  let dzInstrAlertIds = [];
+  function dzInstrSeenKey(){ return 'dz_instr_seen_' + clinicCode + '_' + (currentUser ? (currentUser.uid || currentUser.id) : ''); }
+  function dzInstrSeen(){ try{ return JSON.parse(localStorage.getItem(dzInstrSeenKey()) || '[]'); }catch(e){ return []; } }
+  function dzInstrSeenSave(ids){ try{ localStorage.setItem(dzInstrSeenKey(), JSON.stringify(ids.slice(-200))); }catch(e){} }
+  function dzCheckInstrAlerts(){
+    if(!currentUser || currentUser.role === 'lab') return;
+    const active = (instructions || []).filter(i=> i && i.active !== false && i.text);
+    if(!active.length) return;
+    const seen = dzInstrSeen();
+    const mineName = currentUser.name || '';
+    let changed = false;
+    active.forEach(i=>{ if(i.by === mineName && !seen.includes(i.id)){ seen.push(i.id); changed = true; } });
+    if(changed) dzInstrSeenSave(seen);
+    const fresh = active.filter(i=> !seen.includes(i.id));
+    const alertEl = document.getElementById('instrAlert');
+    if(!alertEl || !fresh.length) return;
+    if(alertEl.classList.contains('open')) return;
+    dzInstrAlertIds = fresh.map(i=> i.id);
+    const body = document.getElementById('instrAlertBody');
+    if(body) body.innerHTML = fresh.slice(0, 3).map(i=>`<div class="instr-item"><div>${escapeHtml(i.text)}</div><div class="stat-sub">— ${escapeHtml(i.by || 'الإدارة')} · ${escapeHtml(String(i.ts || '').slice(0,10))}</div></div>`).join('');
+    alertEl.classList.add('open');
+  }
+  function dzInstrAlertAck(){
+    const seen = dzInstrSeen();
+    dzInstrAlertIds.forEach(id=>{ if(!seen.includes(id)) seen.push(id); });
+    dzInstrSeenSave(seen);
+    dzInstrAlertIds = [];
+    const el = document.getElementById('instrAlert'); if(el) el.classList.remove('open');
+  }
+  (function bindInstrAlert(){ const b = document.getElementById('instrAlertOk'); if(b) b.addEventListener('click', dzInstrAlertAck); })();
+
+  // ---------- شات الفريق ----------
+  let chatMsgs = [];
+  let dzChatUnsub = null;
+  let dzChatBound = false;
+  function chatLastSeenKey(){ return 'dz_chat_seen_' + clinicCode + '_' + (currentUser ? (currentUser.uid || currentUser.id) : ''); }
+  function chatSeenAt(){
+    const k = chatLastSeenKey();
+    let v = null;
+    try{ v = localStorage.getItem(k); }catch(e){}
+    if(v === null || v === undefined){ v = String(Date.now()); try{ localStorage.setItem(k, v); }catch(e){} }
+    return Number(v) || 0;
+  }
+  function chatMarkSeen(){ try{ localStorage.setItem(chatLastSeenKey(), String(Date.now())); }catch(e){} renderChatBadge(); }
+  function chatCanUse(){ return !!(currentUser && allowedTabs().includes('chat')); }
+  function renderChatBadge(){
+    const badge = document.getElementById('chatBadge');
+    if(!badge || !currentUser) return;
+    const uid = currentUser.uid || currentUser.id;
+    const seen = chatSeenAt();
+    const unread = chatMsgs.filter(m=> m && m.uid !== uid && Number(m.ts || 0) > seen).length;
+    badge.style.display = unread ? 'flex' : 'none';
+    badge.textContent = unread > 99 ? '99+' : unread;
+  }
+  function renderChat(){
+    const box = document.getElementById('chatList');
+    if(!box) return;
+    if(!currentUser){ box.innerHTML = ''; return; }
+    const uid = currentUser.uid || currentUser.id;
+    const isMgr = currentUser.role === 'manager';
+    if(!chatMsgs.length){ box.innerHTML = '<div class="empty-note">مفيش رسايل لسه — اكتب أول رسالة لفريق العيادة</div>'; return; }
+    const nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 80;
+    box.innerHTML = chatMsgs.map(m=>{
+      const mine = m.uid === uid;
+      const canDel = mine || isMgr;
+      const tm = new Date(Number(m.ts) || m.at || Date.now());
+      const hhmm = isNaN(tm) ? '' : (String(tm.getHours()).padStart(2,'0') + ':' + String(tm.getMinutes()).padStart(2,'0'));
+      return `<div class="chat-msg ${mine ? 'mine' : ''}">
+        <div class="chat-meta">${mine ? '<b>إنت</b>' : `<b>${escapeHtml(m.name || '—')}</b>${m.role && ROLE_LABEL[m.role] ? (' · ' + ROLE_LABEL[m.role]) : ''}`} <span>${escapeHtml(hhmm)}</span>${canDel ? `<button type="button" class="chat-del" data-id="${escapeHtml(m.id)}">✕ مسح</button>` : ''}</div>
+        <div class="chat-text">${escapeHtml(m.text || '')}</div>
+      </div>`;
+    }).join('');
+    box.querySelectorAll('.chat-del').forEach(b=> b.addEventListener('click', ()=> chatDelete(b.dataset.id)));
+    if(nearBottom) box.scrollTop = box.scrollHeight;
+  }
+  function dzStartChat(){
+    dzStopChat();
+    if(!chatCanUse()) return;
+    try{
+      const errEl = document.getElementById('chatErr');
+      dzChatUnsub = clinicRef().collection('chat').orderBy('ts','desc').limit(200).onSnapshot(snap=>{
+        const arr = [];
+        snap.docs.forEach(d=> arr.push(Object.assign({ id: d.id }, d.data())));
+        arr.reverse();
+        chatMsgs = arr;
+        if(errEl) errEl.style.display = 'none';
+        renderChat();
+        if(activeViewName() === 'chat' && document.visibilityState === 'visible') chatMarkSeen();
+        renderChatBadge();
+      }, err=>{
+        console.warn('chat', err);
+        if(errEl){ errEl.style.display = 'block'; errEl.textContent = 'الشات مش شغال دلوقتي — غالبًا محتاج تحديث قواعد الأمان في Firebase (شوف docs/firestore-rules.md).'; }
+      });
+    }catch(e){ console.warn('chat start', e); }
+  }
+  function dzStopChat(){
+    if(dzChatUnsub){ try{ dzChatUnsub(); }catch(e){} dzChatUnsub = null; }
+    chatMsgs = [];
+    try{ renderChat(); renderChatBadge(); }catch(e){}
+  }
+  async function chatSend(){
+    const inp = document.getElementById('chatInput');
+    if(!inp || !currentUser) return;
+    const text = (inp.value || '').trim();
+    if(!text) return;
+    if(!chatCanUse()){ toast('الشات مش متاح لدورك'); return; }
+    const blk = govWriteBlocked('chat'); if(blk){ toast(blk); return; }
+    const uid = currentUser.uid || currentUser.id;
+    const id = genId();
+    const rec = { id, uid, name: currentUser.name || '', role: currentUser.role || '', text: text.slice(0, 1000), ts: Date.now(), at: new Date().toISOString() };
+    inp.value = '';
+    try{ await clinicRef().collection('chat').doc(id).set(rec); }
+    catch(e){ console.error('chat send', e); inp.value = text; toast('الرسالة ما اتبعتتش — راجع النت أو قواعد الأمان'); }
+  }
+  async function chatDelete(id){
+    const m = chatMsgs.find(x=> x.id === id);
+    if(!m || !currentUser) return;
+    const uid = currentUser.uid || currentUser.id;
+    if(m.uid !== uid && currentUser.role !== 'manager'){ toast('تقدر تمسح رسايلك بس'); return; }
+    if(!confirm('مسح الرسالة دي؟')) return;
+    try{ await clinicRef().collection('chat').doc(id).delete(); }
+    catch(e){ toast('تعذر مسح الرسالة'); }
+  }
+  function bindChatUi(){
+    if(dzChatBound) return;
+    dzChatBound = true;
+    const btn = document.getElementById('chatSendBtn');
+    const inp = document.getElementById('chatInput');
+    if(btn) btn.addEventListener('click', ()=> chatSend());
+    if(inp) inp.addEventListener('keydown', e=>{
+      if(e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); chatSend(); }
+    });
+  }
+  function dzCollabAfterPerms(){
+    if(!currentUser) return;
+    if(allowedTabs().includes('chat')){ if(!dzChatUnsub) dzStartChat(); }
+    else dzStopChat();
+  }
+  function dzStartCollab(){
+    if(!currentUser) return;
+    bindChatUi();
+    dzStartPresence();
+    dzCollabAfterPerms();
+    try{ renderNotifBtn(); }catch(e){}
+  }
+  function dzStopCollab(){
+    try{ dzStopPresence(); }catch(e){}
+    try{ dzStopChat(); }catch(e){}
+    if(dzNotifTimer){ clearInterval(dzNotifTimer); dzNotifTimer = null; }
+  }
+
+  // ---------- إشعارات مواعيد بكرة على الجهاز ----------
+  let dzNotifTimer = null;
+  function dzNotifSupported(){ return typeof Notification !== 'undefined'; }
+  function dzNotifStateKey(){ return 'dz_notif_tom_' + clinicCode + '_' + govToday(); }
+  function dzNotifTomorrowBooked(){
+    const day = bkAddDays(govToday(), 1);
+    return (queue || []).filter(q=> q && q.date === day && bkNormStatus(q.status) === 'booked');
+  }
+  function renderNotifBtn(){
+    const b = document.getElementById('bkNotifBtn');
+    if(!b) return;
+    if(!dzNotifSupported() || !currentUser || currentUser.role === 'lab'){ b.style.display = 'none'; return; }
+    b.style.display = '';
+    const perm = Notification.permission;
+    b.textContent = perm === 'granted' ? '🔔 إشعارات المواعيد: مفعّلة' : (perm === 'denied' ? '🔔 الإشعارات ممنوعة من المتصفح' : '🔔 تفعيل إشعارات المواعيد');
+    b.disabled = perm === 'denied';
+    b.style.opacity = perm === 'denied' ? '.55' : '';
+  }
+  async function dzFireTomorrowNotif(force){
+    if(!dzNotifSupported() || Notification.permission !== 'granted') return false;
+    if(!currentUser || currentUser.role === 'lab') return false;
+    if(!allowedTabs().includes('queue')) return false;
+    if(!force){
+      try{ if(localStorage.getItem(dzNotifStateKey()) === '1') return false; }catch(e){}
+    }
+    const list = dzNotifTomorrowBooked();
+    if(!list.length) return false;
+    const first = list[0];
+    const body = list.length === 1
+      ? ('عندك موعد بكرة: ' + (bkTime(first) || 'بدون موعد') + ' — ' + (first.patientName || ''))
+      : ('عندك ' + list.length + ' حجوزات بكرة — أول موعد ' + (bkTime(first) || 'بدون موعد') + ' (' + (first.patientName || '') + ')');
+    try{
+      const n = new Notification('⏰ تذكير مواعيد بكرة — Dental Zone', { body, tag: 'dz-tomorrow-' + govToday(), dir: 'rtl', lang: 'ar' });
+      n.onclick = ()=>{ try{ window.focus(); }catch(e){} if(allowedTabs().includes('queue')){ diaryDay = bkAddDays(govToday(), 1); switchTab('queue'); renderDiary(); } try{ n.close(); }catch(e){} };
+      try{ localStorage.setItem(dzNotifStateKey(), '1'); }catch(e){}
+      return true;
+    }catch(e){ console.warn('notif', e); return false; }
+  }
+  async function dzEnableNotif(){
+    if(!dzNotifSupported()){ toast('المتصفح ده مش بيدعم الإشعارات'); return false; }
+    let perm = Notification.permission;
+    if(perm === 'default'){ try{ perm = await Notification.requestPermission(); }catch(e){} }
+    if(perm !== 'granted'){ toast('لازم تسمح بالإشعارات من المتصفح'); renderNotifBtn(); return false; }
+    renderNotifBtn();
+    const fired = await dzFireTomorrowNotif(true);
+    toast(fired ? 'تم تفعيل الإشعارات ✅ هيذكّرك بمواعيد بكرة أول ما تفتح التطبيق' : 'تم تفعيل الإشعارات ✅ (مفيش حجوزات بكرة دلوقتي)');
+    logAction('تفعيل إشعارات مواعيد الغد على الجهاز');
+    return true;
+  }
+  function dzScheduleNotifCheck(){
+    try{ dzFireTomorrowNotif(false); }catch(e){}
+    if(dzNotifTimer) clearInterval(dzNotifTimer);
+    dzNotifTimer = setInterval(()=>{ try{ dzFireTomorrowNotif(false); }catch(e){} }, 30*60*1000);
+  }
+  // ---------- /قفل التطبيق · حضور · تعليمات · شات · إشعارات ----------
+
   // ربط أزرار الشاشات الجديدة (السكربت الخارجي بينده من هنا)
   window.__gov = {
     diaryShift: d=>diaryShift(d),

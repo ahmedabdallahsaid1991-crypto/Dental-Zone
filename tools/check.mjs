@@ -55,6 +55,9 @@ const required = [
   'bkTime', 'bkDoctor', 'bkProc', 'bkNote', 'bkStats', 'bkReceipts', 'bkRecCount',
   'bkSvcPick', 'bkSvcAdd', 'bkSvcList', 'bkSvcTotal',
   'ocrFile', 'ocrPickBtn', 'ocrCamBtn', 'ocrProgress', 'ocrReview', 'photoPreview',
+  'chatList', 'chatInput', 'chatSendBtn', 'chatBadge', 'chatErr',
+  'appLock', 'lockPinInput', 'lockUnlockBtn', 'lockBioBtn', 'lockLogoutBtn', 'lockModal', 'lockModalBody',
+  'instrAlert', 'instrAlertOk', 'presenceBar', 'bkNotifBtn',
   'backupBtn', 'restoreFile', 'restoreAutoBtn',
   'todayGlance', 'glanceDate', 'glanceStats', 'glanceList', 'glanceOpenQueue',
   'glanceNewBooking', 'glanceNewEntry', 'glanceNewExpense', 'glanceNewPatient'
