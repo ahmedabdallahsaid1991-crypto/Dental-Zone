@@ -4,7 +4,7 @@
 >
 > **آخر تحديث (٢٧ ديسمبر ٢٠٢٦):** اتضافت قواعد ٤ مجموعات جديدة: `queue` (حجوزات العيادة اليومية) · `packages` · `instructions` · `approvalReqs` — البلوكات موجودة تحت في قسم «يوميات العيادة / الطابور». نسخة النص الكامل الجاهز للصق: `docs/firestore-rules-full-2026-12-27.txt`.
 >
-> **إضافة (٢٧ ديسمبر ٢٠٢٦ — لسه محتاجة نشر):** قواعد مجموعتين جديدتين `presence` (الموجودون دلوقتي) و`chat` (شات الفريق). انسخ البلوكين من قسم «الموجودون الآن / شات الفريق» تحت (أو الصق نسخة النص الكامل من `docs/firestore-rules-full-2026-12-27b.txt`) وانشرها من الكونسول عشان الشات وشريط الموجودين يشتغلوا.
+> **إضافة (٢٧ ديسمبر ٢٠٢٦):** قواعد مجموعتين جديدتين `presence` (الموجودون دلوقتي) و`chat` (شات الفريق) — اتضاف لاحقًا في نفس اليوم تعديل على قاعدة `chat`: أي عضو يقدر يضيف/يشيل **ريأكشن** على رسالة أي حد (بتغيير حقل `reactions` بس) من غير ما يقدر يعدّل النص. لو منشرتش التعديل ده، الريأكشن هيشتغل على رسايلك بس. انسخ البلوكين من قسم «الموجودون الآن / شات الفريق» تحت (أو الصق نسخة النص الكامل من `docs/firestore-rules-full-2026-12-27b.txt`) وانشرها من الكونسول.
 >
 > المشروع: `dental-zone-941e4` · المسار: Firebase Console ← Firestore Database ← Rules.
 > الملف ده نسخة مراجَعة للمراجعة وتاريخ التغييرات بس. أي تعديل بيتم ويُنشر من الكونسول، وبعد النشر يتحدّث الملف ده.
@@ -216,7 +216,14 @@ service cloud.firestore {
     match /clinics/{c}/chat/{id} {
       allow read: if isFin(c) || isStockRole(c);
       allow create: if (isFin(c) || isStockRole(c)) && request.resource.data.uid == request.auth.uid;
-      allow update, delete: if isMgr(c) || ((isFin(c) || isStockRole(c)) && resource.data.uid == request.auth.uid);
+      // صاحب الرسالة يعدّل/يمسح رسالته، والمدير يعدّل/يمسح أي رسالة
+      allow update: if isMgr(c)
+        || ((isFin(c) || isStockRole(c)) && resource.data.uid == request.auth.uid)
+        // أي عضو في الشات يقدر يضيف/يشيل ريأكشن بس، من غير ما يغيّر نص الرسالة أو صاحبها
+        || ((isFin(c) || isStockRole(c))
+            && request.resource.data.uid == resource.data.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']));
+      allow delete: if isMgr(c) || ((isFin(c) || isStockRole(c)) && resource.data.uid == request.auth.uid);
     }
 
 

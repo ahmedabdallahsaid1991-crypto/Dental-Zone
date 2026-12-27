@@ -199,7 +199,14 @@ service cloud.firestore {
     match /clinics/{c}/chat/{id} {
       allow read: if isFin(c) || isStockRole(c);
       allow create: if (isFin(c) || isStockRole(c)) && request.resource.data.uid == request.auth.uid;
-      allow update, delete: if isMgr(c) || ((isFin(c) || isStockRole(c)) && resource.data.uid == request.auth.uid);
+      // صاحب الرسالة يعدّل/يمسح رسالته، والمدير يعدّل/يمسح أي رسالة
+      allow update: if isMgr(c)
+        || ((isFin(c) || isStockRole(c)) && resource.data.uid == request.auth.uid)
+        // أي عضو في الشات يقدر يضيف/يشيل ريأكشن بس، من غير ما يغيّر نص الرسالة أو صاحبها
+        || ((isFin(c) || isStockRole(c))
+            && request.resource.data.uid == resource.data.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']));
+      allow delete: if isMgr(c) || ((isFin(c) || isStockRole(c)) && resource.data.uid == request.auth.uid);
     }
 
 

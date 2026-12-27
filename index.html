@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261227-2100">
+<meta name="app-build" content="20261227-2300">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -891,8 +891,27 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .chat-foot{position:absolute;bottom:3px;left:8px;display:flex;gap:4px;align-items:center;font-size:10.5px;color:#8696a0;direction:ltr;}
 .chat-row.mine .chat-foot{color:#9fd8c9;}
 .chat-tick{font-size:11px;line-height:1;}
-.chat-del{position:absolute;top:2px;left:2px;border:none;background:rgba(0,0,0,.35);color:#e9edef;font-size:10px;cursor:pointer;padding:2px 4px;border-radius:6px;font-family:inherit;opacity:.35;line-height:1;}
-.chat-del:hover,.chat-del:focus{opacity:1;color:var(--rose);}
+.chat-acts{position:absolute;top:2px;left:2px;display:flex;gap:3px;opacity:.35;transition:opacity .15s;}
+.chat-bubble:hover .chat-acts,.chat-acts:focus-within{opacity:1;}
+.chat-act{border:none;background:rgba(0,0,0,.38);color:#e9edef;font-size:10.5px;cursor:pointer;padding:2px 5px;border-radius:6px;font-family:inherit;line-height:1.2;}
+.chat-act:hover,.chat-act:focus{background:rgba(0,0,0,.6);}
+.chat-act.del:hover,.chat-act.del:focus{color:var(--rose);}
+.chat-bubble.has-reacts{padding-bottom:28px;}
+.chat-reacts{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;margin-top:5px;}
+.chat-react-chip{display:inline-flex;align-items:center;gap:3px;border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.22);color:#e9edef;border-radius:12px;font-size:13px;line-height:1;padding:2px 6px;cursor:pointer;font-family:inherit;}
+.chat-react-chip span{font-size:10.5px;color:#c7d1d6;}
+.chat-react-chip.me{border-color:#00a884;background:rgba(0,168,132,.25);}
+.chat-quote{display:block;width:100%;text-align:right;border:none;border-right:3px solid #00a884;background:rgba(0,0,0,.22);border-radius:6px;padding:4px 8px;margin-bottom:5px;cursor:pointer;font-family:inherit;color:inherit;}
+.chat-quote b{display:block;font-size:11px;margin-bottom:1px;}
+.chat-quote span{display:block;font-size:11.5px;color:#b6c2c9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:230px;}
+.chat-row.flash .chat-bubble{animation:chatFlash 1.2s ease;}
+@keyframes chatFlash{0%{box-shadow:0 0 0 2px #00a884;}100%{box-shadow:0 1px 1px rgba(0,0,0,.3);}}
+.chat-reply-bar{display:none;align-items:center;gap:8px;padding:6px 12px;background:#1f2c34;border-top:1px solid rgba(255,255,255,.05);}
+.chat-reply-bar.open{display:flex;}
+.chat-reply-info{flex:1;min-width:0;border-right:3px solid #00a884;padding-right:8px;}
+.chat-reply-info b{display:block;font-size:11.5px;color:#00a884;}
+.chat-reply-info span{display:block;font-size:12px;color:#b6c2c9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.chat-reply-cancel{border:none;background:transparent;color:#8696a0;font-size:15px;cursor:pointer;padding:4px;}
 .chat-emoji-row{display:none;gap:4px;flex-wrap:wrap;padding:6px 10px;background:#1f2c34;border-top:1px solid rgba(255,255,255,.05);}
 .chat-emoji-row.open{display:flex;}
 .chat-emoji-row button{background:#2a3942;border:none;border-radius:10px;font-size:18px;padding:4px 8px;cursor:pointer;line-height:1.3;}
@@ -1741,6 +1760,10 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
         <div id="chatList"></div>
         <div id="chatErr" class="stat-sub" style="display:none;color:var(--rose);margin:8px 12px;"></div>
         <div class="chat-emoji-row" id="chatEmoji"></div>
+        <div class="chat-reply-bar" id="chatReplyBar">
+          <div class="chat-reply-info"><b id="chatReplyName"></b><span id="chatReplyText"></span></div>
+          <button type="button" class="chat-reply-cancel" id="chatReplyCancel" aria-label="إلغاء الرد">✕</button>
+        </div>
         <div class="chat-compose" id="chatCompose">
           <button type="button" class="chat-ico-btn" id="chatEmojiBtn" aria-label="إيموجي">😊</button>
           <textarea id="chatInput" rows="1" placeholder="اكتب رسالة…" maxlength="1000"></textarea>
@@ -9681,6 +9704,8 @@ window.__firestoreClinicId = '';
 
   // ---------- شات الفريق ----------
   let chatMsgs = [];
+  let chatReplyTo = null;
+  let chatReactTarget = null;
   let dzChatUnsub = null;
   let dzChatBound = false;
   function chatLastSeenKey(){ return 'dz_chat_seen_' + clinicCode + '_' + (currentUser ? (currentUser.uid || currentUser.id) : ''); }
@@ -9708,6 +9733,10 @@ window.__firestoreClinicId = '';
     for(let i=0;i<str.length;i++) h = (h*31 + str.charCodeAt(i)) >>> 0;
     return CHAT_COLORS[h % CHAT_COLORS.length];
   }
+  function chatSnippet(t, n){
+    t = String(t || '').replace(/\s+/g, ' ').trim();
+    return t.length > n ? (t.slice(0, n - 1) + '…') : t;
+  }
   function chatDayLabel(ts){
     const d = new Date(ts), now = new Date();
     const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
@@ -9716,6 +9745,76 @@ window.__firestoreClinicId = '';
     if(diff === 1) return 'أمس';
     try{ return d.toLocaleDateString('ar-EG', { day:'numeric', month:'long', year:'numeric' }); }
     catch(e){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+  }
+  function renderReplyBar(){
+    const bar = document.getElementById('chatReplyBar');
+    if(!bar) return;
+    if(!chatReplyTo){ bar.classList.remove('open'); return; }
+    const nm = document.getElementById('chatReplyName');
+    const tx = document.getElementById('chatReplyText');
+    if(nm) nm.textContent = 'رد على ' + (chatReplyTo.name || '—');
+    if(tx) tx.textContent = chatSnippet(chatReplyTo.text, 120);
+    bar.classList.add('open');
+  }
+  function chatCloseEmojiRow(){
+    const row = document.getElementById('chatEmoji');
+    if(row) row.classList.remove('open');
+  }
+  function chatSetReply(id){
+    const m = chatMsgs.find(x=> x.id === id);
+    if(!m || !currentUser) return;
+    const mine = m.uid === (currentUser.uid || currentUser.id);
+    chatReplyTo = { id: m.id, name: mine ? 'إنت' : (m.name || '—'), text: m.text || '' };
+    chatReactTarget = null;
+    chatCloseEmojiRow();
+    renderReplyBar();
+    const inp = document.getElementById('chatInput');
+    if(inp) inp.focus();
+  }
+  function chatClearReply(){
+    chatReplyTo = null;
+    chatReactTarget = null;
+    chatCloseEmojiRow();
+    renderReplyBar();
+  }
+  function chatPickReact(id){
+    if(!chatMsgs.some(x=> x.id === id)) return;
+    chatReactTarget = id;
+    if(chatReplyTo){ chatReplyTo = null; renderReplyBar(); }
+    const row = document.getElementById('chatEmoji');
+    if(row){ row.classList.add('open'); try{ row.scrollIntoView({ block:'nearest' }); }catch(e){} }
+    toast('اختار إيموجي للريأكشن');
+  }
+  function chatScrollToMsg(id){
+    if(!id) return;
+    const box = document.getElementById('chatList');
+    if(!box) return;
+    let row = null;
+    try{ row = box.querySelector('.chat-row[data-id="' + String(id).replace(/["\\]/g, '') + '"]'); }catch(e){}
+    if(!row) return;
+    try{ row.scrollIntoView({ block:'center', behavior:'smooth' }); }catch(e){}
+    row.classList.remove('flash');
+    void row.offsetWidth;
+    row.classList.add('flash');
+    setTimeout(()=> row.classList.remove('flash'), 1300);
+  }
+  async function chatReact(id, emoji){
+    const m = chatMsgs.find(x=> x.id === id);
+    if(!m || !currentUser || !emoji) return;
+    if(!chatCanUse()){ toast('الشات مش متاح لدورك'); return; }
+    const blk = govWriteBlocked('chat'); if(blk){ toast(blk); return; }
+    const uid = currentUser.uid || currentUser.id;
+    const cur = {};
+    const old = (m.reactions && typeof m.reactions === 'object') ? m.reactions : {};
+    Object.keys(old).forEach(e=>{ if(Array.isArray(old[e]) && old[e].length) cur[e] = old[e].slice(); });
+    const arr = cur[emoji] ? cur[emoji] : [];
+    const i = arr.indexOf(uid);
+    if(i >= 0) arr.splice(i, 1); else arr.push(uid);
+    if(arr.length) cur[emoji] = arr; else delete cur[emoji];
+    m.reactions = cur;
+    renderChat();
+    try{ await clinicRef().collection('chat').doc(id).set({ reactions: cur }, { merge: true }); }
+    catch(e){ console.error('chat react', e); toast('الريأكشن ما اتسجلش — راجع النت أو قواعد الأمان'); }
   }
   function renderChat(){
     const box = document.getElementById('chatList');
@@ -9740,19 +9839,40 @@ window.__firestoreClinicId = '';
       const nm = mine ? 'إنت' : (m.name || '—');
       const col = mine ? '#7fe0a5' : chatColorFor(m.name || m.uid || '');
       const roleTxt = (!mine && !cont && m.role && ROLE_LABEL[m.role]) ? (' · ' + ROLE_LABEL[m.role]) : '';
+      const reacts = (m.reactions && typeof m.reactions === 'object') ? m.reactions : {};
+      const emojis = Object.keys(reacts).filter(e=> Array.isArray(reacts[e]) && reacts[e].length);
+      const rhtml = emojis.length ? `<div class="chat-reacts">${emojis.map(e=>{
+        const uids = reacts[e];
+        return `<button type="button" class="chat-react-chip ${uids.includes(uid) ? 'me' : ''}" data-id="${escapeHtml(m.id)}" data-emoji="${escapeHtml(e)}" title="اضغط لو عايز تشيل أو تضيف الريأكشن">${escapeHtml(e)}${uids.length > 1 ? ('<span>' + uids.length + '</span>') : ''}</button>`;
+      }).join('')}</div>` : '';
+      const rt = (m.replyTo && m.replyTo.text) ? `<button type="button" class="chat-quote" data-goto="${escapeHtml(m.replyTo.id || '')}" title="اضغط للرجوع للرسالة الأصلية"><b style="color:${chatColorFor(m.replyTo.name || '')}">${escapeHtml(m.replyTo.name || '—')}</b><span>${escapeHtml(chatSnippet(m.replyTo.text, 160))}</span></button>` : '';
       html += `<div class="chat-row ${mine ? 'mine' : ''} ${cont ? 'cont' : ''}" data-id="${escapeHtml(m.id)}">
         ${mine ? '' : `<div class="chat-av" style="background:${col}">${escapeHtml(String(nm).trim().charAt(0) || '?')}</div>`}
-        <div class="chat-bubble">
+        <div class="chat-bubble ${emojis.length ? 'has-reacts' : ''}">
           ${(!mine && !cont) ? `<div class="chat-sender" style="color:${col}">${escapeHtml(nm)}${roleTxt}</div>` : ''}
+          ${rt}
           <div class="chat-text">${escapeHtml(m.text || '')}</div>
+          ${rhtml}
           <span class="chat-foot">${escapeHtml(hhmm)}${mine ? '<span class="chat-tick" title="اتبعتت">✓</span>' : ''}</span>
-          ${canDel ? `<button type="button" class="chat-del" data-id="${escapeHtml(m.id)}" aria-label="مسح الرسالة">✕</button>` : ''}
+          <span class="chat-acts">
+            <button type="button" class="chat-act react" data-id="${escapeHtml(m.id)}" aria-label="ريأكشن" title="ريأكشن">😊</button>
+            <button type="button" class="chat-act reply" data-id="${escapeHtml(m.id)}" aria-label="رد" title="رد">↩</button>
+            ${canDel ? `<button type="button" class="chat-act del chat-del" data-id="${escapeHtml(m.id)}" aria-label="مسح الرسالة" title="مسح">✕</button>` : ''}
+          </span>
         </div>
       </div>`;
       prev = { uid: m.uid, ts };
     });
     box.innerHTML = html;
     box.querySelectorAll('.chat-del').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatDelete(b.dataset.id); }));
+    box.querySelectorAll('.chat-act.react').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatPickReact(b.dataset.id); }));
+    box.querySelectorAll('.chat-act.reply').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatSetReply(b.dataset.id); }));
+    box.querySelectorAll('.chat-react-chip').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatReact(b.dataset.id, b.dataset.emoji); }));
+    box.querySelectorAll('.chat-quote').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatScrollToMsg(b.dataset.goto); }));
+    box.querySelectorAll('.chat-row').forEach(r=> r.addEventListener('dblclick', e=>{
+      if(e.target && e.target.closest && e.target.closest('button')) return;
+      chatReact(r.dataset.id, '❤️');
+    }));
     if(nearBottom) box.scrollTop = box.scrollHeight;
   }
   function dzStartChat(){
@@ -9779,6 +9899,7 @@ window.__firestoreClinicId = '';
   function dzStopChat(){
     if(dzChatUnsub){ try{ dzChatUnsub(); }catch(e){} dzChatUnsub = null; }
     chatMsgs = [];
+    try{ chatClearReply(); }catch(e){}
     try{ renderChat(); renderChatBadge(); }catch(e){}
   }
   async function chatSend(){
@@ -9790,10 +9911,12 @@ window.__firestoreClinicId = '';
     const blk = govWriteBlocked('chat'); if(blk){ toast(blk); return; }
     const uid = currentUser.uid || currentUser.id;
     const id = genId();
+    const rt = chatReplyTo;
     const rec = { id, uid, name: currentUser.name || '', role: currentUser.role || '', text: text.slice(0, 1000), ts: Date.now(), at: new Date().toISOString() };
+    if(rt) rec.replyTo = { id: rt.id, name: rt.name, text: chatSnippet(rt.text, 200) };
     inp.value = '';
     inp.style.height = '';
-    try{ await clinicRef().collection('chat').doc(id).set(rec); }
+    try{ await clinicRef().collection('chat').doc(id).set(rec); if(rt) chatClearReply(); }
     catch(e){ console.error('chat send', e); inp.value = text; toast('الرسالة ما اتبعتتش — راجع النت أو قواعد الأمان'); }
   }
   async function chatDelete(id){
@@ -9830,6 +9953,7 @@ window.__firestoreClinicId = '';
         const b = document.createElement('button');
         b.type = 'button'; b.textContent = em; b.setAttribute('aria-label', 'إضافة إيموجي');
         b.addEventListener('click', ()=>{
+          if(chatReactTarget){ const rid = chatReactTarget; chatReactTarget = null; chatCloseEmojiRow(); chatReact(rid, em); return; }
           if(!inp) return;
           const at = inp.selectionStart != null ? inp.selectionStart : inp.value.length;
           inp.value = inp.value.slice(0, at) + em + inp.value.slice(at);
@@ -9846,6 +9970,8 @@ window.__firestoreClinicId = '';
         if(box) box.scrollTop = box.scrollHeight;
       });
     }
+    const replyCancel = document.getElementById('chatReplyCancel');
+    if(replyCancel) replyCancel.addEventListener('click', ()=>{ chatClearReply(); const i2 = document.getElementById('chatInput'); if(i2) i2.focus(); });
     document.addEventListener('visibilitychange', ()=>{
       if(document.visibilityState === 'visible' && currentUser && activeViewName() === 'chat') chatMarkSeen();
     });
