@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="20261228-1020">
+  <meta name="app-build" content="20261228-1145">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -1873,6 +1873,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
             <div class="chat-head-title" id="chatHeadTitle">شات الفريق</div>
             <div class="chat-head-sub" id="chatHeadSub">رسايل بين فريق العيادة</div>
           </div>
+          <button type="button" class="chat-people-btn" id="chatPrivBtn" aria-label="إخفاء نص الرسايل في الإشعارات" title="إخفاء نص الرسايل في الإشعارات">👁</button>
           <button type="button" class="chat-people-btn" id="chatPushBtn" aria-label="إشعارات والتطبيق مقفول" title="إشعارات والتطبيق مقفول">🔕</button>
           <button type="button" class="chat-people-btn" id="chatPeopleBtn" aria-label="اختيار المحادثة">👥 المحادثات</button>
         </div>
@@ -10340,12 +10341,22 @@ window.__firestoreClinicId = '';
     chatMsgs.forEach(m=>{ if(m && m.to === me && m.uid !== me && !peers[m.uid]){ peers[m.uid] = 1; n += chatUnreadDm(m.uid); } });
     return n;
   }
+  function dzSetAppBadge(n){
+    try{
+      if(typeof navigator === 'undefined') return;
+      n = Math.max(0, Number(n) || 0);
+      if(n > 0){ if(navigator.setAppBadge){ const p = navigator.setAppBadge(n); if(p && p.catch) p.catch(()=>{}); } }
+      else if(navigator.clearAppBadge){ const p = navigator.clearAppBadge(); if(p && p.catch) p.catch(()=>{}); }
+    }catch(e){}
+  }
   function renderChatBadge(){
     const badge = document.getElementById('chatBadge');
-    if(!badge || !currentUser) return;
+    if(!badge || !currentUser){ dzSetAppBadge(0); return; }
+    if(!allowedTabs().includes('chat')){ badge.style.display = 'none'; dzSetAppBadge(0); return; }
     const unread = chatUnreadTotal();
     badge.style.display = unread ? 'flex' : 'none';
     badge.textContent = unread > 99 ? '99+' : unread;
+    dzSetAppBadge(unread);
   }
   function chatPeopleList(){
     const me = chatMeUid();
@@ -10737,6 +10748,13 @@ window.__firestoreClinicId = '';
     if(replyCancel) replyCancel.addEventListener('click', ()=>{ chatClearReply(); const i2 = document.getElementById('chatInput'); if(i2) i2.focus(); });
     const pushBtn = document.getElementById('chatPushBtn');
     if(pushBtn) pushBtn.addEventListener('click', ()=> dzPushToggle());
+    const privBtn = document.getElementById('chatPrivBtn');
+    if(privBtn) privBtn.addEventListener('click', ()=>{
+      const next = !dzPushHideText();
+      dzPushSetHideText(next);
+      toast(next ? 'نص الرسايل هيتخفي في الإشعارات' : 'نص الرسايل هيظهر في الإشعارات');
+    });
+    try{ dzPushRenderPriv(); }catch(e){}
     const peopleBtn = document.getElementById('chatPeopleBtn');
     if(peopleBtn) peopleBtn.addEventListener('click', ()=> chatTogglePeople());
     const backBtn = document.getElementById('chatBackBtn');
@@ -10764,6 +10782,7 @@ window.__firestoreClinicId = '';
   function dzStopCollab(){
     try{ dzStopPresence(); }catch(e){}
     try{ dzStopChat(); }catch(e){}
+    try{ dzSetAppBadge(0); }catch(e){}
     if(dzNotifTimer){ clearInterval(dzNotifTimer); dzNotifTimer = null; }
   }
 
@@ -10774,6 +10793,20 @@ window.__firestoreClinicId = '';
     return !!(typeof navigator !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined');
   }
   function dzPushWorkerBase(){ return String(DZ_PUSH_WORKER || '').replace(/\/+$/, ''); }
+  function dzPushHideText(){ try{ return localStorage.getItem('dz_push_hidetext') === '1'; }catch(e){ return false; } }
+  function dzPushRenderPriv(){
+    const b = document.getElementById('chatPrivBtn');
+    if(!b) return;
+    const hide = dzPushHideText();
+    b.textContent = hide ? '🙈' : '👁';
+    b.classList.toggle('on', hide);
+    const tip = hide ? 'نص الرسايل مخفي في الإشعارات — اضغط لإظهاره' : 'نص الرسايل ظاهر في الإشعارات — اضغط لإخفائه';
+    b.title = tip; b.setAttribute('aria-label', tip);
+  }
+  function dzPushSetHideText(v){
+    try{ localStorage.setItem('dz_push_hidetext', v ? '1' : '0'); }catch(e){}
+    dzPushRenderPriv();
+  }
   function dzPushDeviceId(){
     let id = '';
     try{ id = localStorage.getItem('dz_push_dev') || ''; }catch(e){}
@@ -10889,9 +10922,12 @@ window.__firestoreClinicId = '';
     if(sub) await dzPushDisable(); else await dzPushEnable();
   }
   async function renderPushUi(){
+    const pb = document.getElementById('chatPrivBtn');
     const b = document.getElementById('chatPushBtn');
+    const show = !!(currentUser && currentUser.role !== 'lab' && allowedTabs().includes('chat'));
+    if(pb){ pb.style.display = show ? '' : 'none'; if(show) dzPushRenderPriv(); }
     if(!b) return;
-    if(!currentUser || currentUser.role === 'lab' || !allowedTabs().includes('chat')){ b.style.display = 'none'; return; }
+    if(!show){ b.style.display = 'none'; return; }
     b.style.display = '';
     let on = false;
     try{ on = !!(await dzPushCurrentSub()); }catch(e){}
@@ -10940,9 +10976,14 @@ window.__firestoreClinicId = '';
       const subs = await dzPushRecipients(rec.uid || chatMeUid(), target || null);
       if(!subs.length) return;
       const nm = rec.name || '—';
-      const payload = target
-        ? { title: '💬 رسالة خاصة من ' + nm, body: chatSnippet(rec.text || '', 140), tag: 'dz-dm-' + (rec.uid || ''), url: './?open=chat&dm=' + encodeURIComponent(rec.uid || '') + '&dmName=' + encodeURIComponent(nm) }
-        : { title: '💬 شات الفريق — ' + nm, body: chatSnippet(rec.text || '', 140), tag: 'dz-team', url: './?open=chat' };
+      const hide = dzPushHideText();
+      const url = target ? ('./?open=chat&dm=' + encodeURIComponent(rec.uid || '') + '&dmName=' + encodeURIComponent(nm)) : './?open=chat';
+      const tag = target ? ('dz-dm-' + (rec.uid || '')) : 'dz-team';
+      const payload = hide
+        ? { title: target ? '💬 Dental Zone — رسالة خاصة' : '💬 Dental Zone — رسالة جديدة', body: 'افتح التطبيق عشان تقرا الرسالة', tag: tag, url: url }
+        : (target
+          ? { title: '💬 رسالة خاصة من ' + nm, body: chatSnippet(rec.text || '', 140), tag: tag, url: url }
+          : { title: '💬 شات الفريق — ' + nm, body: chatSnippet(rec.text || '', 140), tag: tag, url: url });
       payload.subs = subs;
       await dzPushSend(payload);
     }catch(e){ console.warn('push chat', e); }
@@ -10952,7 +10993,10 @@ window.__firestoreClinicId = '';
       if(!dzPushWorkerBase() || !currentUser || !item || !item.text) return;
       const subs = await dzPushRecipients(chatMeUid(), null);
       if(!subs.length) return;
-      await dzPushSend({ title: '📌 تعليمات جديدة من الإدارة', body: chatSnippet(item.text, 160), tag: 'dz-instr', url: './?open=dash', subs });
+      const hide = dzPushHideText();
+      await dzPushSend(hide
+        ? { title: '📌 Dental Zone', body: 'فيه تعليمات جديدة — افتح التطبيق', tag: 'dz-instr', url: './?open=dash', subs }
+        : { title: '📌 تعليمات جديدة من الإدارة', body: chatSnippet(item.text, 160), tag: 'dz-instr', url: './?open=dash', subs });
     }catch(e){ console.warn('push instr', e); }
   }
   let dzOpenBound = false;

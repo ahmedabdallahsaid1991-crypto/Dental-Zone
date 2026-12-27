@@ -114,10 +114,20 @@ self.addEventListener('push', function (e) {
     badge: './favicon-32.png',
     dir: 'rtl',
     lang: 'ar',
+    vibrate: [180, 80, 180],
     data: { url: data.url || './' }
   };
-  if (data.tag) opts.tag = String(data.tag);
-  e.waitUntil(self.registration.showNotification(title, opts));
+  if (data.tag) { opts.tag = String(data.tag); opts.renotify = true; }
+  e.waitUntil((async function () {
+    try { await self.registration.showNotification(title, opts); } catch (err) {}
+    try {
+      if (self.navigator && self.navigator.setAppBadge) {
+        var n = Number(data.badge || 0);
+        if (n > 0) await self.navigator.setAppBadge(n);
+        else await self.navigator.setAppBadge();
+      }
+    } catch (err) {}
+  })());
 });
 
 self.addEventListener('notificationclick', function (e) {
