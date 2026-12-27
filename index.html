@@ -1,9 +1,55 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="20261228-0430">
+  <meta name="app-build" content="20261228-0500">
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<script>
+/* ===== منع تكبير/تصغير التطبيق نفسه =====
+   التطبيق بيملأ شاشة الجهاز على أي مقاس. الزووم مسموح بس جوه العارضات اللي عليها data-dz-zoomable
+   (فاتورة المعمل وصورها). */
+(function () {
+  function zoomable(t) {
+    try { return !!(t && t.closest && t.closest('[data-dz-zoomable]')); } catch (e) { return false; }
+  }
+  function stop(ev) {
+    try { ev.preventDefault(); } catch (e) {}
+    return false;
+  }
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) {
+    document.addEventListener(n, stop, { passive: false });
+  });
+  document.addEventListener('touchstart', function (ev) {
+    if (ev.touches && ev.touches.length > 1 && !zoomable(ev.target)) stop(ev);
+  }, { passive: false });
+  document.addEventListener('touchmove', function (ev) {
+    if (ev.touches && ev.touches.length > 1 && !zoomable(ev.target)) stop(ev);
+  }, { passive: false });
+  document.addEventListener('dblclick', stop, { passive: false });
+  window.addEventListener('wheel', function (ev) {
+    if (ev.ctrlKey && !zoomable(ev.target)) stop(ev);
+  }, { passive: false });
+  window.addEventListener('keydown', function (ev) {
+    if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+    var k = ev.key || '';
+    if (k === '+' || k === '-' || k === '=' || k === '_' || k === '0') stop(ev);
+  }, { passive: false });
+  /* iOS بيكبّر الصفحة لوحده لما حقل خطه أصغر من 16px — نرفعه وقت الكتابة */
+  document.addEventListener('focusin', function (ev) {
+    var el = ev.target;
+    if (!el || !el.tagName) return;
+    var tag = el.tagName.toLowerCase();
+    if (tag !== 'input' && tag !== 'select' && tag !== 'textarea') return;
+    if (tag === 'input') {
+      var ty = (el.type || 'text').toLowerCase();
+      if (ty === 'checkbox' || ty === 'radio' || ty === 'range' || ty === 'color' || ty === 'hidden' || ty === 'file') return;
+    }
+    try {
+      if (parseFloat(getComputedStyle(el).fontSize) < 16) el.style.fontSize = '16px';
+    } catch (e) {}
+  });
+})();
+</script>
 <meta name="theme-color" content="#070707">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -562,9 +608,40 @@
 .gov-pp-box{background:var(--card);border:1px solid var(--line);border-radius:14px;width:100%;max-width:720px;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;}
 .gov-pp-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line);font-weight:900;font-size:13.5px;color:var(--gold);}
 .gov-pp-head button{background:transparent;border:none;color:var(--ink);font-size:16px;cursor:pointer;min-width:44px;min-height:44px;}
-.gov-pp-body{overflow:auto;padding:14px;background:#fff;color:#111;}
+.gov-pp-body{overflow:auto;padding:14px;background:#fff;color:#111;overscroll-behavior:contain;}
 .gov-pp-foot{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--line);}
 .gov-pp-foot button{min-height:44px;}
+/* الزووم في معاينة الطباعة (فاتورة المعمل) */
+.gov-pp-zoom{display:none;align-items:center;justify-content:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--card);}
+.gov-pp-zoom.show{display:flex;}
+.gov-pp-zoom button{min-width:44px;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-family:inherit;font-size:15px;font-weight:800;cursor:pointer;padding:0 12px;}
+.gov-pp-zoom span{min-width:56px;text-align:center;font-size:12.5px;font-weight:700;color:var(--ink-soft);direction:ltr;}
+#govPpZoom{transform-origin:top right;}
+/* شكل الإيصال والفاتورة على الشاشة جوه المعاينة (زي الطباعة) */
+.gov-pp-body .print-app-name{font-size:11px;font-weight:700;text-align:center;color:#888;letter-spacing:1px;text-transform:uppercase;}
+.gov-pp-body .receipt-clinic{font-size:20px;font-weight:900;text-align:center;}
+.gov-pp-body .receipt-sub{text-align:center;font-size:12px;color:#555;margin-bottom:16px;}
+.gov-pp-body .receipt-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #ddd;font-size:13px;}
+.gov-pp-body .receipt-row span{min-width:0;}
+.gov-pp-body .receipt-row b{font-weight:700;text-align:left;flex:none;}
+.gov-pp-body .receipt-row.total{font-weight:900;font-size:15px;border-top:2px solid #000;border-bottom:none;margin-top:8px;padding-top:10px;}
+.gov-pp-body .receipt-divider{border-top:1px dashed #999;margin:10px 0;}
+.gov-pp-body .receipt-footer{text-align:center;margin-top:24px;font-size:12px;color:#555;}
+.gov-pp-body .print-dev-credit{text-align:center;margin-top:6px;font-size:10.5px;color:#999;}
+.gov-pp-body .print-table{width:100%;border-collapse:collapse;font-size:11px;margin:8px 0 12px;}
+.gov-pp-body .print-table th,.gov-pp-body .print-table td{border:1px solid #bbb;padding:4px 6px;text-align:right;}
+.gov-pp-body .print-table thead th{background:#eee;}
+/* عارض الصور بزووم (فواتير المعمل) */
+#dzImgViewer{display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.96);flex-direction:column;touch-action:none;}
+#dzImgViewer.show{display:flex;}
+.dz-zoom-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:#0b0a08;border-bottom:1px solid var(--line);flex-wrap:wrap;}
+.dz-zoom-name{font-size:12.5px;font-weight:700;color:var(--gold);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;}
+.dz-zoom-ctl{display:flex;align-items:center;gap:6px;flex:none;}
+.dz-zoom-ctl button{min-width:44px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-family:inherit;font-size:16px;font-weight:800;cursor:pointer;padding:0 10px;}
+.dz-zoom-pct{min-width:52px;text-align:center;font-size:12px;font-weight:700;color:var(--ink-soft);direction:ltr;}
+.dz-zoom-stage{flex:1;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;touch-action:none;}
+.dz-zoom-stage img{max-width:100%;max-height:100%;transform-origin:center center;will-change:transform;user-select:none;-webkit-user-drag:none;transition:transform .1s ease-out;}
+.dz-zoom-stage.dz-dragging img{transition:none;}
 
 
 #diarySummary{margin-top:8px;font-size:12px;line-height:1.9;}
@@ -576,8 +653,14 @@
    تكيّف مع المقاسات فقط — نفس التصميم الحالي بالحرف.
    ========================================================================== */
 html,body{overflow-x:hidden;}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
+html,body{touch-action:pan-x pan-y;}
 img,canvas,table{max-width:100%;}
 #app{width:100%;}
+@media (max-width:767px){
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=hidden]):not([type=file]),
+  select,textarea{font-size:16px !important;}
+}
 
 @media (min-width:768px){
   #app{max-width:900px;}
@@ -4051,7 +4134,7 @@ window.__firestoreClinicId = '';
     const rows = work.map(w=>`
       <div class="receipt-row"><span>${escapeHtml(w.date)} — ${escapeHtml(w.itemName)}${w.patient?(' ('+escapeHtml(w.patient)+')'):''}${(doctorFilter==='__all__' && w.doctor)?(' — د. '+escapeHtml(w.doctor)):''}</span><b>${w.qty} × ${fmt(w.unitPrice)} = ${fmt(w.total)}</b></div>
     `).join('');
-    document.getElementById('printReceiptContent').innerHTML = `
+    const html = `
       ${printHeaderHtml('فاتورة معمل: ' + lab.name)}
       <div class="receipt-row"><span>الفترة</span><b>${escapeHtml(periodText)}</b></div>
       <div class="receipt-row"><span>الطبيب</span><b>${escapeHtml(doctorText)}</b></div>
@@ -4064,7 +4147,7 @@ window.__firestoreClinicId = '';
         <div class="receipt-row total"><span>الرصيد المتبقي للمعمل (تراكمي)</span><b>${fmt(labDue(labId)-labPaidTotal(labId))} ج.م</b></div>` : ''}
       ${printFooterHtml('تاريخ الطباعة: ' + govToday())}
     `;
-    window.print();
+    govShowPrintPreview(html, { zoom:true });   // معاينة بزووم الأول — الطباعة من زرار «طباعة»
   }
 
   // ---------- Doctor payroll ----------
@@ -5072,7 +5155,7 @@ window.__firestoreClinicId = '';
               <div class="attach-item">
                 ${a.mime && a.mime.startsWith('image/') ? `<img src="${a.dataUrl}" class="attach-thumb">` : `<div class="attach-icon">📄</div>`}
                 <div class="attach-name">${escapeHtml(a.name)}</div>
-                <a href="${a.dataUrl}" target="_blank" class="attach-view">عرض</a>
+                ${a.mime && a.mime.startsWith('image/') ? `<a href="${a.dataUrl}" class="attach-view" data-img="1" data-name="${escapeHtml(a.name||'')}">عرض</a>` : `<a href="${a.dataUrl}" target="_blank" class="attach-view">عرض</a>`}
                 <button class="row-del attach-del" data-lid="${lab.id}" data-id="${a.id}">✕</button>
               </div>
             `).join('') || '<div class="empty-note">لا يوجد مرفقات بعد</div>'}
@@ -5081,6 +5164,10 @@ window.__firestoreClinicId = '';
       }
     });
 
+    box.querySelectorAll('a.attach-view[data-img="1"]').forEach(a=>a.addEventListener('click', ev=>{
+      ev.preventDefault();
+      openDzImageViewer(a.getAttribute('href'), a.dataset.name || 'فاتورة المعمل');
+    }));
     box.querySelectorAll('.lab-work-month').forEach(sel=>sel.addEventListener('change', ()=>{
       labViewMonth[sel.dataset.lid] = sel.value;
       renderLabs();
@@ -7390,6 +7477,116 @@ window.__firestoreClinicId = '';
     const btn = document.getElementById('photoModalClose'); if(btn) btn.addEventListener('click', close);
     modal.addEventListener('click', ev=>{ if(ev.target === modal) close(); });
   }
+  // ---------- عارض صور بزووم (فواتير المعمل) ----------
+  const dzImgView = { bound:false, scale:1, tx:0, ty:0, pinch:null, drag:null, moved:false, lastTap:0 };
+  function dzImgApply(){
+    const img = document.getElementById('dzImgViewerImg');
+    const pct = document.getElementById('dzZoomPct');
+    if(!img) return;
+    if(dzImgView.scale <= 1.001){ dzImgView.scale = 1; dzImgView.tx = 0; dzImgView.ty = 0; }
+    img.style.transform = 'translate(' + dzImgView.tx + 'px,' + dzImgView.ty + 'px) scale(' + dzImgView.scale + ')';
+    if(pct) pct.textContent = Math.round(dzImgView.scale * 100) + '%';
+  }
+  function dzImgSetScale(s){
+    dzImgView.scale = Math.max(1, Math.min(5, s));
+    if(dzImgView.scale <= 1.001){ dzImgView.scale = 1; dzImgView.tx = 0; dzImgView.ty = 0; }
+    dzImgApply();
+  }
+  function openDzImageViewer(src, name){
+    const modal = document.getElementById('dzImgViewer');
+    const img = document.getElementById('dzImgViewerImg');
+    if(!modal || !img || !src) return;
+    const nm = document.getElementById('dzImgViewerName');
+    if(nm) nm.textContent = name || '';
+    dzImgView.scale = 1; dzImgView.tx = 0; dzImgView.ty = 0;
+    img.removeAttribute('src');
+    img.src = src;
+    modal.classList.add('show');
+    dzImgApply();
+  }
+  function closeDzImageViewer(){
+    const modal = document.getElementById('dzImgViewer');
+    const img = document.getElementById('dzImgViewerImg');
+    if(modal) modal.classList.remove('show');
+    if(img) img.removeAttribute('src');
+  }
+  function bindDzImgViewer(){
+    const modal = document.getElementById('dzImgViewer');
+    if(!modal || dzImgView.bound) return;
+    dzImgView.bound = true;
+    const stage = document.getElementById('dzImgStage');
+    document.getElementById('dzImgViewerClose').addEventListener('click', closeDzImageViewer);
+    document.getElementById('dzZoomIn').addEventListener('click', ()=> dzImgSetScale(dzImgView.scale * 1.25));
+    document.getElementById('dzZoomOut').addEventListener('click', ()=> dzImgSetScale(dzImgView.scale / 1.25));
+    document.getElementById('dzZoomReset').addEventListener('click', ()=> dzImgSetScale(1));
+    const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    stage.addEventListener('touchstart', ev=>{
+      if(ev.touches.length === 2){
+        dzImgView.pinch = { d: dist(ev.touches) || 1, s: dzImgView.scale };
+        dzImgView.drag = null; dzImgView.moved = true;
+        ev.preventDefault(); return;
+      }
+      if(ev.touches.length === 1){
+        const t = ev.touches[0];
+        dzImgView.drag = { x: t.clientX, y: t.clientY, tx: dzImgView.tx, ty: dzImgView.ty };
+        dzImgView.moved = false;
+        ev.preventDefault();
+      }
+    }, { passive:false });
+    stage.addEventListener('touchmove', ev=>{
+      if(dzImgView.pinch && ev.touches.length === 2){
+        ev.preventDefault();
+        dzImgView.scale = Math.max(1, Math.min(5, dzImgView.pinch.s * (dist(ev.touches) / dzImgView.pinch.d)));
+        if(dzImgView.scale <= 1.001){ dzImgView.scale = 1; dzImgView.tx = 0; dzImgView.ty = 0; }
+        dzImgApply(); return;
+      }
+      if(dzImgView.drag && ev.touches.length === 1 && dzImgView.scale > 1.001){
+        ev.preventDefault();
+        const t = ev.touches[0];
+        const dx = t.clientX - dzImgView.drag.x, dy = t.clientY - dzImgView.drag.y;
+        if(Math.abs(dx) + Math.abs(dy) > 6) dzImgView.moved = true;
+        dzImgView.tx = dzImgView.drag.tx + dx; dzImgView.ty = dzImgView.drag.ty + dy;
+        stage.classList.add('dz-dragging');
+        dzImgApply();
+      }
+    }, { passive:false });
+    const tEnd = ev=>{
+      if(ev.touches.length < 2) dzImgView.pinch = null;
+      if(ev.touches.length === 1 && dzImgView.drag){
+        const t = ev.touches[0];
+        dzImgView.drag = { x: t.clientX, y: t.clientY, tx: dzImgView.tx, ty: dzImgView.ty };
+        return;
+      }
+      if(ev.touches.length === 0){
+        const wasDrag = !!dzImgView.drag;
+        dzImgView.drag = null;
+        stage.classList.remove('dz-dragging');
+        if(!dzImgView.moved && wasDrag){
+          const now = Date.now();
+          if(now - dzImgView.lastTap < 320){ dzImgSetScale(dzImgView.scale > 1.001 ? 1 : 2); dzImgView.lastTap = 0; }
+          else dzImgView.lastTap = now;
+        }
+      }
+    };
+    stage.addEventListener('touchend', tEnd);
+    stage.addEventListener('touchcancel', tEnd);
+    stage.addEventListener('mousedown', ev=>{
+      if(dzImgView.scale <= 1.001) return;
+      ev.preventDefault();
+      const start = { x: ev.clientX, y: ev.clientY, tx: dzImgView.tx, ty: dzImgView.ty };
+      stage.classList.add('dz-dragging');
+      const mm = e2=>{ dzImgView.tx = start.tx + (e2.clientX - start.x); dzImgView.ty = start.ty + (e2.clientY - start.y); dzImgApply(); };
+      const mu = ()=>{ stage.classList.remove('dz-dragging'); window.removeEventListener('mousemove', mm); window.removeEventListener('mouseup', mu); };
+      window.addEventListener('mousemove', mm); window.addEventListener('mouseup', mu);
+    });
+    stage.addEventListener('wheel', ev=>{
+      ev.preventDefault();
+      dzImgSetScale(dzImgView.scale * (ev.deltaY < 0 ? 1.15 : 1 / 1.15));
+    }, { passive:false });
+    modal.addEventListener('click', ev=>{ if(ev.target === modal || ev.target === stage) closeDzImageViewer(); });
+    const img = document.getElementById('dzImgViewerImg');
+    if(img) img.addEventListener('error', ()=>{ const nm = document.getElementById('dzImgViewerName'); if(nm) nm.textContent = 'تعذر عرض الصورة'; });
+  }
   // ---------- /صورة الإيصال ----------
 
   document.getElementById('ocrPickBtn').addEventListener('click', ()=> document.getElementById('ocrFile').click());
@@ -7505,6 +7702,7 @@ window.__firestoreClinicId = '';
   // الأزرار دي في آخر الصفحة (بعد السكريبت)، فبنربطها بعد ما الصفحة تخلص تحميل
   if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded', bindOcrCam); } else { bindOcrCam(); }
   if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded', bindPhotoModal); } else { bindPhotoModal(); }
+  if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded', bindDzImgViewer); } else { bindDzImgViewer(); }
   // ---------- /كاميرا الإيصال ----------
   // ---------- Treatment plans ----------
   let currentPlanPatientId = null;
@@ -10968,7 +11166,26 @@ window.__firestoreClinicId = '';
   }
 
   // ---------- معاينة قبل الطباعة ----------
-  function govShowPrintPreview(html){
+  let govPpZoomVal = 1;
+  let govPpZoomable = false;
+  const GOV_PP_ZOOM_MIN = 1, GOV_PP_ZOOM_MAX = 2.5;
+  function govPpApplyZoom(v){
+    govPpZoomVal = Math.max(GOV_PP_ZOOM_MIN, Math.min(GOV_PP_ZOOM_MAX, v));
+    const box = document.getElementById('govPpZoom');
+    const pct = document.getElementById('govPpZoomPct');
+    if(!box) return;
+    if('zoom' in document.documentElement.style){
+      box.style.zoom = String(govPpZoomVal);
+      box.style.transform = '';
+      box.style.width = '';
+    } else {
+      box.style.transformOrigin = 'top right';
+      box.style.transform = 'scale(' + govPpZoomVal + ')';
+      box.style.width = (100 / govPpZoomVal) + '%';
+    }
+    if(pct) pct.textContent = Math.round(govPpZoomVal * 100) + '%';
+  }
+  function govShowPrintPreview(html, opts){
     let m = document.getElementById('govPrintPreview');
     if(!m){
       m = document.createElement('div');
@@ -10979,7 +11196,13 @@ window.__firestoreClinicId = '';
             <span>معاينة قبل الطباعة</span>
             <button type="button" id="govPpClose" aria-label="إغلاق">✕</button>
           </div>
-          <div class="gov-pp-body" id="govPpBody"></div>
+          <div class="gov-pp-zoom" id="govPpZoomBar">
+            <button type="button" id="govPpZoomOut" aria-label="تصغير">−</button>
+            <span id="govPpZoomPct">100%</span>
+            <button type="button" id="govPpZoomIn" aria-label="تكبير">+</button>
+            <button type="button" id="govPpZoomReset">إعادة الضبط</button>
+          </div>
+          <div class="gov-pp-body" id="govPpBody" data-dz-zoomable="1"><div id="govPpZoom"></div></div>
           <div class="gov-pp-foot">
             <button type="button" class="btn-mini gold" id="govPpPrint" style="flex:1;">🖨 طباعة</button>
             <button type="button" class="btn-mini" id="govPpClose2" style="flex:1;">إغلاق</button>
@@ -10991,14 +11214,40 @@ window.__firestoreClinicId = '';
       m.querySelector('#govPpClose2').addEventListener('click', close);
       m.addEventListener('click', ev=>{ if(ev.target===m) close(); });
       m.querySelector('#govPpPrint').addEventListener('click', ()=>{
-        const body = document.getElementById('govPpBody').innerHTML;
+        const body = document.getElementById('govPpZoom').innerHTML;
         close();
         printHtmlDoc(body);
       });
+      m.querySelector('#govPpZoomIn').addEventListener('click', ()=> govPpApplyZoom(govPpZoomVal + 0.25));
+      m.querySelector('#govPpZoomOut').addEventListener('click', ()=> govPpApplyZoom(govPpZoomVal - 0.25));
+      m.querySelector('#govPpZoomReset').addEventListener('click', ()=> govPpApplyZoom(1));
+      /* تكبير بالإصبعين جوه المعاينة */
+      const bodyEl = m.querySelector('#govPpBody');
+      let pinch = null;
+      const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+      bodyEl.addEventListener('touchstart', ev=>{
+        if(!govPpZoomable || !ev.touches || ev.touches.length !== 2) return;
+        pinch = { d: dist(ev.touches) || 1, s: govPpZoomVal };
+        ev.preventDefault();
+      }, { passive:false });
+      bodyEl.addEventListener('touchmove', ev=>{
+        if(!pinch || !ev.touches || ev.touches.length !== 2) return;
+        ev.preventDefault();
+        govPpApplyZoom(pinch.s * (dist(ev.touches) / pinch.d));
+      }, { passive:false });
+      const endPinch = ev=>{ if(!ev.touches || ev.touches.length < 2) pinch = null; };
+      bodyEl.addEventListener('touchend', endPinch);
+      bodyEl.addEventListener('touchcancel', endPinch);
     }
-    document.getElementById('govPpBody').innerHTML = html;
+    govPpZoomable = !!(opts && opts.zoom);
+    const bar = document.getElementById('govPpZoomBar');
+    if(bar) bar.classList.toggle('show', govPpZoomable);
+    document.getElementById('govPpZoom').innerHTML = html;
+    govPpApplyZoom(1);
     m.classList.add('show');
-    document.getElementById('govPpBody').scrollTop = 0;
+    const body = document.getElementById('govPpBody');
+    body.scrollTop = 0;
+    body.scrollLeft = 0;
   }
   function renderUsers(){
     refreshSecurityStatus();
@@ -11069,6 +11318,21 @@ window.__firestoreClinicId = '';
     <div id="photoModalNote" style="color:#f2ecd9;font-size:13px;text-align:center;"></div>
     <img id="photoModalImg" alt="صورة الإيصال" style="display:none;max-width:100%;max-height:78vh;object-fit:contain;border-radius:10px;background:#000;">
     <button type="button" class="btn-mini gold" id="photoModalClose" style="min-width:120px;">إغلاق</button>
+  </div>
+
+  <!-- عارض صور بزووم (فاتورة المعمل) -->
+  <div id="dzImgViewer" data-dz-zoomable="1" role="dialog" aria-label="عارض صورة بزووم">
+    <div class="dz-zoom-bar">
+      <span id="dzImgViewerName" class="dz-zoom-name"></span>
+      <div class="dz-zoom-ctl">
+        <button type="button" id="dzZoomOut" aria-label="تصغير">−</button>
+        <span id="dzZoomPct" class="dz-zoom-pct">100%</span>
+        <button type="button" id="dzZoomIn" aria-label="تكبير">+</button>
+        <button type="button" id="dzZoomReset">إعادة الضبط</button>
+        <button type="button" id="dzImgViewerClose" aria-label="إغلاق">✕</button>
+      </div>
+    </div>
+    <div id="dzImgStage" class="dz-zoom-stage"><img id="dzImgViewerImg" alt="فاتورة المعمل"></div>
   </div>
 
 <script>
