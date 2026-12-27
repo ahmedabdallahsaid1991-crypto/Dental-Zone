@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="app-build" content="20261227-1900">
+<meta name="app-build" content="20261227-2100">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#070707">
@@ -870,15 +870,41 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 #presenceBar b{color:#b8f5cf;}
 .presence-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#2ea05a;margin-left:4px;box-shadow:0 0 0 3px rgba(46,160,90,.25);}
 .instr-item{padding:10px 12px;border:1px solid rgba(201,169,97,.35);border-radius:12px;background:rgba(201,169,97,.08);margin-bottom:8px;font-size:14px;line-height:1.9;white-space:pre-wrap;}
-#chatList{min-height:220px;max-height:55vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--card);border:1px solid var(--line);border-radius:16px;}
-.chat-msg{max-width:85%;padding:8px 12px;border-radius:14px;background:var(--card-2);border:1px solid var(--line);align-self:flex-start;font-size:13px;line-height:1.7;}
-.chat-msg.mine{align-self:flex-end;background:rgba(201,169,97,.16);border-color:rgba(201,169,97,.4);}
-.chat-meta{font-size:11px;color:var(--ink-soft);margin-bottom:3px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
-.chat-meta b{color:var(--gold);}
-.chat-del{border:none;background:none;color:var(--rose);font-size:11px;cursor:pointer;padding:0 2px;font-family:inherit;}
+#chatWrap{max-width:820px;margin:0 auto;}
+.chat-shell{display:flex;flex-direction:column;background:#0b141a;border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.25);}
+.chat-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:#1f2c34;border-bottom:1px solid rgba(255,255,255,.06);}
+.chat-head-title{font-size:15px;font-weight:700;color:#e9edef;}
+.chat-head-sub{font-size:11.5px;color:#8696a0;margin-top:2px;}
+#chatList{min-height:260px;max-height:58vh;overflow-y:auto;display:flex;flex-direction:column;gap:3px;padding:12px 12px 18px;background-color:#0b141a;background-image:radial-gradient(rgba(255,255,255,.035) 1px, transparent 1px);background-size:22px 22px;scrollbar-color:#374248 transparent;}
+#chatList .empty-note{margin:auto;color:#8696a0;text-align:center;font-size:13px;padding:24px 10px;}
+.chat-day{align-self:center;margin:8px 0 6px;padding:3px 10px;border-radius:8px;background:#182229;color:#8696a0;font-size:11.5px;box-shadow:0 1px 1px rgba(0,0,0,.2);}
+.chat-row{display:flex;align-items:flex-end;gap:6px;max-width:88%;align-self:flex-start;}
+.chat-row.mine{align-self:flex-end;justify-content:flex-end;}
+.chat-av{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:700;color:#0b141a;flex:0 0 28px;margin-bottom:2px;user-select:none;}
+.chat-row.cont .chat-av{visibility:hidden;}
+.chat-bubble{position:relative;background:#202c33;color:#e9edef;padding:6px 10px 18px;border-radius:12px;font-size:13.5px;line-height:1.75;min-width:64px;box-shadow:0 1px 1px rgba(0,0,0,.3);}
+.chat-row:not(.cont) .chat-bubble{border-top-right-radius:4px;}
+.chat-row.mine .chat-bubble{background:#005c4b;}
+.chat-row.mine:not(.cont) .chat-bubble{border-top-right-radius:12px;border-top-left-radius:4px;}
+.chat-sender{font-size:11.5px;font-weight:700;margin-bottom:1px;}
 .chat-text{white-space:pre-wrap;word-break:break-word;}
-#chatCompose{display:flex;gap:8px;margin-top:10px;align-items:flex-end;}
-#chatInput{flex:1;min-height:44px;max-height:130px;resize:vertical;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 12px;font-family:inherit;font-size:14px;}
+.chat-foot{position:absolute;bottom:3px;left:8px;display:flex;gap:4px;align-items:center;font-size:10.5px;color:#8696a0;direction:ltr;}
+.chat-row.mine .chat-foot{color:#9fd8c9;}
+.chat-tick{font-size:11px;line-height:1;}
+.chat-del{position:absolute;top:2px;left:2px;border:none;background:rgba(0,0,0,.35);color:#e9edef;font-size:10px;cursor:pointer;padding:2px 4px;border-radius:6px;font-family:inherit;opacity:.35;line-height:1;}
+.chat-del:hover,.chat-del:focus{opacity:1;color:var(--rose);}
+.chat-emoji-row{display:none;gap:4px;flex-wrap:wrap;padding:6px 10px;background:#1f2c34;border-top:1px solid rgba(255,255,255,.05);}
+.chat-emoji-row.open{display:flex;}
+.chat-emoji-row button{background:#2a3942;border:none;border-radius:10px;font-size:18px;padding:4px 8px;cursor:pointer;line-height:1.3;}
+.chat-compose{display:flex;gap:6px;align-items:flex-end;padding:8px 10px;background:#1f2c34;}
+.chat-ico-btn{width:42px;height:42px;flex:0 0 42px;border:none;border-radius:50%;background:transparent;color:#8696a0;font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+.chat-ico-btn:hover{background:rgba(255,255,255,.06);}
+#chatInput{flex:1;min-height:42px;max-height:130px;resize:none;border-radius:22px;border:1px solid rgba(255,255,255,.07);background:#2a3942;color:#e9edef;padding:10px 14px;font-family:inherit;font-size:14px;line-height:1.6;outline:none;}
+#chatInput::placeholder{color:#8696a0;}
+#chatInput:focus{border-color:rgba(0,168,132,.6);}
+#chatSendBtn{width:46px;height:46px;flex:0 0 46px;border-radius:50%;border:none;background:#00a884;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.35);transition:transform .1s;}
+#chatSendBtn:active{transform:scale(.92);}
+#chatWrap .btn-mini,#chatWrap .stat-sub{font-family:inherit;}
 </style>
 </head>
 <body>
@@ -1705,11 +1731,21 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
       <div class="stat-sub">رسايل بين فريق العيادة — أي حد موجود في التطبيق بيشوفها، وبتظهر فورًا على كل الأجهزة.</div>
     </div>
     <div id="chatWrap">
-      <div id="chatList"></div>
-      <div id="chatErr" class="stat-sub" style="display:none;color:var(--rose);margin-top:8px;"></div>
-      <div id="chatCompose">
-        <textarea id="chatInput" rows="1" placeholder="اكتب رسالة… (Enter للإرسال)" maxlength="1000"></textarea>
-        <button type="button" class="btn-mini gold" id="chatSendBtn">إرسال</button>
+      <div class="chat-shell">
+        <div class="chat-head">
+          <div>
+            <div class="chat-head-title">شات الفريق</div>
+            <div class="chat-head-sub" id="chatHeadSub">رسايل بين فريق العيادة</div>
+          </div>
+        </div>
+        <div id="chatList"></div>
+        <div id="chatErr" class="stat-sub" style="display:none;color:var(--rose);margin:8px 12px;"></div>
+        <div class="chat-emoji-row" id="chatEmoji"></div>
+        <div class="chat-compose" id="chatCompose">
+          <button type="button" class="chat-ico-btn" id="chatEmojiBtn" aria-label="إيموجي">😊</button>
+          <textarea id="chatInput" rows="1" placeholder="اكتب رسالة…" maxlength="1000"></textarea>
+          <button type="button" id="chatSendBtn" aria-label="إرسال"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="transform:scaleX(-1)"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
+        </div>
       </div>
     </div>
   </div>
@@ -9666,25 +9702,57 @@ window.__firestoreClinicId = '';
     badge.style.display = unread ? 'flex' : 'none';
     badge.textContent = unread > 99 ? '99+' : unread;
   }
+  const CHAT_COLORS = ['#e57373','#f06292','#ba68c8','#9575cd','#7986cb','#64b5f6','#4fc3f7','#4dd0e1','#4db6ac','#81c784','#dce775','#ffd54f','#ffb74d','#ff8a65'];
+  function chatColorFor(name){
+    const str = String(name || '—'); let h = 0;
+    for(let i=0;i<str.length;i++) h = (h*31 + str.charCodeAt(i)) >>> 0;
+    return CHAT_COLORS[h % CHAT_COLORS.length];
+  }
+  function chatDayLabel(ts){
+    const d = new Date(ts), now = new Date();
+    const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((day(now) - day(d)) / 86400000);
+    if(diff === 0) return 'اليوم';
+    if(diff === 1) return 'أمس';
+    try{ return d.toLocaleDateString('ar-EG', { day:'numeric', month:'long', year:'numeric' }); }
+    catch(e){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+  }
   function renderChat(){
     const box = document.getElementById('chatList');
     if(!box) return;
+    const sub = document.getElementById('chatHeadSub');
     if(!currentUser){ box.innerHTML = ''; return; }
     const uid = currentUser.uid || currentUser.id;
     const isMgr = currentUser.role === 'manager';
+    if(sub) sub.textContent = chatMsgs.length ? (chatMsgs.length + ' رسالة · رسايل بين فريق العيادة') : 'مفيش رسائل لسه';
     if(!chatMsgs.length){ box.innerHTML = '<div class="empty-note">مفيش رسايل لسه — اكتب أول رسالة لفريق العيادة</div>'; return; }
-    const nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 80;
-    box.innerHTML = chatMsgs.map(m=>{
+    const nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 90;
+    let html = '', lastDay = '', prev = null;
+    chatMsgs.forEach(m=>{
+      const ts = Number(m.ts) || Date.parse(m.at) || Date.now();
+      const day = chatDayLabel(ts);
+      if(day !== lastDay){ html += `<div class="chat-day">${escapeHtml(day)}</div>`; lastDay = day; prev = null; }
       const mine = m.uid === uid;
       const canDel = mine || isMgr;
-      const tm = new Date(Number(m.ts) || m.at || Date.now());
-      const hhmm = isNaN(tm) ? '' : (String(tm.getHours()).padStart(2,'0') + ':' + String(tm.getMinutes()).padStart(2,'0'));
-      return `<div class="chat-msg ${mine ? 'mine' : ''}">
-        <div class="chat-meta">${mine ? '<b>إنت</b>' : `<b>${escapeHtml(m.name || '—')}</b>${m.role && ROLE_LABEL[m.role] ? (' · ' + ROLE_LABEL[m.role]) : ''}`} <span>${escapeHtml(hhmm)}</span>${canDel ? `<button type="button" class="chat-del" data-id="${escapeHtml(m.id)}">✕ مسح</button>` : ''}</div>
-        <div class="chat-text">${escapeHtml(m.text || '')}</div>
+      const cont = !!(prev && prev.uid === m.uid && (ts - prev.ts) < 180000);
+      const tm = new Date(ts);
+      const hhmm = String(tm.getHours()).padStart(2,'0') + ':' + String(tm.getMinutes()).padStart(2,'0');
+      const nm = mine ? 'إنت' : (m.name || '—');
+      const col = mine ? '#7fe0a5' : chatColorFor(m.name || m.uid || '');
+      const roleTxt = (!mine && !cont && m.role && ROLE_LABEL[m.role]) ? (' · ' + ROLE_LABEL[m.role]) : '';
+      html += `<div class="chat-row ${mine ? 'mine' : ''} ${cont ? 'cont' : ''}" data-id="${escapeHtml(m.id)}">
+        ${mine ? '' : `<div class="chat-av" style="background:${col}">${escapeHtml(String(nm).trim().charAt(0) || '?')}</div>`}
+        <div class="chat-bubble">
+          ${(!mine && !cont) ? `<div class="chat-sender" style="color:${col}">${escapeHtml(nm)}${roleTxt}</div>` : ''}
+          <div class="chat-text">${escapeHtml(m.text || '')}</div>
+          <span class="chat-foot">${escapeHtml(hhmm)}${mine ? '<span class="chat-tick" title="اتبعتت">✓</span>' : ''}</span>
+          ${canDel ? `<button type="button" class="chat-del" data-id="${escapeHtml(m.id)}" aria-label="مسح الرسالة">✕</button>` : ''}
+        </div>
       </div>`;
-    }).join('');
-    box.querySelectorAll('.chat-del').forEach(b=> b.addEventListener('click', ()=> chatDelete(b.dataset.id)));
+      prev = { uid: m.uid, ts };
+    });
+    box.innerHTML = html;
+    box.querySelectorAll('.chat-del').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatDelete(b.dataset.id); }));
     if(nearBottom) box.scrollTop = box.scrollHeight;
   }
   function dzStartChat(){
@@ -9699,6 +9767,7 @@ window.__firestoreClinicId = '';
         chatMsgs = arr;
         if(errEl) errEl.style.display = 'none';
         renderChat();
+        { const box = document.getElementById('chatList'); if(box && activeViewName() === 'chat' && document.visibilityState === 'visible' && (box.scrollHeight - box.scrollTop - box.clientHeight) < 140) box.scrollTop = box.scrollHeight; }
         if(activeViewName() === 'chat' && document.visibilityState === 'visible') chatMarkSeen();
         renderChatBadge();
       }, err=>{
@@ -9723,6 +9792,7 @@ window.__firestoreClinicId = '';
     const id = genId();
     const rec = { id, uid, name: currentUser.name || '', role: currentUser.role || '', text: text.slice(0, 1000), ts: Date.now(), at: new Date().toISOString() };
     inp.value = '';
+    inp.style.height = '';
     try{ await clinicRef().collection('chat').doc(id).set(rec); }
     catch(e){ console.error('chat send', e); inp.value = text; toast('الرسالة ما اتبعتتش — راجع النت أو قواعد الأمان'); }
   }
@@ -9735,14 +9805,49 @@ window.__firestoreClinicId = '';
     try{ await clinicRef().collection('chat').doc(id).delete(); }
     catch(e){ toast('تعذر مسح الرسالة'); }
   }
+  function chatAutoGrow(inp){
+    if(!inp) return;
+    inp.style.height = 'auto';
+    inp.style.height = Math.min(inp.scrollHeight || 42, 130) + 'px';
+  }
   function bindChatUi(){
     if(dzChatBound) return;
     dzChatBound = true;
     const btn = document.getElementById('chatSendBtn');
     const inp = document.getElementById('chatInput');
+    const emojiBtn = document.getElementById('chatEmojiBtn');
+    const emojiRow = document.getElementById('chatEmoji');
     if(btn) btn.addEventListener('click', ()=> chatSend());
-    if(inp) inp.addEventListener('keydown', e=>{
-      if(e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); chatSend(); }
+    if(inp){
+      inp.addEventListener('keydown', e=>{
+        if(e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); chatSend(); }
+      });
+      inp.addEventListener('input', ()=> chatAutoGrow(inp));
+    }
+    if(emojiRow && !emojiRow.dataset.ready){
+      emojiRow.dataset.ready = '1';
+      ['😊','😂','👍','🙏','✅','❤️','🔥','👌','😅','🥰','🤝','👍🏻','😉','🙌'].forEach(em=>{
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = em; b.setAttribute('aria-label', 'إضافة إيموجي');
+        b.addEventListener('click', ()=>{
+          if(!inp) return;
+          const at = inp.selectionStart != null ? inp.selectionStart : inp.value.length;
+          inp.value = inp.value.slice(0, at) + em + inp.value.slice(at);
+          try{ inp.focus(); inp.setSelectionRange(at + em.length, at + em.length); }catch(e){}
+          chatAutoGrow(inp);
+        });
+        emojiRow.appendChild(b);
+      });
+    }
+    if(emojiBtn && emojiRow){
+      emojiBtn.addEventListener('click', ()=>{
+        emojiRow.classList.toggle('open');
+        const box = document.getElementById('chatList');
+        if(box) box.scrollTop = box.scrollHeight;
+      });
+    }
+    document.addEventListener('visibilitychange', ()=>{
+      if(document.visibilityState === 'visible' && currentUser && activeViewName() === 'chat') chatMarkSeen();
     });
   }
   function dzCollabAfterPerms(){
