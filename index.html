@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="202612281707">
+  <meta name="app-build" content="202612281800">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -1662,7 +1662,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
       <div class="field" style="margin-bottom:8px;"><select id="repDoctor"><option value="">كل الأطباء</option></select></div>
       <div class="field" id="repTypeWrap" style="margin-bottom:8px;"><select id="repType"></select></div>
     </div>
-    <div class="field" id="repCatWrap" style="margin-bottom:8px;"><select id="repCategory"><option value="">كل التصنيفات</option></select></div>
+    <div class="field" id="repServiceWrap" style="margin-bottom:8px;"><select id="repService"><option value="">كل الخدمات</option></select></div>
     <div class="row2" style="margin-bottom:10px;">
       <button class="btn-mini gold" id="repPrintBtn">🖨 طباعة / حفظ PDF</button>
       <button class="btn-mini" id="repExcelBtn">📤 تصدير Excel</button>
@@ -6715,7 +6715,7 @@ window.__firestoreClinicId = '';
       const isCrown = e.type==='تركيبات';
       reportLinesFor(e).forEach(L=>{
         const category = L.category || catMap[normName(L.name)] || 'غير مصنّف';
-        if(f.category && category!==f.category) return;
+        if(f.service && L.name!==f.service) return;
         const key = L.name + '|' + e.type;
         const r = rowsMap[key] || (rowsMap[key] = { name:L.name, type:e.type, category, count:0, revenue:0, share:0, pct:null });
         const alloc = e.paid * L.w;
@@ -6749,17 +6749,20 @@ window.__firestoreClinicId = '';
       to: document.getElementById('repTo').value || '',
       doctor: document.getElementById('repDoctor').value || '',
       type: document.getElementById('repType').value || '',
-      category: document.getElementById('repCategory').value || ''
+      service: document.getElementById('repService').value || ''
     };
   }
   function populateReportFilters(){
     const dsel = document.getElementById('repDoctor'); const dprev = dsel.value;
     dsel.innerHTML = '<option value="">كل الأطباء</option>' + doctorNames().map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
     dsel.value = doctorNames().includes(dprev) ? dprev : '';
-    const csel = document.getElementById('repCategory'); const cprev = csel.value;
-    const cats = Array.from(new Set(services.map(s=>s.category).filter(Boolean)));
-    csel.innerHTML = '<option value="">كل التصنيفات</option>' + cats.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('') + '<option value="غير مصنّف">غير مصنّف</option>';
-    csel.value = cprev;
+    const ssel = document.getElementById('repService'); const sprev = ssel.value;
+    const svcNames = Array.from(new Set([
+      ...services.map(s=>s.name),
+      ...entries.flatMap(e=>reportLinesFor(e).map(L=>L.name))
+    ].filter(Boolean))).sort((a,b)=>a.localeCompare(b,'ar'));
+    ssel.innerHTML = '<option value="">كل الخدمات</option>' + svcNames.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+    ssel.value = svcNames.includes(sprev) ? sprev : '';
     const psel = document.getElementById('repPeriod'); const pprev = psel.value;
     psel.innerHTML = '<option value="">فترة مخصصة</option>' + buildPeriodOptionsHtml();
     psel.value = pprev;
@@ -6772,7 +6775,7 @@ window.__firestoreClinicId = '';
   function repPeriodLabel(f){ return (f.from||'—') + ' → ' + (f.to||'—'); }
   function repFilterText(f){
     const parts = [ 'الفترة: ' + repPeriodLabel(f), 'الطبيب: ' + (f.doctor || 'كل الأطباء') ];
-    if(f.kind==='detailed'){ parts.push('النوع: ' + (f.type || 'الكل')); parts.push('التصنيف: ' + (f.category || 'الكل')); }
+    if(f.kind==='detailed'){ parts.push('النوع: ' + (f.type || 'الكل')); parts.push('الخدمة: ' + (f.service || 'الكل')); }
     return parts.join(' · ');
   }
   function renderReport(){
@@ -6780,7 +6783,7 @@ window.__firestoreClinicId = '';
     const rep = computeFinancialReport(f);
     lastReport = rep;
     const out = document.getElementById('repOutput');
-    ['repTypeWrap','repCatWrap'].forEach(id=>{ document.getElementById(id).style.display = f.kind==='detailed' ? '' : 'none'; });
+    ['repTypeWrap','repServiceWrap'].forEach(id=>{ document.getElementById(id).style.display = f.kind==='detailed' ? '' : 'none'; });
     const s = rep.sum;
     if(f.kind==='summary'){
       out.innerHTML = `
@@ -6926,7 +6929,7 @@ window.__firestoreClinicId = '';
       toast('تم تجهيز ملف Excel');
     }catch(err){ xlErrorMessage(err); }
   }
-  ['repKind','repFrom','repTo','repDoctor','repType','repCategory'].forEach(id=>{
+  ['repKind','repFrom','repTo','repDoctor','repType','repService'].forEach(id=>{
     document.getElementById(id).addEventListener('change', ()=>{ if(id==='repFrom'||id==='repTo') document.getElementById('repPeriod').value=''; renderReport(); });
   });
   document.getElementById('repPeriod').addEventListener('change', function(){
