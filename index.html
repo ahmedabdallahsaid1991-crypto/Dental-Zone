@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="202612281930">
+  <meta name="app-build" content="202612281945">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -946,6 +946,9 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .lock-title{font-size:20px;font-weight:900;color:var(--gold);}
 .lock-sub{font-size:13px;color:var(--ink-soft);margin:4px 0 16px;}
 #lockPinInput{width:100%;text-align:center;font-size:26px;letter-spacing:10px;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-family:inherit;margin-bottom:10px;direction:ltr;}
+.lock-reset-input{width:100%;text-align:center;font-size:18px;letter-spacing:4px;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-family:inherit;margin-bottom:9px;direction:ltr;}
+#lockResetBox{text-align:center;margin-top:6px;}
+#lockResetBox .lock-err{text-align:right;}
 .lock-err{color:var(--rose);font-size:12.5px;min-height:18px;margin-bottom:8px;}
 .dz-quick-modal{display:none;position:fixed;inset:0;z-index:9800;background:rgba(0,0,0,.78);align-items:center;justify-content:center;padding:18px;}
 .dz-quick-modal.open{display:flex;}
@@ -2048,6 +2051,8 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
     <div class="lock-err" id="lockErr"></div>
     <button type="button" class="btn-primary" id="lockUnlockBtn" style="width:100%;">فتح</button>
     <button type="button" class="btn-mini gold" id="lockBioBtn" style="display:none;width:100%;margin-top:10px;">👆 فتح بالبصمة / الوجه</button>
+    <button type="button" class="linklike" id="lockForgotBtn" style="margin-top:12px;">نسيت الرمز؟ تغيير الرمز أو إلغاء القفل</button>
+    <div id="lockResetBox" style="display:none;"></div>
     <button type="button" class="linklike" id="lockLogoutBtn" style="margin-top:14px;">تسجيل خروج بحساب تاني</button>
   </div>
 </div>
@@ -11551,6 +11556,8 @@ window.__firestoreClinicId = '';
   const LOCK_MAX_FAIL = 5;      // محاولات غلط مسموحة قبل الإيقاف المؤقت
   const LOCK_WAIT_MS = 60000;   // مدة الإيقاف المؤقت بعد المحاولات الغلط
   const LOCK_BG_MS = 60000;     // القفل التلقائي لو التطبيق فضل في الخلفية المدة دي
+  let lockSkipAutoUntil = 0;    // بعد إعادة تعيين القفل بكلمة مرور الحساب: مانقفلش التطبيق فورًا
+  function lockSkipAutoLock(){ lockSkipAutoUntil = Date.now() + 15000; }
   async function lockLegacyHash(pin, salt){
     const data = 'dz|' + salt + '|' + String(pin);
     if(window.crypto && crypto.subtle){
@@ -11619,6 +11626,12 @@ window.__firestoreClinicId = '';
   function lockNow(){
     const rec = lockRead(); if(!rec || !rec.hash || !currentUser) return;
     const ov = document.getElementById('appLock'); if(!ov) return;
+    const rbox = document.getElementById('lockResetBox'); if(rbox){ rbox.style.display = 'none'; rbox.innerHTML = ''; }
+    const fbtn = document.getElementById('lockForgotBtn'); if(fbtn) fbtn.style.display = '';
+    const lout = document.getElementById('lockLogoutBtn'); if(lout) lout.style.display = '';
+    const unlb = document.getElementById('lockUnlockBtn'); if(unlb) unlb.style.display = '';
+    const lerr = document.getElementById('lockErr'); if(lerr) lerr.style.display = '';
+    const lpin = document.getElementById('lockPinInput'); if(lpin) lpin.style.display = '';
     const sub = document.getElementById('lockUserSub'); if(sub) sub.textContent = (currentUser.name || '') + ' · ' + (ROLE_LABEL[currentUser.role] || '');
     const pin = document.getElementById('lockPinInput'); if(pin) pin.value = '';
     const err = document.getElementById('lockErr'); if(err) err.textContent = '';
@@ -11632,7 +11645,7 @@ window.__firestoreClinicId = '';
     const appEl = document.getElementById('app'); if(appEl) appEl.classList.remove('dz-locked');
   }
   function appLockAfterLogin(){
-    try{ if(currentUser && lockRead() && lockRead().hash) lockNow(); }catch(e){}
+    try{ if(Date.now() < lockSkipAutoUntil) return; if(currentUser && lockRead() && lockRead().hash) lockNow(); }catch(e){}
   }
   async function lockTryUnlock(){
     const rec = lockRead(); if(!rec || !rec.hash || !currentUser) return;
@@ -11674,6 +11687,72 @@ window.__firestoreClinicId = '';
     lockHide(); resetInactivityTimer();
   }
   function lockCloseModal(){ const m = document.getElementById('lockModal'); if(m) m.classList.remove('open'); }
+  async function lockAccountPasswordOk(pw){
+    try{
+      const u = __auth.currentUser;
+      const email = (u && u.email) || (currentUser && currentUser.email) || '';
+      if(!u || !email || !pw) return false;
+      const cred = firebase.auth.EmailAuthProvider.credential(email, pw);
+      await u.reauthenticateWithCredential(cred);
+      lockSkipAutoLock();
+      return true;
+    }catch(e){ console.warn('lock reauth', e); return false; }
+  }
+  // شاشة/صندوق إعادة تعيين القفل: يطلب كلمة مرور الحساب أول عشان يغيّر الرمز أو يشيل القفل
+  function lockRenderReset(container, opts){
+    if(!container) return;
+    opts = opts || {};
+    container.innerHTML = `
+      <div class="stat-sub" style="margin:8px 0 10px;text-align:right;line-height:1.8;">عشان تغيّر الرمز أو تشيل القفل من غير ما تعرف الرمز الحالي، اكتب كلمة مرور حسابك (بريد الدخول) أول.</div>
+      <input type="password" class="lock-reset-input" id="lockAccPw" placeholder="كلمة مرور الحساب" autocomplete="current-password" style="letter-spacing:1px;font-size:15px;">
+      <input type="password" class="lock-reset-input" id="lockRstPin" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="رمز PIN جديد (4 لـ 6 أرقام)">
+      <input type="password" class="lock-reset-input" id="lockRstPin2" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="تأكيد الرمز الجديد">
+      <div class="lock-err" id="lockRstErr"></div>
+      <button type="button" class="btn-primary" id="lockRstSetBtn" style="width:100%;">تغيير الرمز</button>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button type="button" class="btn-mini" id="lockRstOffBtn" style="flex:1;">إلغاء القفل</button>
+        <button type="button" class="btn-mini" id="lockRstBackBtn" style="flex:1;">رجوع</button>
+      </div>`;
+    const q = id => container.querySelector('#' + id);
+    const errEl = q('lockRstErr');
+    const busy = on => { ['lockRstSetBtn','lockRstOffBtn','lockRstBackBtn'].forEach(id=>{ const b=q(id); if(b) b.disabled = !!on; }); };
+    q('lockRstBackBtn').addEventListener('click', ()=>{ if(opts.back) opts.back(); else container.style.display = 'none'; });
+    q('lockRstSetBtn').addEventListener('click', async ()=>{
+      const pw = q('lockAccPw').value;
+      const p1 = (q('lockRstPin').value || '').trim();
+      const p2 = (q('lockRstPin2').value || '').trim();
+      errEl.textContent = '';
+      if(!/^\d{4,6}$/.test(p1)){ errEl.textContent = 'الرمز الجديد لازم يكون من 4 لـ 6 أرقام'; return; }
+      if(p1 !== p2){ errEl.textContent = 'الرمزين مش زي بعض'; return; }
+      if(!pw){ errEl.textContent = 'اكتب كلمة مرور الحساب'; return; }
+      busy(true);
+      const ok = await lockAccountPasswordOk(pw);
+      busy(false);
+      if(!ok){ errEl.textContent = 'كلمة مرور الحساب غلط — جرب تاني'; return; }
+      const rec = lockRead() || {};
+      const salt = genId();
+      rec.salt = salt; rec.hash = await lockHash(p1, salt, LOCK_ITER);
+      rec.v = 2; rec.iter = LOCK_ITER; rec.fail = 0; rec.until = 0;
+      if(!rec.bioId) rec.bioId = '';
+      lockWrite(rec);
+      logAction('تغيير رمز قفل التطبيق بكلمة مرور الحساب');
+      if(opts.changed) opts.changed();
+      else { container.innerHTML = ''; container.style.display = 'none'; }
+    });
+    q('lockRstOffBtn').addEventListener('click', async ()=>{
+      const pw = q('lockAccPw').value;
+      errEl.textContent = '';
+      if(!pw){ errEl.textContent = 'اكتب كلمة مرور الحساب'; return; }
+      busy(true);
+      const ok = await lockAccountPasswordOk(pw);
+      busy(false);
+      if(!ok){ errEl.textContent = 'كلمة مرور الحساب غلط — جرب تاني'; return; }
+      lockWrite(null);
+      logAction('إلغاء قفل التطبيق بكلمة مرور الحساب');
+      if(opts.removed) opts.removed();
+      else { container.innerHTML = ''; container.style.display = 'none'; }
+    });
+  }
   async function openLockModal(){
     const box = document.getElementById('lockModalBody'); const modal = document.getElementById('lockModal');
     if(!box || !modal || !currentUser) return;
@@ -11715,7 +11794,8 @@ window.__firestoreClinicId = '';
         <div style="display:flex;gap:8px;">
           <button type="button" class="btn-mini gold" id="lockChgBtn" style="flex:1;">تغيير الرمز</button>
           <button type="button" class="btn-mini" id="lockOffBtn" style="flex:1;">إلغاء القفل</button>
-        </div>`;
+        </div>
+        <button type="button" class="linklike" id="lockForgotInModal" style="margin-top:12px;">نسيت الرمز الحالي؟ تغيير الرمز / إلغاء القفل بكلمة مرور الحساب</button>`;
       const checkCur = async ()=>{
         const cur = document.getElementById('lockCurPin').value.trim();
         if(!/^\d{4,6}$/.test(cur)){ msg('اكتب الرمز الحالي'); return false; }
@@ -11744,6 +11824,14 @@ window.__firestoreClinicId = '';
         lockCloseModal();
         toast('تم إلغاء قفل التطبيق');
       });
+      const forgotInModal = document.getElementById('lockForgotInModal');
+      if(forgotInModal) forgotInModal.addEventListener('click', ()=>{
+        lockRenderReset(box, {
+          back: ()=>{ openLockModal(); },
+          changed: ()=>{ lockCloseModal(); toast('تم تغيير رمز القفل ✅'); },
+          removed: ()=>{ lockCloseModal(); toast('تم إلغاء قفل التطبيق'); }
+        });
+      });
     }
     modal.classList.add('open');
   }
@@ -11752,6 +11840,19 @@ window.__firestoreClinicId = '';
     const b2 = document.getElementById('lockBioBtn'); if(b2) b2.addEventListener('click', lockTryBio);
     const b3 = document.getElementById('lockLogoutBtn'); if(b3) b3.addEventListener('click', ()=>{ lockHide(); logout(); });
     const b4 = document.getElementById('lockCloseBtn'); if(b4) b4.addEventListener('click', lockCloseModal);
+    // نسيت الرمز من شاشة القفل: إعادة التعيين بكلمة مرور الحساب
+    const lockScreenResetShow = ()=>{
+      const box = document.getElementById('lockResetBox'); if(!box) return;
+      ['lockPinInput','lockErr','lockUnlockBtn','lockBioBtn','lockForgotBtn','lockLogoutBtn'].forEach(id=>{ const el = document.getElementById(id); if(el) el.style.display = 'none'; });
+      box.style.display = 'block';
+      lockRenderReset(box, {
+        back: ()=>{ box.style.display = 'none'; box.innerHTML = ''; if(currentUser) lockNow(); else ['lockPinInput','lockErr','lockUnlockBtn','lockBioBtn','lockForgotBtn','lockLogoutBtn'].forEach(id=>{ const el = document.getElementById(id); if(el) el.style.display = ''; }); },
+        changed: ()=>{ box.style.display = 'none'; box.innerHTML = ''; lockNow(); const err = document.getElementById('lockErr'); if(err && err.textContent === '') err.textContent = 'تم تغيير الرمز — اكتب الرمز الجديد'; },
+        removed: ()=>{ box.style.display = 'none'; box.innerHTML = ''; lockHide(); toast('تم إلغاء قفل التطبيق'); }
+      });
+    };
+    const forgotBtn = document.getElementById('lockForgotBtn');
+    if(forgotBtn) forgotBtn.addEventListener('click', lockScreenResetShow);
     const pin = document.getElementById('lockPinInput');
     if(pin) pin.addEventListener('keydown', e=>{ if(e.key === 'Enter'){ e.preventDefault(); lockTryUnlock(); } });
     const lm = document.getElementById('lockModal');
