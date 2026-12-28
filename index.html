@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="20261228-2310">
+  <meta name="app-build" content="20261228-1646">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -1449,6 +1449,37 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
   <!-- DOCTORS -->
   <div class="view" id="view-doctors">
     <h2 class="section-title">الأطباء <span class="count-badge" id="doctorsCount"></span></h2>
+    <div class="import-step" id="payrollRangeBox">
+      <h3>مدة كشف الطبيب (مفصل / مختصر)</h3>
+      <div class="row2">
+        <div class="field" style="margin-bottom:8px;">
+          <label>المدة</label>
+          <select id="payrollRangeType">
+            <option value="day">يوم محدد</option>
+            <option value="period" selected>فترة محاسبية (21 → 20)</option>
+            <option value="months">آخر كذا شهر</option>
+            <option value="range">من تاريخ إلى تاريخ</option>
+            <option value="all">كل اللي متسجل</option>
+          </select>
+        </div>
+        <div id="payrollDayWrap" class="field" style="margin-bottom:8px;">
+          <label>اليوم</label><input type="date" id="payrollDay">
+        </div>
+        <div id="payrollPeriodWrap" class="field" style="margin-bottom:8px;">
+          <label>الفترة</label><select id="payrollPeriod"></select>
+        </div>
+        <div id="payrollMonthsWrap" class="field" style="margin-bottom:8px;display:none;">
+          <label>عدد الشهور</label><input type="number" id="payrollMonths" min="1" max="120" value="3">
+        </div>
+        <div id="payrollFromWrap" class="field" style="margin-bottom:8px;display:none;">
+          <label>من تاريخ</label><input type="date" id="payrollFrom">
+        </div>
+        <div id="payrollToWrap" class="field" style="margin-bottom:8px;display:none;">
+          <label>إلى تاريخ</label><input type="date" id="payrollTo">
+        </div>
+      </div>
+      <div class="stat-sub" id="payrollRangeNote" style="margin-top:4px;"></div>
+    </div>
     <div class="field">
       <label>إضافة طبيب جديد</label>
       <div class="inline-add">
@@ -2414,7 +2445,7 @@ window.__firestoreClinicId = '';
     else if(name==='expenses'){ renderExpenseFilterPeriod(); renderExpenses(); }
     else if(name==='inventory') renderInventory();
     else if(name==='patients') renderPatients();
-    else if(name==='doctors') renderDoctorsSettings();
+    else if(name==='doctors'){ initPayrollRangeUi(); renderDoctorsSettings(); }
     else if(name==='labs') renderLabs();
     else if(name==='prices') renderServices();
     else if(name==='compare'){ renderCompareRangeOptions(); renderCompareChart(); }
@@ -3465,7 +3496,7 @@ window.__firestoreClinicId = '';
     if(name==='packages'){ try{ renderPackages(); }catch(e){} }
     if(name==='labportal') renderLabPortal();
     if(name==='reports') openReportsTab();
-    if(name==='doctors') renderDoctorsSettings();
+    if(name==='doctors'){ initPayrollRangeUi(); renderDoctorsSettings(); }
     if(name==='chat'){ renderChat(); chatMarkSeen(); }
   }
   document.querySelectorAll('.tab-btn').forEach(btn=>btn.addEventListener('click', ()=>switchTab(btn.dataset.view)));
@@ -4235,16 +4266,29 @@ window.__firestoreClinicId = '';
   }
 
   // ---------- Doctor payroll ----------
-  function computeDoctorPayroll(doctorName, periodKey){
-    const scopedAll = entriesInPeriod(periodKey);
+  // نطاق كشف الطبيب: مفتاح فترة (all / year:YYYY / YYYY-MM) أو نطاق تواريخ { from, to }
+  function doctorPayrollData(scope){
+    if(scope && typeof scope==='object'){
+      const inR = d => (!scope.from || d>=scope.from) && (!scope.to || d<=scope.to);
+      return {
+        scopedAll: entries.filter(e=>inR(e.date)),
+        labAll: labWorkInPeriod('all').filter(w=>inR(w.date)),
+        adjAll: adjustments.filter(a=>inR(a.date))
+      };
+    }
+    return { scopedAll: entriesInPeriod(scope), labAll: labWorkInPeriod(scope), adjAll: adjustmentsInPeriod(scope) };
+  }
+  function computeDoctorPayroll(doctorName, scope){
+    const pd = doctorPayrollData(scope);
+    const scopedAll = pd.scopedAll;
     const scoped = scopedAll.filter(e=>e.doctor===doctorName);
     const sp = getSplits(doctorName);
 
     const totalCrownsGrossAll = scopedAll.filter(e=>e.type==='تركيبات').reduce((s,e)=>s+e.paid,0);
-    const totalLabCost = labWorkInPeriod(periodKey).reduce((s,w)=>s+w.total,0);
+    const totalLabCost = pd.labAll.reduce((s,w)=>s+w.total,0);
     const netCrownsAll = totalCrownsGrossAll - totalLabCost;
 
-    const scopedLabWork = labWorkInPeriod(periodKey);
+    const scopedLabWork = pd.labAll;
     const attributedForDoctor = scopedLabWork.filter(w=>w.doctor===doctorName).reduce((s,w)=>s+w.total,0);
     const attributedAll = scopedLabWork.filter(w=>w.doctor && doctorNames().includes(w.doctor)).reduce((s,w)=>s+w.total,0);
     const unattributed = totalLabCost - attributedAll;
@@ -4262,14 +4306,73 @@ window.__firestoreClinicId = '';
     });
     const grossRevenue = scoped.reduce((s,e)=>s+e.paid,0);
     const totalPayout = rows.reduce((s,r)=>s+r.payout,0);
-    const adjList = adjustmentsInPeriod(periodKey).filter(a=>a.doctorName===doctorName);
+    const adjList = pd.adjAll.filter(a=>a.doctorName===doctorName);
     const totalAdj = adjList.reduce((s,a)=>s+a.amount,0);
     return { rows, adjList, grossRevenue, totalPayout, totalAdj, net: totalPayout+totalAdj };
   }
 
+  // ----- اختيار مدة كشف الطبيب من تبويب الأطباء -----
+  function payrollScope(){
+    const type = document.getElementById('payrollRangeType').value;
+    const today = govToday();
+    if(type==='day'){
+      const d = document.getElementById('payrollDay').value || today;
+      return { type, from:d, to:d, label:'يوم ' + d };
+    }
+    if(type==='period'){
+      const k = document.getElementById('payrollPeriod').value || currentPeriodKey();
+      const [a,b] = periodDateRange(k);
+      return { type, from:a, to:b, label: periodLabel(k) };
+    }
+    if(type==='months'){
+      let n = parseInt(document.getElementById('payrollMonths').value, 10);
+      if(!n || n < 1) n = 1;
+      if(n > 120) n = 120;
+      const [a] = periodDateRange(shiftPeriodKey(currentPeriodKey(), -(n-1)));
+      return { type, from:a, to:today, label:'آخر ' + n + (n===1?' شهر':' شهور') + ' (' + a + ' → ' + today + ')' };
+    }
+    if(type==='range'){
+      const a = document.getElementById('payrollFrom').value || '';
+      const b = document.getElementById('payrollTo').value || '';
+      if(!a && !b) return { type, from:'', to:'', label:'كل اللي متسجل' };
+      return { type, from:a, to:b, label:(a||'—') + ' → ' + (b||'—') };
+    }
+    return { type:'all', from:'', to:'', label:'كل اللي متسجل' };
+  }
+  function syncPayrollRangeUi(){
+    const type = document.getElementById('payrollRangeType').value;
+    const show = (id, on)=>{ const el = document.getElementById(id); if(el) el.style.display = on ? '' : 'none'; };
+    show('payrollDayWrap', type==='day');
+    show('payrollPeriodWrap', type==='period');
+    show('payrollMonthsWrap', type==='months');
+    show('payrollFromWrap', type==='range');
+    show('payrollToWrap', type==='range');
+    const note = document.getElementById('payrollRangeNote');
+    if(note){
+      const sc = payrollScope();
+      note.textContent = (sc.type==='all' || (sc.type==='range' && !sc.from && !sc.to)) ? 'هيتطبع كل اللي متسجل للطبيب.' : ('هيتطبع الكشف عن: ' + sc.label);
+    }
+  }
+  function initPayrollRangeUi(){
+    const psel = document.getElementById('payrollPeriod');
+    if(psel){
+      const prev = psel.value;
+      psel.innerHTML = buildPeriodOptionsHtml();
+      psel.value = (prev && Array.from(psel.options).some(o=>o.value===prev)) ? prev : currentPeriodKey();
+    }
+    const day = document.getElementById('payrollDay');
+    if(day && !day.value) day.value = govToday();
+    syncPayrollRangeUi();
+  }
+  ['payrollRangeType','payrollDay','payrollPeriod','payrollMonths','payrollFrom','payrollTo'].forEach(id=>{
+    const el = document.getElementById(id);
+    if(el){ el.addEventListener('change', syncPayrollRangeUi); el.addEventListener('input', syncPayrollRangeUi); }
+  });
+
   function printDoctorPayroll(doctorName, mode){
-    const data = computeDoctorPayroll(doctorName, selectedPeriod);
-    const periodText = selectedPeriod==='all' ? 'كل الفترات' : periodLabel(selectedPeriod);
+    const scope = payrollScope();
+    const data = computeDoctorPayroll(doctorName, scope);
+    const periodText = scope.label;
     let body = '';
     if(mode==='detailed'){
       body = data.rows.map(r=>`
@@ -4286,15 +4389,16 @@ window.__firestoreClinicId = '';
     if(data.adjList.length){
       body += data.adjList.map(a=>`<div class="receipt-row"><span>${escapeHtml(a.date)} — تسوية (${escapeHtml(a.kind||'أخرى')})${a.note?(' — '+escapeHtml(a.note)):''}</span><b class="${a.amount<0?'':''}">${a.amount<0?'':'+'}${fmt(a.amount)} ج.م</b></div>`).join('');
     }
-    document.getElementById('printReceiptContent').innerHTML = `
+    const html = `
       ${printHeaderHtml((mode==='detailed'?'كشف مفصل — ':'كشف مختصر — ') + 'راتب الطبيب: ' + doctorName)}
-      <div class="receipt-row"><span>الفترة</span><b>${escapeHtml(periodText)}</b></div>
+      <div class="receipt-row"><span>المدة</span><b>${escapeHtml(periodText)}</b></div>
       <div class="receipt-divider"></div>
       ${body}
       <div class="receipt-row total"><span>صافي مستحق الطبيب</span><b>${fmt(data.net)} ج.م</b></div>
       ${printFooterHtml('تاريخ الطباعة: ' + govToday())}
     `;
-    window.print();
+    document.getElementById('printReceiptContent').innerHTML = html;
+    govShowPrintPreview(html, { zoom:true });
   }
 
   // ---------- «اليوم في لمحة» (لوحة الرئيسية) ----------
