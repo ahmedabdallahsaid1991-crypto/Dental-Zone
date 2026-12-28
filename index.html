@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="202612282130">
+  <meta name="app-build" content="202612282200">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -12220,12 +12220,15 @@ window.__firestoreClinicId = '';
         chatRebuild();
       }, err=> chatErr(err)));
       // الرسايل الخاصة: مجموعة dm — القواعد بتسمح للطرفين بس (اللي بعت واللي مستلم) يقرأوها
-      unsubs.push(clinicRef().collection('dm').where('members','array-contains',me).limit(300).onSnapshot(snap=>{
-        const map = {};
-        snap.docs.forEach(d=>{ map[d.id] = Object.assign({ id: d.id }, d.data()); });
-        dmRows = map;
-        chatRebuild();
-      }, err=> chatErr(err)));
+      // وضع المتابعة (المشرف العام) ما بيقراش الرسايل الخاصة — نتجنب طلب مرفوض من القواعد
+      if(!(currentUser && currentUser.supervisorView)){
+        unsubs.push(clinicRef().collection('dm').where('members','array-contains',me).limit(300).onSnapshot(snap=>{
+          const map = {};
+          snap.docs.forEach(d=>{ map[d.id] = Object.assign({ id: d.id }, d.data()); });
+          dmRows = map;
+          chatRebuild();
+        }, err=> chatErr(err)));
+      }
       dzChatUnsub = ()=>{ unsubs.forEach(u=>{ try{ u(); }catch(e){} }); };
     }catch(e){ console.warn('chat start', e); }
   }
