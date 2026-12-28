@@ -16,8 +16,11 @@
      Secret  GEMINI_API_KEY     = مفتاح Google AI Studio (لقراءة الإيصال بالصور)
      Var     GEMINI_MODEL       = gemini-3.8-flash (اختياري — اسم الموديل)
 
+   إصدار الكود: WORKER_VERSION تحت — يظهر في GET /version.
+
    المسارات:
      GET  /         → رسالة OK
+     GET  /version  → إصدار الكود والمسارات المدعومة (للتأكد إن النسخة الجديدة اننشرت)
      GET  /vapid    → المفتاح العام
      POST /send     → إرسال إشعار فوري (شات / رسالة خاصة / تعليمات / مخزن)
      POST /plan     → حفظ خطة تذكير مستقبلي: { key, when, subs, title, body, tag, url }
@@ -25,6 +28,8 @@
      POST /ocr      → قراءة صورة إيصال بالذكاء الاصطناعي: { image: dataURL }
    ============================================================ */
 
+/* رقم إصدار كود الـ Worker — زيده مع أي تعديل جديد على الكود */
+const WORKER_VERSION = '20261228-3';
 const te = new TextEncoder();
 
 function json(data, status, headers) {
@@ -390,6 +395,11 @@ export default {
       return new Response(null, { status: 204, headers: cors });
     }
 
+    if (request.method === 'GET' && url.pathname === '/version') {
+      if (!cors) return json({ error: 'origin not allowed' }, 403, {});
+      return json({ ok: true, version: WORKER_VERSION, routes: ['/vapid', '/send', '/plan', '/ocr', '/version'] }, 200, cors);
+    }
+
     if (request.method === 'GET' && url.pathname === '/vapid') {
       if (!cors) return json({ error: 'origin not allowed' }, 403, {});
       const jwk = vapidJwk(env);
@@ -399,7 +409,7 @@ export default {
     }
 
     if (request.method === 'GET') {
-      return new Response('Dental Zone push worker OK', { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      return new Response('Dental Zone push worker OK v' + WORKER_VERSION, { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     }
 
     if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405, cors || {});
