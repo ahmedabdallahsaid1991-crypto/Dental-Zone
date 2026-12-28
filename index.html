@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="20261228-1700">
+  <meta name="app-build" content="20261228-1900">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -741,6 +741,7 @@ body{background:radial-gradient(1100px 480px at 90% -10%,rgba(212,175,55,.10),tr
 .tab-btn:hover{color:var(--ink);background:rgba(255,255,255,.04);}
 .tab-btn.active{color:#0d0b05;background:linear-gradient(180deg,#eccb6e,#cfa63a);border-color:#e7c460;font-weight:800;box-shadow:0 4px 14px rgba(212,175,55,.25);}
 @media (max-width:639px){.tab-btn{min-height:42px;padding:8px 13px;}}
+.sup-view #addUserCard, .sup-view #chatCompose, .sup-view #chatPeopleBtn, .sup-view #cloudBackupBtn, .sup-view #backupBtn, .sup-view #restoreFile, .sup-view #restoreAutoBtn, .sup-view #saveClinicNameBtn, .sup-view #clinicNameInput {display:none !important;}
 h2.section-title{display:flex;align-items:center;gap:10px;font-size:19px;margin:6px 0 10px;color:var(--ink);letter-spacing:.1px;}
 h2.section-title::before{content:"";width:4px;height:22px;border-radius:4px;background:linear-gradient(180deg,var(--gold),#8a6b1a);flex:none;}
 h3.sub-title{font-size:14px;color:var(--gold);margin:18px 0 10px;display:flex;align-items:center;gap:8px;}
@@ -1173,6 +1174,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
     <button class="tab-btn" data-view="queue">حجوزات العيادة</button>
     <button class="tab-btn" data-view="chat">الشات <span id="chatBadge" class="notif-badge" style="display:none;position:static;margin-right:2px;"></span></button>
     <button class="tab-btn" data-view="labportal">أعمال معملي</button>
+    <button class="tab-btn" data-view="clinics">العيادات</button>
     <button class="tab-btn" data-view="approvals">الموافقات <span id="approvalsBadge" class="notif-badge" style="display:none;position:static;margin-right:2px;"></span></button>
   </div>
 
@@ -1719,7 +1721,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
     </div>
     <div class="stat-sub" id="securityStatus" style="display:none;margin-bottom:12px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;"></div>
     <div class="stat-sub" style="margin-bottom:12px;">حدد لكل شخص دور (مدير / طبيب / استقبال). لو حددت دور "طبيب" اربطه باسمه في قائمة الأطباء عشان يشوف بياناته بس.</div>
-    <div class="import-step">
+    <div class="import-step" id="addUserCard">
       <h3>إضافة مستخدم جديد</h3>
       <div class="field" style="margin-bottom:8px;"><input type="text" id="newUserName" placeholder="الاسم"></div>
       <div class="field" style="margin-bottom:8px;"><input type="email" id="newUserEmail" placeholder="البريد الإلكتروني (اختياري لغير المدير)"></div>
@@ -1962,6 +1964,26 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
     <div id="approvalsList"></div>
   </div>
 
+  <!-- CLINICS (supervisor only) -->
+  <div class="view" id="view-clinics">
+    <h2 class="section-title">عيادات المنصة</h2>
+    <div class="stat-sub" style="margin-bottom:12px;">تابع كل العيادات المسجلة، اقبل أو ارفض التسجيلات، وافتح أي عيادة تشوف بياناتها للقراءة فقط. وتقدر تعمل عيادة جديدة وحساب مديرها من هنا.</div>
+    <div class="import-step" id="supCreateClinicCard">
+      <h3>➕ إنشاء عيادة جديدة وحساب مديرها</h3>
+      <div class="stat-sub" style="margin-bottom:10px;">اكتب اسم العيادة (هو نفسه كود الدخول بتاعها) وبيانات المدير. الحساب بيتعمل فورًا ومقبول تلقائيًا، والمدير يقدر بعدها يعمل إيميلات لكل الفئات الأقل منه من تاب «المستخدمون».</div>
+      <div class="field" style="margin-bottom:8px;"><input type="text" id="supClinicName" placeholder="اسم العيادة (مثال: عيادة د. أحمد عبدالله)"></div>
+      <div class="field" style="margin-bottom:8px;"><input type="text" id="supManagerName" placeholder="اسم مدير العيادة"></div>
+      <div class="row2">
+        <div class="field" style="margin-bottom:8px;"><input type="email" id="supManagerEmail" placeholder="إيميل المدير (البريد الإلكتروني)" autocomplete="off"></div>
+        <div class="field" style="margin-bottom:8px;"><input type="password" id="supManagerPassword" placeholder="كلمة مرور (٦ أحرف على الأقل)" autocomplete="new-password"></div>
+      </div>
+      <div class="auth-error" id="supCreateErr" style="text-align:right;max-width:none;"></div>
+      <button class="btn-mini gold" id="supCreateBtn" style="width:100%;">إنشاء العيادة وحساب المدير</button>
+    </div>
+    <h2 class="section-title" style="margin-top:18px;">كل العيادات</h2>
+    <div id="clinicsList"></div>
+  </div>
+
   <div class="app-footer">
     <div class="clinic-badge">
       <span>كود العيادة: <b id="clinicCodeDisplay"></b></span>
@@ -2196,6 +2218,7 @@ window.__firestoreClinicId = '';
   }
 
   const SUPERVISOR_EMAIL = 'ahmed.abdallah.said1991@gmail.com';
+  const isSupEmail = (email)=> ((email||'')+'').toLowerCase() === SUPERVISOR_EMAIL;
   const PLATFORM_CLINIC_ID = '__platform__';
   const ROLE_LABEL = { manager:'مدير', doctor:'طبيب', reception:'استقبال', purchasing:'مدير مشتريات', inventory:'أمين مخزن', lab:'حساب معمل' };
 
@@ -2262,14 +2285,15 @@ window.__firestoreClinicId = '';
       GOV_MODULES.forEach(m=>{ if(govPerm(currentUser, m[0])!=='none' && tabs.indexOf(m[0])<0) tabs.push(m[0]); });
       tabs = tabs.filter(t=> govPerm(currentUser, t)!=='none');
     }
-    if(currentUser.email && currentUser.email.toLowerCase()===SUPERVISOR_EMAIL && !tabs.includes('approvals')){
-      tabs.push('approvals');
+    if(isSupEmail(currentUser.email)){
+      if(!tabs.includes('approvals')) tabs.push('approvals');
+      if(!tabs.includes('clinics')) tabs.push('clinics');
     }
     return tabs;
   }
 
   async function logAction(action, opts){
-    if(currentUser && currentUser.role==='lab') return;
+    if(currentUser && (currentUser.role==='lab' || currentUser.supervisorView)) return;
     opts = opts || {};
     const rec = { id: genId(), ts: new Date().toISOString(), user: currentUser?currentUser.name:'—',
       uid: currentUser?(currentUser.uid||currentUser.id||''):'', role: currentUser?currentUser.role:'', action };
@@ -2398,6 +2422,7 @@ window.__firestoreClinicId = '';
     else if(name==='audit') renderAuditLog();
     else if(name==='notifications') renderNotifications();
     else if(name==='approvals'){ renderApprovals(); try{ govRenderApprovalRequests(); }catch(e){} }
+    else if(name==='clinics') renderClinics();
     else if(name==='chat'){ renderChat(); }
     else if(name==='labportal') renderLabPortal();
     else if(name==='reports') openReportsTab();
@@ -2528,6 +2553,7 @@ window.__firestoreClinicId = '';
   }
 
   function saveCollection(name, quiet){
+    if(currentUser && currentUser.supervisorView){ if(!quiet) toast('وضع المتابعة — القراءة فقط'); return Promise.resolve(false); }
     const spec = DOC_COLLECTIONS[name];
     const run = async ()=>{
       try{
@@ -2565,6 +2591,7 @@ window.__firestoreClinicId = '';
     return docChain[name];
   }
   async function saveColl(name, quiet){
+    if(currentUser && currentUser.supervisorView){ if(!quiet) toast('وضع المتابعة — القراءة فقط'); return false; }
     const __blk2 = govWriteBlocked(GOV_KEY_MODULE[name] || '');
     if(__blk2){ if(!quiet) toast(__blk2); return false; }
     if(docMode) return saveCollection(name, quiet);
@@ -2701,6 +2728,7 @@ window.__firestoreClinicId = '';
     return currentUser ? [currentUser] : [];
   }
   async function saveUsers(){
+    if(currentUser && currentUser.supervisorView){ toast('وضع المتابعة — القراءة فقط'); return false; }
     let ok = true;
     if(memberMode){
       try{
@@ -3237,18 +3265,20 @@ window.__firestoreClinicId = '';
         }
       }, err=>console.warn('root sync error', err));
       memberFirst = true;
-      memberUnsub = clinicRef().collection('members').doc(currentUser.uid).onSnapshot(doc=>{
-        if(memberFirst){ memberFirst = false; return; }
-        if(doc.metadata.hasPendingWrites) return;
-        if(!doc.exists){ toast('تم إلغاء حسابك من العيادة'); logout(); return; }
-        const fresh = Object.assign({ id:doc.id, uid:doc.id }, doc.data());
-        if(dzSessionKickIfStale(fresh)) return;
-        if(JSON.stringify(cleanJson(memberData(fresh))) !== JSON.stringify(cleanJson(memberData(currentUser)))){
-          currentUser = fresh;
-          applyRolePermissions();
-          toast('اتحدّثت صلاحيات حسابك');
-        }
-      }, err=>console.warn('member sync error', err));
+      if(!(currentUser && currentUser.supervisorView)){
+        memberUnsub = clinicRef().collection('members').doc(currentUser.uid).onSnapshot(doc=>{
+          if(memberFirst){ memberFirst = false; return; }
+          if(doc.metadata.hasPendingWrites) return;
+          if(!doc.exists){ toast('تم إلغاء حسابك من العيادة'); logout(); return; }
+          const fresh = Object.assign({ id:doc.id, uid:doc.id }, doc.data());
+          if(dzSessionKickIfStale(fresh)) return;
+          if(JSON.stringify(cleanJson(memberData(fresh))) !== JSON.stringify(cleanJson(memberData(currentUser)))){
+            currentUser = fresh;
+            applyRolePermissions();
+            toast('اتحدّثت صلاحيات حسابك');
+          }
+        }, err=>console.warn('member sync error', err));
+      }
       labsFirst = true;
       const src = isLab ? labsCol().doc(currentUser.labId) : ((currentUser.role==='manager'||currentUser.role==='doctor') ? labsCol() : null);
       if(src){
@@ -3372,6 +3402,7 @@ window.__firestoreClinicId = '';
 
   // كل دوال الحفظ بترجّع true لو نجحت و false لو فشلت (عشان نتراجع ونبلّغ المستخدم بدل ما نقول "تم" غلط)
   async function saveBlob(key, value, quiet){
+    if(currentUser && currentUser.supervisorView){ if(!quiet) toast('وضع المتابعة — القراءة فقط'); return false; }
     const __blk = govWriteBlocked(govModuleForKey(key));
     if(__blk){ if(!quiet) toast(__blk); return false; }
     try{ await window.storage.set(key, JSON.stringify(value), SHARED); return true; }
@@ -3428,6 +3459,7 @@ window.__firestoreClinicId = '';
     if(name==='audit') renderAuditLog();
     if(name==='notifications') renderNotifications();
     if(name==='approvals'){ renderApprovals(); try{ govRenderApprovalRequests(); }catch(e){} }
+    if(name==='clinics') renderClinics();
     if(name==='queue'){ try{ renderDiary(); }catch(e){} }
     if(name==='packages'){ try{ renderPackages(); }catch(e){} }
     if(name==='labportal') renderLabPortal();
@@ -9136,6 +9168,18 @@ window.__firestoreClinicId = '';
     const legacy = await fetchLegacyUsers();
     const match = legacy.find(u=>u.uid===fbUser.uid);
     if(match){ users = legacy; return match; }
+    // المشرف العام يقدر يفتح أي عيادة موجودة في وضع المتابعة (قراءة فقط)
+    if(isSupEmail(fbUser.email)){
+      let root = null;
+      try{ const r = await clinicRef().get(); if(r.exists) root = r.data(); }catch(e){}
+      if(root && root.labsMigrated !== false){
+        memberMode = true;
+        docMode = root.docsMigrated === true;
+        servicesInDocs = docMode && root.servicesDocs === true;
+        labsSnap = {}; membersSnap = {};
+        return { id: fbUser.uid, uid: fbUser.uid, name:'مشرف عام', email: fbUser.email, role:'manager', approved:'approved', supervisorView:true };
+      }
+    }
     return null;
   }
 
@@ -9275,6 +9319,11 @@ window.__firestoreClinicId = '';
     buildKeys();
     let me = await establishMembership(fbUser);
     if(!me){
+      if(isSupEmail(fbUser.email)){
+        clinicCode = prev.code; buildKeys(); memberMode = prev.mode; labsSnap = prev.labsSnap; membersSnap = prev.membersSnap;
+        errEl.textContent = 'العيادة دي مش موجودة — استخدم تاب «العيادات» لإنشاء عيادة جديدة وحساب مديرها';
+        return;
+      }
       const res = await createClinicAsOwner(fbUser, currentUser?currentUser.name:fbUser.email, val);
       if(res.error){
         clinicCode = prev.code; buildKeys(); memberMode = prev.mode; labsSnap = prev.labsSnap; membersSnap = prev.membersSnap;
@@ -9336,7 +9385,11 @@ window.__firestoreClinicId = '';
     if(targetTab) switchTab(targetTab);
 
     const banner = document.getElementById('pendingBanner');
-    if(currentUser.role==='manager' && currentUser.approved && currentUser.approved!=='approved'){
+    document.body.classList.toggle('sup-view', !!currentUser.supervisorView);
+    if(currentUser.supervisorView){
+      banner.style.display = 'block';
+      banner.textContent = '👁️ وضع المتابعة — بتشوف بيانات العيادة «' + clinicCode + '» للقراءة فقط. مش هتقدر تعدّل حاجة هنا. ارجع لتاب «العيادات» عشان تفتح عيادة تانية أو ترجع لعيادتك.';
+    } else if(currentUser.role==='manager' && currentUser.approved && currentUser.approved!=='approved'){
       banner.style.display = 'block';
       banner.textContent = currentUser.approved==='rejected'
         ? '⛔ طلب تسجيل عيادتك اترفض من المشرف العام. تقدر تظبط الأطباء والمعامل والأسعار، بس مش هتقدر تشوف الدخل أو الحالات لحد ما يتم قبولك.'
@@ -9362,7 +9415,7 @@ window.__firestoreClinicId = '';
       renderNotifBadge();
     }
 
-    document.getElementById('switchClinicBtn').style.display = currentUser.role==='manager' ? '' : 'none';
+    document.getElementById('switchClinicBtn').style.display = (currentUser.role==='manager' || isSupEmail(currentUser.email)) ? '' : 'none';
     document.getElementById('scanDupBtn').style.display = currentUser.role==='manager' ? '' : 'none';
 
     const fDoctor = document.getElementById('fDoctor');
@@ -9541,7 +9594,7 @@ window.__firestoreClinicId = '';
   let dzCloudBakTried = false;
   function dzCloudBakCol(){ return clinicRef().collection('backups'); }
   function dzCloudBakInfoKey(){ return 'dz_cloudbak_' + clinicCode; }
-  function dzCloudBakCanUse(){ return !!(currentUser && currentUser.role === 'manager' && memberMode && docMode && !(currentUser.approved && currentUser.approved !== 'approved')); }
+  function dzCloudBakCanUse(){ return !!(currentUser && currentUser.role === 'manager' && memberMode && docMode && !currentUser.supervisorView && !(currentUser.approved && currentUser.approved !== 'approved')); }
   async function dzCloudBackupRun(silent){
     if(!currentUser || currentUser.role !== 'manager'){ if(!silent) toast('النسخة السحابية من صلاحية المدير'); return false; }
     if(!memberMode || !docMode){ if(!silent) toast('النسخ السحابي بيتفعّل بعد ترحيل العيادة للنظام الجديد'); return false; }
@@ -9607,7 +9660,7 @@ window.__firestoreClinicId = '';
     const info = document.getElementById('cloudBackupInfo');
     const box = document.getElementById('cloudBackupList');
     if(!box) return;
-    if(!currentUser || currentUser.role !== 'manager'){ box.innerHTML = ''; if(info) info.style.display = 'none'; return; }
+    if(!currentUser || currentUser.role !== 'manager' || currentUser.supervisorView){ box.innerHTML = ''; if(info) info.style.display = 'none'; return; }
     if(info){
       info.style.display = '';
       info.textContent = 'النسخة السحابية التلقائية بتتحفظ مرة كل يوم على السحابة (آخر ' + CLOUD_BAK_KEEP + ' نسخ) وتفضل حتى لو الجهاز ضاع.';
@@ -9723,6 +9776,7 @@ window.__firestoreClinicId = '';
     const errEl = document.getElementById('newUserError');
     errEl.textContent = '';
     if(!name){ errEl.textContent = 'اكتب اسم المستخدم'; return; }
+    if(currentUser.supervisorView){ errEl.textContent = 'وضع المتابعة — القراءة فقط'; return; }
     if(currentUser.approved && currentUser.approved!=='approved'){ errEl.textContent = 'إضافة المستخدمين بتتفعّل بعد موافقة المشرف على العيادة'; return; }
     if(role==='lab'){
       if(!memberMode){ errEl.textContent = 'حسابات المعامل محتاجة ترحيل العيادة لنظام الأمان الجديد الأول (الزرار فوق)'; return; }
@@ -9861,6 +9915,125 @@ window.__firestoreClinicId = '';
     });
   }
 
+
+  // ---------- تاب العيادات (المشرف العام): متابعة كل العيادات + إنشاء عيادة وحساب مديرها ----------
+  function renderClinics(){
+    const box = document.getElementById('clinicsList');
+    if(!box) return;
+    box.innerHTML = '<div class="empty-note">جاري التحميل…</div>';
+    fetchRegistry().then(async registry=>{
+      if(!registry.length){ box.innerHTML = '<div class="empty-note">لا توجد عيادات مسجلة بعد — أنشئ أول عيادة من الفورم فوق</div>'; return; }
+      const counts = {};
+      await Promise.all(registry.slice(0,80).map(async r=>{
+        try{ const s = await __db.collection('clinics').doc(r.clinicId).collection('members').get(); counts[r.clinicId] = s.docs.length; }
+        catch(e){ counts[r.clinicId] = null; }
+      }));
+      const statusLabel = { pending:'⏳ قيد المراجعة', approved:'✅ مقبولة', rejected:'⛔ مرفوضة' };
+      const sorted = registry.slice().sort((a,b)=>{
+        const pa = a.status==='pending'?0:1, pb = b.status==='pending'?0:1;
+        if(pa!==pb) return pa-pb;
+        return (b.requestedAt||'') > (a.requestedAt||'') ? 1 : -1;
+      });
+      const pending = sorted.filter(r=>r.status==='pending').length;
+      const cardHtml = r=>{
+        const d = new Date(r.requestedAt);
+        const dateStr = isNaN(d) ? (r.requestedAt||'') : d.toLocaleString('ar-EG');
+        const cnt = counts[r.clinicId];
+        return `
+          <div class="approval-card">
+            <div style="font-weight:900;font-size:14.5px;">${escapeHtml(r.clinicName||r.clinicId)} <span class="stat-sub" style="font-weight:400;">· ${escapeHtml(r.clinicId)}</span></div>
+            <div class="stat-sub" style="margin-top:4px;">المدير: ${escapeHtml(r.managerName||'')} · ${escapeHtml(r.managerEmail||'')}</div>
+            <div class="stat-sub">تاريخ التسجيل: ${escapeHtml(dateStr)}${(cnt!==null && cnt!==undefined) ? (' · المستخدمون: ' + cnt) : ''}</div>
+            <div class="approval-status ${r.status}">${statusLabel[r.status]||r.status}</div>
+            <div class="approval-actions">
+              <button class="btn-mini gold clinic-open-btn" data-cid="${escapeHtml(r.clinicId)}">👁 فتح ومتابعة</button>
+              ${r.status==='pending'
+                ? `<button class="approve-btn" data-cid="${escapeHtml(r.clinicId)}" data-decision="approved">✓ قبول</button>
+                   <button class="reject-btn" data-cid="${escapeHtml(r.clinicId)}" data-decision="rejected">✕ رفض</button>`
+                : (r.status==='approved'
+                    ? `<button class="reject-btn" data-cid="${escapeHtml(r.clinicId)}" data-decision="rejected">✕ رفض</button>`
+                    : `<button class="approve-btn" data-cid="${escapeHtml(r.clinicId)}" data-decision="approved">✓ قبول</button>`)}
+            </div>
+          </div>`;
+      };
+      box.innerHTML = `<div class="stat-sub" style="margin-bottom:10px;">إجمالي العيادات: <b>${registry.length}</b> · مستنية مراجعة: <b>${pending}</b></div>` + sorted.map(cardHtml).join('');
+      box.querySelectorAll('.clinic-open-btn').forEach(b=> b.addEventListener('click', ()=> openClinicFollow(b.dataset.cid)));
+      box.querySelectorAll('.approve-btn, .reject-btn').forEach(b=> b.addEventListener('click', ()=> decideClinicApproval(b.dataset.cid, b.dataset.decision)));
+    }).catch(e=>{ console.error(e); box.innerHTML = '<div class="empty-note">تعذر تحميل العيادات</div>'; });
+  }
+
+  async function createClinicBySupervisor(){
+    const errEl = document.getElementById('supCreateErr');
+    if(errEl) errEl.textContent = '';
+    const btn = document.getElementById('supCreateBtn');
+    if(!currentUser || !isSupEmail(currentUser.email) || currentUser.supervisorView){ if(errEl) errEl.textContent = 'دي صلاحية المشرف العام بس'; return; }
+    const rawName = (document.getElementById('supClinicName').value||'').trim();
+    const mgrName = (document.getElementById('supManagerName').value||'').trim();
+    const email = (document.getElementById('supManagerEmail').value||'').trim().toLowerCase();
+    const password = document.getElementById('supManagerPassword').value||'';
+    if(!rawName){ errEl.textContent = 'اكتب اسم العيادة'; return; }
+    const code = sanitizeClinicCode(rawName);
+    if(!code){ errEl.textContent = 'اكتب اسم عيادة صحيح'; return; }
+    if(!mgrName){ errEl.textContent = 'اكتب اسم مدير العيادة'; return; }
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ errEl.textContent = 'اكتب إيميل صحيح لمدير العيادة'; return; }
+    if(password.length < 6){ errEl.textContent = 'كلمة المرور لازم ٦ أحرف على الأقل'; return; }
+    btn.disabled = true;
+    let uid = null;
+    try{
+      // نتأكد إن الاسم مش مستخدم قبل ما نعمل حساب الإيميل
+      try{ const ex = await __db.collection('clinics').doc(code).get(); if(ex.exists){ errEl.textContent = 'اسم العيادة ده مستخدم بالفعل — اختار اسم تاني'; return; } }catch(e){}
+      try{ const ex = await __db.collection('platformRegistry').doc(code).get(); if(ex.exists){ errEl.textContent = 'اسم العيادة ده مستخدم بالفعل — اختار اسم تاني'; return; } }catch(e){}
+      const cred = await __secondaryAuth.createUserWithEmailAndPassword(email, password);
+      uid = cred.user.uid;
+      await __secondaryAuth.signOut();
+      const now = new Date().toISOString();
+      await __db.collection('clinics').doc(code).set({ ownerUid: uid, createdAt: now, migrationVersion: 4, labsMigrated: true, docsMigrated: true, servicesDocs: true, createdBySupervisor: true });
+      await __db.collection('clinics').doc(code).collection('members').doc(uid).set({ uid, name: mgrName, email, role:'manager', linkedDoctor:'', approved:'approved', createdAt: now });
+      await __db.collection('platformRegistry').doc(code).set({ clinicId: code, clinicName: rawName, managerName: mgrName, managerEmail: email, uid, requestedAt: now, status:'approved', createdBySupervisor:true });
+      document.getElementById('supClinicName').value = '';
+      document.getElementById('supManagerName').value = '';
+      document.getElementById('supManagerEmail').value = '';
+      document.getElementById('supManagerPassword').value = '';
+      toast('تم إنشاء عيادة «' + rawName + '» وحساب المدير ✅');
+      try{ refreshApprovalsBadge(); }catch(e){}
+      renderClinics();
+    }catch(err){
+      console.error(err);
+      // لو الحساب اتعمل وبعدها فشل حفظ العيادة: نمسح الحساب عشان ما يفضلش حساب معلّق
+      if(uid){
+        try{ const c2 = await __secondaryAuth.signInWithEmailAndPassword(email, password); try{ await c2.user.delete(); }catch(e){} }catch(e){}
+        try{ await __secondaryAuth.signOut(); }catch(e){}
+      }
+      errEl.textContent = firebaseErrorMessage(err);
+    }
+    btn.disabled = false;
+  }
+
+  async function openClinicFollow(clinicId){
+    const fbUser = __auth.currentUser;
+    if(!fbUser){ toast('سجّل دخول الأول'); return; }
+    const code = sanitizeClinicCode(clinicId);
+    if(!code) return;
+    const prev = { code: clinicCode, mode: memberMode, doc: docMode, svc: servicesInDocs, labs: labsSnap, members: membersSnap };
+    stopRealtimeSync();
+    clinicCode = code;
+    buildKeys();
+    const me = await establishMembership(fbUser);
+    if(!me){
+      clinicCode = prev.code; buildKeys(); memberMode = prev.mode; docMode = prev.doc; servicesInDocs = prev.svc; labsSnap = prev.labs; membersSnap = prev.members;
+      toast('تعذر فتح العيادة دي');
+      return;
+    }
+    await finishLogin(me, 'فتح متابعة عيادة: ' + code);
+    switchTab('dash');
+  }
+
+  const supCreateBtnEl = document.getElementById('supCreateBtn');
+  if(supCreateBtnEl) supCreateBtnEl.addEventListener('click', ()=> createClinicBySupervisor());
+  ['supClinicName','supManagerName','supManagerEmail','supManagerPassword'].forEach(id=>{
+    const el = document.getElementById(id);
+    if(el) el.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); createClinicBySupervisor(); } });
+  });
 
   function renderAuditLog(){
     const box = document.getElementById('auditList');
@@ -11789,6 +11962,7 @@ window.__firestoreClinicId = '';
   function dzStartCollab(){
     if(!currentUser) return;
     bindChatUi();
+    if(currentUser.supervisorView){ dzCollabAfterPerms(); return; }
     dzStartPresence();
     dzCollabAfterPerms();
     try{ renderNotifBtn(); }catch(e){}
@@ -12127,7 +12301,7 @@ window.__firestoreClinicId = '';
   async function dzSyncTomorrowPlan(force){
     try{
       const base = dzPushWorkerBase();
-      if(!base || !currentUser || currentUser.role === 'lab') return;
+      if(!base || !currentUser || currentUser.role === 'lab' || currentUser.supervisorView) return;
       if(!allowedTabs().includes('queue')) return;
       if(!force && Date.now() - dzPlanLast < 60*1000) return;
       dzPlanLast = Date.now();
@@ -12433,22 +12607,23 @@ window.__firestoreClinicId = '';
     if(!box) return;
     box.innerHTML = '';
     if(!users.length){ box.innerHTML = '<div class="empty-note">لا يوجد مستخدمون</div>'; return; }
+    const ro = !!(currentUser && currentUser.supervisorView);
     users.forEach(u=>{
       const row = document.createElement('div');
       row.className = 'doc-list-row';
       row.innerHTML = `
         <div class="doc-list-top">
           <div class="doc-list-name">${escapeHtml(u.name)} <span class="role-badge">${ROLE_LABEL[u.role]}</span></div>
-          <div style="display:flex;gap:6px;align-items:center;">
+          ${ro ? '' : `<div style="display:flex;gap:6px;align-items:center;">
             <button class="btn-mini rename-user-btn" data-id="${u.id}" title="تعديل الاسم">✎</button>
             <button class="btn-mini logout-user-btn" data-id="${u.id}" title="تسجيل خروج المستخدم من كل الأجهزة">🚪</button>
             <button class="rm-btn" data-id="${u.id}" ${u.id===currentUser.id?'disabled style="opacity:.3"':''}>✕</button>
-          </div>
+          </div>`}
         </div>
         <div class="stat-sub" style="margin-top:2px;">بريد الدخول: ${escapeHtml(u.email||'')}${u.autoEmail?' (اتعمل تلقائي — ده اللي هيدخل بيه)':''}${u.linkedDoctor?(' · مرتبط بـ '+escapeHtml(u.linkedDoctor)):''}${u.labId?(' · معمل: '+escapeHtml((labsData.labs.find(l=>l.id===u.labId)||{}).name||'؟')):''}</div>
       `;
       box.appendChild(row);
-      try{ row.appendChild(govPermsPanel(u)); }catch(e){ console.warn('perms panel', e); }
+      if(!ro){ try{ row.appendChild(govPermsPanel(u)); }catch(e){ console.warn('perms panel', e); } }
     });
     box.querySelectorAll('.rename-user-btn').forEach(b=>{
       b.addEventListener('click', async ()=>{
