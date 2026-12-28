@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="202612282035">
+  <meta name="app-build" content="202612282115">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -2047,18 +2047,16 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
     <div class="lock-icon">🔒</div>
     <div class="lock-title">التطبيق مقفول</div>
     <div class="lock-sub" id="lockUserSub"></div>
-    <input type="password" id="lockPinInput" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="اكتب رمز PIN">
     <div class="lock-err" id="lockErr"></div>
-    <button type="button" class="btn-primary" id="lockUnlockBtn" style="width:100%;">فتح</button>
-    <button type="button" class="btn-mini gold" id="lockBioBtn" style="display:none;width:100%;margin-top:10px;">👆 فتح بالبصمة / الوجه</button>
-    <button type="button" class="linklike" id="lockForgotBtn" style="margin-top:12px;">نسيت الرمز؟ تغيير الرمز أو إلغاء القفل</button>
+    <button type="button" class="btn-primary" id="lockBioBtn" style="width:100%;">👆 فتح بالبصمة / الوجه</button>
     <div id="lockResetBox" style="display:none;"></div>
+    <button type="button" class="linklike" id="lockForgotBtn" style="margin-top:12px;">البصمة ما تشتغل؟ إلغاء قفل البصمة بكلمة مرور الحساب</button>
     <button type="button" class="linklike" id="lockLogoutBtn" style="margin-top:14px;">تسجيل خروج بحساب تاني</button>
   </div>
 </div>
 <div id="lockModal" class="dz-quick-modal">
   <div class="dz-quick-box">
-    <div class="dz-quick-head"><b>🔒 قفل التطبيق</b><button type="button" class="dz-quick-close" id="lockCloseBtn">✕</button></div>
+    <div class="dz-quick-head"><b>👆 قفل البصمة</b><button type="button" class="dz-quick-close" id="lockCloseBtn">✕</button></div>
     <div id="lockModalBody"></div>
   </div>
 </div>
@@ -9928,7 +9926,7 @@ window.__firestoreClinicId = '';
     document.getElementById('logoutBtn').addEventListener('click', logout);
     document.getElementById('logoutAllBtn').addEventListener('click', ()=> dzLogoutAllDevices());
     const lockBtn = document.getElementById('lockAppBtn');
-    if(lockBtn) lockBtn.addEventListener('click', ()=>{ const rec = lockRead(); if(rec && rec.hash) lockNow(); else openLockModal(); });
+    if(lockBtn) lockBtn.addEventListener('click', ()=>{ const rec = lockRead(); if(rec && rec.bioId) lockNow(); else openLockModal(); });
     const lockSetBtn = document.getElementById('lockSettingsBtn');
     if(lockSetBtn) lockSetBtn.addEventListener('click', openLockModal);
     if(isSup) refreshApprovalsBadge();
@@ -11546,46 +11544,17 @@ window.__firestoreClinicId = '';
   }
   // ================= قفل التطبيق · الموجودون الآن · تنبيه التعليمات · الشات · إشعارات المواعيد =================
 
-  // ---------- قفل التطبيق (PIN + بصمة/وجه) ----------
+  // ---------- قفل التطبيق (بصمة/وجه فقط — بدون رمز PIN) ----------
   function lockStorageKey(){ return 'dz_lock_' + clinicCode + '_' + (currentUser ? (currentUser.uid || currentUser.id) : ''); }
   function lockRead(){ try{ return JSON.parse(localStorage.getItem(lockStorageKey()) || 'null'); }catch(e){ return null; } }
   function lockWrite(rec){ try{ if(rec) localStorage.setItem(lockStorageKey(), JSON.stringify(rec)); else localStorage.removeItem(lockStorageKey()); }catch(e){} }
   function bufToB64(buf){ let s=''; const u=new Uint8Array(buf); for(let i=0;i<u.length;i++) s+=String.fromCharCode(u[i]); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
   function b64ToBuf(s){ s=String(s||'').replace(/-/g,'+').replace(/_/g,'/'); const bin=atob(s); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return u.buffer; }
-  const LOCK_ITER = 120000;     // عدد تكرارات PBKDF2 (تقيل على تخمين الرمز)
-  const LOCK_MAX_FAIL = 5;      // محاولات غلط مسموحة قبل الإيقاف المؤقت
-  const LOCK_WAIT_MS = 60000;   // مدة الإيقاف المؤقت بعد المحاولات الغلط
   const LOCK_BG_MS = 60000;     // القفل التلقائي لو التطبيق فضل في الخلفية المدة دي
-  let lockSkipAutoUntil = 0;    // بعد إعادة تعيين القفل بكلمة مرور الحساب: مانقفلش التطبيق فورًا
+  let lockSkipAutoUntil = 0;    // بعد إلغاء القفل بكلمة مرور الحساب: مانقفلش التطبيق فورًا
   function lockSkipAutoLock(){ lockSkipAutoUntil = Date.now() + 15000; }
-  async function lockLegacyHash(pin, salt){
-    const data = 'dz|' + salt + '|' + String(pin);
-    if(window.crypto && crypto.subtle){
-      try{
-        const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
-        return Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,'0')).join('');
-      }catch(e){}
-    }
-    let h1 = 0x811c9dc5;
-    for(let i=0;i<data.length;i++){ h1 ^= data.charCodeAt(i); h1 = (h1 * 0x01000193) >>> 0; }
-    return 'f' + h1.toString(16);
-  }
-  async function lockHash(pin, salt, iter){
-    const data = new TextEncoder().encode('dz|' + salt + '|' + String(pin));
-    if(window.crypto && crypto.subtle && crypto.subtle.importKey){
-      try{
-        const key = await crypto.subtle.importKey('raw', data, 'PBKDF2', false, ['deriveBits']);
-        const bits = await crypto.subtle.deriveBits({ name:'PBKDF2', salt: new TextEncoder().encode(String(salt || '')), iterations: Number(iter) || LOCK_ITER, hash:'SHA-256' }, key, 256);
-        return Array.from(new Uint8Array(bits)).map(b=>b.toString(16).padStart(2,'0')).join('');
-      }catch(e){}
-    }
-    return lockLegacyHash(pin, salt);
-  }
-  async function lockVerify(pin, rec){
-    if(!rec || !rec.hash) return false;
-    if(rec.v === 2) return (await lockHash(pin, rec.salt || '', rec.iter || LOCK_ITER)) === rec.hash;
-    return (await lockLegacyHash(pin, rec.salt || '')) === rec.hash;
-  }
+  // القفل مفعّل بس لو في بصمة مسجّلة على الجهاز — أي سجل قديم برمز PIN بس ما يقفل التطبيق
+  function lockActive(){ const rec = lockRead(); return !!(rec && rec.bioId); }
   async function lockBioSupported(){
     try{
       if(!window.PublicKeyCredential || !navigator.credentials) return false;
@@ -11594,7 +11563,7 @@ window.__firestoreClinicId = '';
     }catch(e){ return false; }
   }
   async function lockBioRegister(){
-    const rec = lockRead(); if(!rec) return false;
+    if(!currentUser) return false;
     if(!(await lockBioSupported())){ toast('البصمة / الوجه مش متاحة على الجهاز أو المتصفح ده'); return false; }
     try{
       const cred = await navigator.credentials.create({ publicKey: {
@@ -11606,8 +11575,7 @@ window.__firestoreClinicId = '';
         timeout: 60000
       }});
       if(!cred) return false;
-      rec.bioId = bufToB64(cred.rawId);
-      lockWrite(rec);
+      lockWrite({ bioId: bufToB64(cred.rawId), bioAt: Date.now() });
       return true;
     }catch(e){ console.warn('bio register', e); toast('تعذر تفعيل البصمة على الجهاز ده'); return false; }
   }
@@ -11624,66 +11592,29 @@ window.__firestoreClinicId = '';
     }catch(e){ return false; }
   }
   function lockNow(){
-    const rec = lockRead(); if(!rec || !rec.hash || !currentUser) return;
+    if(!currentUser || !lockActive()) return;
     const ov = document.getElementById('appLock'); if(!ov) return;
     const rbox = document.getElementById('lockResetBox'); if(rbox){ rbox.style.display = 'none'; rbox.innerHTML = ''; }
     const fbtn = document.getElementById('lockForgotBtn'); if(fbtn) fbtn.style.display = '';
     const lout = document.getElementById('lockLogoutBtn'); if(lout) lout.style.display = '';
-    const unlb = document.getElementById('lockUnlockBtn'); if(unlb) unlb.style.display = '';
-    const lerr = document.getElementById('lockErr'); if(lerr) lerr.style.display = '';
-    const lpin = document.getElementById('lockPinInput'); if(lpin) lpin.style.display = '';
+    const lerr = document.getElementById('lockErr'); if(lerr){ lerr.style.display = ''; lerr.textContent = ''; }
     const sub = document.getElementById('lockUserSub'); if(sub) sub.textContent = (currentUser.name || '') + ' · ' + (ROLE_LABEL[currentUser.role] || '');
-    const pin = document.getElementById('lockPinInput'); if(pin) pin.value = '';
-    const err = document.getElementById('lockErr'); if(err) err.textContent = '';
-    const bio = document.getElementById('lockBioBtn'); if(bio) bio.style.display = rec.bioId ? 'block' : 'none';
+    const bio = document.getElementById('lockBioBtn'); if(bio) bio.style.display = 'block';
     ov.classList.add('on');
     const appEl = document.getElementById('app'); if(appEl) appEl.classList.add('dz-locked');
-    setTimeout(()=>{ try{ if(pin) pin.focus(); }catch(e){} }, 150);
   }
   function lockHide(){
     const ov = document.getElementById('appLock'); if(ov) ov.classList.remove('on');
     const appEl = document.getElementById('app'); if(appEl) appEl.classList.remove('dz-locked');
   }
   function appLockAfterLogin(){
-    try{ if(Date.now() < lockSkipAutoUntil) return; if(currentUser && lockRead() && lockRead().hash) lockNow(); }catch(e){}
-  }
-  async function lockTryUnlock(){
-    const rec = lockRead(); if(!rec || !rec.hash || !currentUser) return;
-    const pin = document.getElementById('lockPinInput'); const err = document.getElementById('lockErr');
-    const val = (pin.value || '').trim();
-    const now = Date.now();
-    if(rec.until && Number(rec.until) > now){
-      if(err) err.textContent = 'محاولات كتير غلط — استنى ' + Math.ceil((Number(rec.until) - now) / 1000) + ' ثانية وجرب تاني';
-      pin.value = ''; return;
-    }
-    if(!/^\d{4,6}$/.test(val)){ if(err) err.textContent = 'الرمز 4 لـ 6 أرقام'; return; }
-    const ok = await lockVerify(val, rec);
-    if(!ok){
-      const fresh = lockRead() || rec;
-      let fail = (Number(fresh.fail) || 0) + 1;
-      let wait = 0;
-      if(fail >= LOCK_MAX_FAIL){ fresh.until = Date.now() + LOCK_WAIT_MS; fresh.fail = 0; wait = LOCK_WAIT_MS; }
-      else { fresh.fail = fail; }
-      lockWrite(fresh);
-      if(err) err.textContent = wait
-        ? ('تم إيقاف المحاولات لمدة ' + Math.round(wait / 1000) + ' ثانية')
-        : ('الرمز غلط — جرب تاني (متبقي ' + (LOCK_MAX_FAIL - fail) + ' محاولات)');
-      pin.value = ''; try{ pin.focus(); }catch(e){}
-      return;
-    }
-    // نجاح: نصفّر المحاولات ونرقّي التخزين لـ PBKDF2 لو قديم
-    const upgraded = { hash: rec.hash, salt: rec.salt || '', bioId: rec.bioId || '', fail: 0, until: 0 };
-    if(rec.v !== 2){
-      upgraded.v = 2; upgraded.iter = LOCK_ITER; upgraded.salt = genId();
-      upgraded.hash = await lockHash(val, upgraded.salt, LOCK_ITER);
-    } else { upgraded.v = 2; upgraded.iter = rec.iter || LOCK_ITER; }
-    lockWrite(upgraded);
-    if(err) err.textContent = '';
-    lockHide(); resetInactivityTimer();
+    try{ if(Date.now() < lockSkipAutoUntil) return; if(currentUser && lockActive()) lockNow(); }catch(e){}
   }
   async function lockTryBio(){
     const ok = await lockBioVerify();
-    if(!ok){ const err = document.getElementById('lockErr'); if(err) err.textContent = 'البصمة ما اتأكدتش — استخدم الرمز'; return; }
+    const err = document.getElementById('lockErr');
+    if(!ok){ if(err) err.textContent = 'البصمة ما اتأكدتش — جرب مرة ثانية، أو اضغط «البصمة ما تشتغل؟» تحت'; return; }
+    if(err) err.textContent = '';
     lockHide(); resetInactivityTimer();
   }
   function lockCloseModal(){ const m = document.getElementById('lockModal'); if(m) m.classList.remove('open'); }
@@ -11698,47 +11629,22 @@ window.__firestoreClinicId = '';
       return true;
     }catch(e){ console.warn('lock reauth', e); return false; }
   }
-  // شاشة/صندوق إعادة تعيين القفل: يطلب كلمة مرور الحساب أول عشان يغيّر الرمز أو يشيل القفل
+  // صندوق إلغاء قفل البصمة: يطلب كلمة مرور الحساب عشان يشيل قفل البصمة من الجهاز
   function lockRenderReset(container, opts){
     if(!container) return;
     opts = opts || {};
     container.innerHTML = `
-      <div class="stat-sub" style="margin:8px 0 10px;text-align:right;line-height:1.8;">عشان تغيّر الرمز أو تشيل القفل من غير ما تعرف الرمز الحالي، اكتب كلمة مرور حسابك (بريد الدخول) أول.</div>
+      <div class="stat-sub" style="margin:8px 0 10px;text-align:right;line-height:1.8;">عشان تشيل قفل البصمة من الجهاز ده من غير بصمة، اكتب كلمة مرور حسابك (بريد الدخول) أول.</div>
       <input type="password" class="lock-reset-input" id="lockAccPw" placeholder="كلمة مرور الحساب" autocomplete="current-password" style="letter-spacing:1px;font-size:15px;">
-      <input type="password" class="lock-reset-input" id="lockRstPin" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="رمز PIN جديد (4 لـ 6 أرقام)">
-      <input type="password" class="lock-reset-input" id="lockRstPin2" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="تأكيد الرمز الجديد">
       <div class="lock-err" id="lockRstErr"></div>
-      <button type="button" class="btn-primary" id="lockRstSetBtn" style="width:100%;">تغيير الرمز</button>
+      <button type="button" class="btn-primary" id="lockRstOffBtn" style="width:100%;">إلغاء قفل البصمة</button>
       <div style="display:flex;gap:8px;margin-top:8px;">
-        <button type="button" class="btn-mini" id="lockRstOffBtn" style="flex:1;">إلغاء القفل</button>
         <button type="button" class="btn-mini" id="lockRstBackBtn" style="flex:1;">رجوع</button>
       </div>`;
     const q = id => container.querySelector('#' + id);
     const errEl = q('lockRstErr');
-    const busy = on => { ['lockRstSetBtn','lockRstOffBtn','lockRstBackBtn'].forEach(id=>{ const b=q(id); if(b) b.disabled = !!on; }); };
+    const busy = on => { ['lockRstOffBtn','lockRstBackBtn'].forEach(id=>{ const b=q(id); if(b) b.disabled = !!on; }); };
     q('lockRstBackBtn').addEventListener('click', ()=>{ if(opts.back) opts.back(); else container.style.display = 'none'; });
-    q('lockRstSetBtn').addEventListener('click', async ()=>{
-      const pw = q('lockAccPw').value;
-      const p1 = (q('lockRstPin').value || '').trim();
-      const p2 = (q('lockRstPin2').value || '').trim();
-      errEl.textContent = '';
-      if(!/^\d{4,6}$/.test(p1)){ errEl.textContent = 'الرمز الجديد لازم يكون من 4 لـ 6 أرقام'; return; }
-      if(p1 !== p2){ errEl.textContent = 'الرمزين مش زي بعض'; return; }
-      if(!pw){ errEl.textContent = 'اكتب كلمة مرور الحساب'; return; }
-      busy(true);
-      const ok = await lockAccountPasswordOk(pw);
-      busy(false);
-      if(!ok){ errEl.textContent = 'كلمة مرور الحساب غلط — جرب تاني'; return; }
-      const rec = lockRead() || {};
-      const salt = genId();
-      rec.salt = salt; rec.hash = await lockHash(p1, salt, LOCK_ITER);
-      rec.v = 2; rec.iter = LOCK_ITER; rec.fail = 0; rec.until = 0;
-      if(!rec.bioId) rec.bioId = '';
-      lockWrite(rec);
-      logAction('تغيير رمز قفل التطبيق بكلمة مرور الحساب');
-      if(opts.changed) opts.changed();
-      else { container.innerHTML = ''; container.style.display = 'none'; }
-    });
     q('lockRstOffBtn').addEventListener('click', async ()=>{
       const pw = q('lockAccPw').value;
       errEl.textContent = '';
@@ -11748,7 +11654,7 @@ window.__firestoreClinicId = '';
       busy(false);
       if(!ok){ errEl.textContent = 'كلمة مرور الحساب غلط — جرب تاني'; return; }
       lockWrite(null);
-      logAction('إلغاء قفل التطبيق بكلمة مرور الحساب');
+      logAction('إلغاء قفل البصمة بكلمة مرور الحساب');
       if(opts.removed) opts.removed();
       else { container.innerHTML = ''; container.style.display = 'none'; }
     });
@@ -11756,105 +11662,57 @@ window.__firestoreClinicId = '';
   async function openLockModal(){
     const box = document.getElementById('lockModalBody'); const modal = document.getElementById('lockModal');
     if(!box || !modal || !currentUser) return;
-    const rec = lockRead(); const has = !!(rec && rec.hash);
+    const rec = lockRead(); const has = !!(rec && rec.bioId);
     const bioOk = await lockBioSupported();
-    const msg = t => { const e = document.getElementById('lockMsg'); if(e) e.textContent = t || ''; };
     if(!has){
       box.innerHTML = `
-        <div class="stat-sub" style="margin-bottom:10px;">اعمل رمز PIN من 4 لـ 6 أرقام. أول ما القفل يتفعّل، التطبيق هيطلبه أول ما تفتحه على الجهاز ده.</div>
-        <div class="field"><label>رمز PIN جديد</label><input type="password" id="lockNewPin" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="4 لـ 6 أرقام"></div>
-        <div class="field"><label>تأكيد الرمز</label><input type="password" id="lockNewPin2" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="اكتبه تاني"></div>
-        <div class="lock-err" id="lockMsg"></div>
-        <button type="button" class="btn-primary" id="lockSetBtn" style="width:100%;">تفعيل القفل</button>
-        ${bioOk ? '<button type="button" class="btn-mini gold" id="lockSetBioBtn" style="width:100%;margin-top:8px;">تفعيل القفل + البصمة</button>' : ''}
+        <div class="stat-sub" style="margin-bottom:10px;">سجّل بصمة الجهاز (أو الوجه) وبعدها التطبيق راح يطلبها أول ما تفتحه على الجهاز ده. ما فيه رمز PIN.</div>
+        <button type="button" class="btn-primary" id="lockBioRegBtn" style="width:100%;">👆 تسجيل البصمة وتفعيل القفل</button>
+        <div class="lock-err" id="lockMsg" style="margin-top:8px;"></div>
         <div class="stat-sub" style="margin-top:8px;">القفل خاص بالجهاز ده وبالحساب ده — مش بيأثر على الأجهزة التانية.</div>`;
-      const doSet = async (withBio)=>{
-        const p1 = document.getElementById('lockNewPin').value.trim(), p2 = document.getElementById('lockNewPin2').value.trim();
-        if(!/^\d{4,6}$/.test(p1)){ msg('الرمز لازم يكون من 4 لـ 6 أرقام'); return; }
-        if(p1 !== p2){ msg('الرمزين مش زي بعض'); return; }
-        const salt = genId();
-        const hash = await lockHash(p1, salt, LOCK_ITER);
-        lockWrite({ hash, salt, bioId: '', v: 2, iter: LOCK_ITER, fail: 0, until: 0 });
-        if(withBio) await lockBioRegister();
+      if(!bioOk){ const e = document.getElementById('lockMsg'); if(e) e.textContent = 'البصمة / الوجه مش متاحة على الجهاز أو المتصفح ده'; const b = document.getElementById('lockBioRegBtn'); if(b) b.disabled = true; }
+      const regBtn = document.getElementById('lockBioRegBtn');
+      if(regBtn) regBtn.addEventListener('click', async ()=>{
+        const ok = await lockBioRegister();
+        if(!ok) return;
         lockCloseModal();
-        toast('تم تفعيل قفل التطبيق ✅');
-        logAction('تفعيل قفل التطبيق على الجهاز');
-      };
-      document.getElementById('lockSetBtn').addEventListener('click', ()=> doSet(false));
-      const sb = document.getElementById('lockSetBioBtn'); if(sb) sb.addEventListener('click', ()=> doSet(true));
+        toast('تم تسجيل البصمة ✅');
+        logAction('تسجيل قفل التطبيق بالبصمة على الجهاز');
+      });
     } else {
       box.innerHTML = `
-        <div class="stat-sub" style="margin-bottom:10px;">القفل مفعّل على الجهاز ده${rec.bioId ? ' · فتح البصمة/الوجه مفعّل' : ''}.</div>
+        <div class="stat-sub" style="margin-bottom:10px;">قفل البصمة مفعّل على الجهاز ده.</div>
         <button type="button" class="btn-primary" id="lockNowBtn" style="width:100%;">🔒 اقفل التطبيق الآن</button>
-        <button type="button" class="btn-mini ${rec.bioId ? '' : 'gold'}" id="lockBioToggleBtn" style="width:100%;margin-top:8px;">${rec.bioId ? 'إلغاء فتح البصمة' : '👆 تفعيل فتح البصمة / الوجه'}</button>
-        <hr style="border:none;border-top:1px solid var(--line);margin:14px 0;">
-        <div class="field"><label>الرمز الحالي</label><input type="password" id="lockCurPin" inputmode="numeric" maxlength="6" autocomplete="off"></div>
-        <div class="field"><label>رمز جديد (4 لـ 6 أرقام)</label><input type="password" id="lockChgPin" inputmode="numeric" maxlength="6" autocomplete="off"></div>
-        <div class="lock-err" id="lockMsg"></div>
-        <div style="display:flex;gap:8px;">
-          <button type="button" class="btn-mini gold" id="lockChgBtn" style="flex:1;">تغيير الرمز</button>
-          <button type="button" class="btn-mini" id="lockOffBtn" style="flex:1;">إلغاء القفل</button>
-        </div>
-        <button type="button" class="linklike" id="lockForgotInModal" style="margin-top:12px;">نسيت الرمز الحالي؟ تغيير الرمز / إلغاء القفل بكلمة مرور الحساب</button>`;
-      const checkCur = async ()=>{
-        const cur = document.getElementById('lockCurPin').value.trim();
-        if(!/^\d{4,6}$/.test(cur)){ msg('اكتب الرمز الحالي'); return false; }
-        if(!(await lockVerify(cur, rec))){ msg('الرمز الحالي غلط'); return false; }
-        return true;
-      };
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          <button type="button" class="btn-mini" id="lockBioOffBtn" style="flex:1;">إلغاء قفل البصمة</button>
+        </div>`;
       document.getElementById('lockNowBtn').addEventListener('click', ()=>{ lockCloseModal(); lockNow(); });
-      document.getElementById('lockBioToggleBtn').addEventListener('click', async ()=>{
-        if(rec.bioId){ rec.bioId = ''; lockWrite(rec); toast('تم إلغاء فتح البصمة'); openLockModal(); return; }
-        const ok = await lockBioRegister(); if(ok){ toast('تم تفعيل فتح البصمة ✅'); openLockModal(); }
-      });
-      document.getElementById('lockChgBtn').addEventListener('click', async ()=>{
-        if(!(await checkCur())) return;
-        const np = document.getElementById('lockChgPin').value.trim();
-        if(!/^\d{4,6}$/.test(np)){ msg('الرمز الجديد لازم يكون 4 لـ 6 أرقام'); return; }
-        rec.salt = genId(); rec.hash = await lockHash(np, rec.salt, LOCK_ITER);
-        rec.v = 2; rec.iter = LOCK_ITER; rec.fail = 0; rec.until = 0;
-        lockWrite(rec);
-        lockCloseModal();
-        toast('تم تغيير رمز القفل ✅');
-      });
-      document.getElementById('lockOffBtn').addEventListener('click', async ()=>{
-        if(!(await checkCur())) return;
-        if(!confirm('إلغاء قفل التطبيق على الجهاز ده؟')) return;
+      document.getElementById('lockBioOffBtn').addEventListener('click', ()=>{
+        if(!confirm('إلغاء قفل البصمة على الجهاز ده؟ التطبيق راح يفتح بدون بصمة.')) return;
         lockWrite(null);
         lockCloseModal();
-        toast('تم إلغاء قفل التطبيق');
-      });
-      const forgotInModal = document.getElementById('lockForgotInModal');
-      if(forgotInModal) forgotInModal.addEventListener('click', ()=>{
-        lockRenderReset(box, {
-          back: ()=>{ openLockModal(); },
-          changed: ()=>{ lockCloseModal(); toast('تم تغيير رمز القفل ✅'); },
-          removed: ()=>{ lockCloseModal(); toast('تم إلغاء قفل التطبيق'); }
-        });
+        toast('تم إلغاء قفل البصمة');
+        logAction('إلغاء قفل البصمة من الإعدادات');
       });
     }
     modal.classList.add('open');
   }
   (function bindLockUi(){
-    const b1 = document.getElementById('lockUnlockBtn'); if(b1) b1.addEventListener('click', lockTryUnlock);
     const b2 = document.getElementById('lockBioBtn'); if(b2) b2.addEventListener('click', lockTryBio);
     const b3 = document.getElementById('lockLogoutBtn'); if(b3) b3.addEventListener('click', ()=>{ lockHide(); logout(); });
     const b4 = document.getElementById('lockCloseBtn'); if(b4) b4.addEventListener('click', lockCloseModal);
-    // نسيت الرمز من شاشة القفل: إعادة التعيين بكلمة مرور الحساب
+    // البصمة ما تشتغل؟ إلغاء قفل البصمة بكلمة مرور الحساب
     const lockScreenResetShow = ()=>{
       const box = document.getElementById('lockResetBox'); if(!box) return;
-      ['lockPinInput','lockErr','lockUnlockBtn','lockBioBtn','lockForgotBtn','lockLogoutBtn'].forEach(id=>{ const el = document.getElementById(id); if(el) el.style.display = 'none'; });
+      ['lockErr','lockBioBtn','lockForgotBtn','lockLogoutBtn'].forEach(id=>{ const el = document.getElementById(id); if(el) el.style.display = 'none'; });
       box.style.display = 'block';
       lockRenderReset(box, {
-        back: ()=>{ box.style.display = 'none'; box.innerHTML = ''; if(currentUser) lockNow(); else ['lockPinInput','lockErr','lockUnlockBtn','lockBioBtn','lockForgotBtn','lockLogoutBtn'].forEach(id=>{ const el = document.getElementById(id); if(el) el.style.display = ''; }); },
-        changed: ()=>{ box.style.display = 'none'; box.innerHTML = ''; lockNow(); const err = document.getElementById('lockErr'); if(err && err.textContent === '') err.textContent = 'تم تغيير الرمز — اكتب الرمز الجديد'; },
-        removed: ()=>{ box.style.display = 'none'; box.innerHTML = ''; lockHide(); toast('تم إلغاء قفل التطبيق'); }
+        back: ()=>{ box.style.display = 'none'; box.innerHTML = ''; ['lockErr','lockBioBtn','lockForgotBtn','lockLogoutBtn'].forEach(id=>{ const el = document.getElementById(id); if(el) el.style.display = ''; }); },
+        removed: ()=>{ box.style.display = 'none'; box.innerHTML = ''; lockHide(); toast('تم إلغاء قفل البصمة — التطبيق راح يفتح بدون قفل'); }
       });
     };
     const forgotBtn = document.getElementById('lockForgotBtn');
     if(forgotBtn) forgotBtn.addEventListener('click', lockScreenResetShow);
-    const pin = document.getElementById('lockPinInput');
-    if(pin) pin.addEventListener('keydown', e=>{ if(e.key === 'Enter'){ e.preventDefault(); lockTryUnlock(); } });
     const lm = document.getElementById('lockModal');
     if(lm) lm.addEventListener('click', e=>{ if(e.target === lm) lockCloseModal(); });
     // قفل تلقائي لو التطبيق فضل في الخلفية فترة (مثلاً حد سابه مفتوح ورمى الموبايل)
@@ -11863,10 +11721,9 @@ window.__firestoreClinicId = '';
       try{
         if(document.visibilityState === 'hidden'){ lockBgAt = Date.now(); return; }
         if(document.visibilityState === 'visible' && currentUser && lockBgAt){
-          const rec = lockRead();
           const ov = document.getElementById('appLock');
           const already = !!(ov && ov.classList.contains('on'));
-          if(rec && rec.hash && !already && (Date.now() - lockBgAt) >= LOCK_BG_MS) lockNow();
+          if(lockActive() && !already && (Date.now() - lockBgAt) >= LOCK_BG_MS) lockNow();
           lockBgAt = 0;
         }
       }catch(e){}
