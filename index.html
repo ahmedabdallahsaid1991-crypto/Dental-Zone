@@ -11650,12 +11650,33 @@ window.__firestoreClinicId = '';
       row.innerHTML = `
         <div class="doc-list-top">
           <div class="doc-list-name">${escapeHtml(u.name)} <span class="role-badge">${ROLE_LABEL[u.role]}</span></div>
-          <button class="rm-btn" data-id="${u.id}" ${u.id===currentUser.id?'disabled style="opacity:.3"':''}>✕</button>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button class="btn-mini rename-user-btn" data-id="${u.id}" title="تعديل الاسم">✎</button>
+            <button class="rm-btn" data-id="${u.id}" ${u.id===currentUser.id?'disabled style="opacity:.3"':''}>✕</button>
+          </div>
         </div>
         <div class="stat-sub" style="margin-top:2px;">بريد الدخول: ${escapeHtml(u.email||'')}${u.autoEmail?' (اتعمل تلقائي — ده اللي هيدخل بيه)':''}${u.linkedDoctor?(' · مرتبط بـ '+escapeHtml(u.linkedDoctor)):''}${u.labId?(' · معمل: '+escapeHtml((labsData.labs.find(l=>l.id===u.labId)||{}).name||'؟')):''}</div>
       `;
       box.appendChild(row);
       try{ row.appendChild(govPermsPanel(u)); }catch(e){ console.warn('perms panel', e); }
+    });
+    box.querySelectorAll('.rename-user-btn').forEach(b=>{
+      b.addEventListener('click', async ()=>{
+        const u = users.find(x=>x.id===b.dataset.id || x.uid===b.dataset.id);
+        if(!u) return;
+        const newName = prompt('الاسم الجديد للمستخدم:', u.name||'');
+        if(newName===null) return;
+        const trimmed = newName.trim();
+        if(!trimmed || trimmed===u.name) return;
+        const oldName = u.name;
+        u.name = trimmed;
+        const ok = await saveUsers();
+        if(!ok){ u.name = oldName; toast('تعذر حفظ الاسم — راجع الصلاحيات'); renderUsers(); return; }
+        if(currentUser && (currentUser.uid===u.uid || currentUser.id===u.id)){ currentUser.name = trimmed; applyRolePermissions(); }
+        renderUsers();
+        toast('تم تعديل الاسم');
+        logAction(`تعديل اسم المستخدم: ${oldName} → ${trimmed}`);
+      });
     });
     box.querySelectorAll('.rm-btn').forEach(b=>{
       if(b.disabled) return;
