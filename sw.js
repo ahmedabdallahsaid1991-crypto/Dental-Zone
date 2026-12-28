@@ -116,9 +116,15 @@ self.addEventListener('push', function (e) {
     dir: 'rtl',
     lang: 'ar',
     vibrate: [180, 80, 180],
-    data: { url: data.url || './' }
+    data: { url: data.url || './', reply: data.reply || null }
   };
   if (data.tag) { opts.tag = String(data.tag); opts.renotify = true; }
+  if (data.reply) {
+    opts.actions = [
+      { action: 'qr1', title: '✅ تمام' },
+      { action: 'qr2', title: '🙏 شكراً' }
+    ];
+  }
   e.waitUntil((async function () {
     try { await self.registration.showNotification(title, opts); } catch (err) {}
     try {
@@ -134,19 +140,28 @@ self.addEventListener('push', function (e) {
 self.addEventListener('notificationclick', function (e) {
   try { e.notification.close(); } catch (err) {}
   var target = './';
+  var reply = null;
   try { target = (e.notification.data && e.notification.data.url) || './'; } catch (err) {}
+  try { reply = (e.notification.data && e.notification.data.reply) || null; } catch (err) {}
+  var quickText = (e.action === 'qr1') ? 'تمام ✅' : ((e.action === 'qr2') ? 'شكراً 🙏' : '');
+  if (!reply) quickText = '';
   e.waitUntil((async function () {
     try {
       var all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (var i = 0; i < all.length; i++) {
         var c = all[i];
         if (c.url && c.url.indexOf(self.location.origin) === 0) {
-          try { c.postMessage({ dzOpen: target }); } catch (err) {}
+          try {
+            if (quickText) c.postMessage({ dzQuickReply: { text: quickText, reply: reply } });
+            else c.postMessage({ dzOpen: target });
+          } catch (err) {}
           if (c.focus) { try { await c.focus(); } catch (err) {} }
           return;
         }
       }
-      if (self.clients.openWindow) await self.clients.openWindow(target);
+      var openUrl = target;
+      if (quickText) openUrl += (openUrl.indexOf('?') > -1 ? '&' : '?') + 'qr=' + encodeURIComponent(quickText);
+      if (self.clients.openWindow) await self.clients.openWindow(openUrl);
     } catch (err) {}
   })());
 });

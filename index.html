@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="20261228-1500">
+  <meta name="app-build" content="20261228-1700">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -1713,6 +1713,9 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
       <input type="file" id="restoreFile" accept=".json">
       <button class="btn-mini" id="restoreAutoBtn" style="width:100%;margin-top:8px;display:none;">↩ استعادة آخر نسخة تلقائية</button>
       <div class="stat-sub" style="margin-top:6px;">استعادة نسخة هتستبدل كل البيانات الحالية لهذه العيادة — وبيتعمل تلقائيًا نسخة أمان على الجهاز قبل الاستعادة. وفيه نسخة تلقائية يومية بتتحفظ على الجهاز.</div>
+      <button class="btn-mini gold" id="cloudBackupBtn" style="width:100%;margin-top:10px;">☁️ نسخة احتياطية سحابية الآن</button>
+      <div class="stat-sub" id="cloudBackupInfo" style="margin-top:6px;">النسخة السحابية التلقائية بتتحفظ مرة كل يوم على السحابة (آخر ٧ نسخ) وتفضل حتى لو الجهاز ضاع.</div>
+      <div id="cloudBackupList"></div>
     </div>
     <div class="stat-sub" id="securityStatus" style="display:none;margin-bottom:12px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;"></div>
     <div class="stat-sub" style="margin-bottom:12px;">حدد لكل شخص دور (مدير / طبيب / استقبال). لو حددت دور "طبيب" اربطه باسمه في قائمة الأطباء عشان يشوف بياناته بس.</div>
@@ -2675,6 +2678,7 @@ window.__firestoreClinicId = '';
     if(u.approved) d.approved = u.approved;
     if(u.autoEmail) d.autoEmail = true;
     if(u.createdAt) d.createdAt = u.createdAt;
+    if(u.sessionEpoch) d.sessionEpoch = u.sessionEpoch;
     return d;
   }
   async function readMemberDoc(uid){
@@ -3238,6 +3242,7 @@ window.__firestoreClinicId = '';
         if(doc.metadata.hasPendingWrites) return;
         if(!doc.exists){ toast('تم إلغاء حسابك من العيادة'); logout(); return; }
         const fresh = Object.assign({ id:doc.id, uid:doc.id }, doc.data());
+        if(dzSessionKickIfStale(fresh)) return;
         if(JSON.stringify(cleanJson(memberData(fresh))) !== JSON.stringify(cleanJson(memberData(currentUser)))){
           currentUser = fresh;
           applyRolePermissions();
@@ -3284,6 +3289,7 @@ window.__firestoreClinicId = '';
           users = fresh;
           const me = fresh.find(u=>u.uid===currentUser.uid);
           if(me){
+            if(dzSessionKickIfStale(me)) return;
             const changed = JSON.stringify(me)!==JSON.stringify(currentUser);
             currentUser = me;
             if(changed) applyRolePermissions();
@@ -3293,6 +3299,7 @@ window.__firestoreClinicId = '';
     }
     document.getElementById('topbarSub').textContent = currentUser.role==='lab' ? 'بوابة المعمل' : (entries.length ? ('عدد العمليات المسجلة: ' + entries.length) : 'ابدأ بإضافة أول عملية');
     renderAll();
+    try{ dzSyncTomorrowPlan(); }catch(e){}
     if(typeof renderNotifBadge==='function') renderNotifBadge();
     const nowPending = pendingLabCount();
     const nowEditPending = pendingLabEditCount();
@@ -9134,6 +9141,7 @@ window.__firestoreClinicId = '';
 
   async function finishLogin(me, logMsg){
     currentUser = me;
+    try{ dzSessionAccept(me); }catch(e){}
     appLockAfterLogin();
     if(memberMode) users = await fetchUsersFor();
     document.getElementById('authScreen').style.display = 'none';
@@ -9293,6 +9301,7 @@ window.__firestoreClinicId = '';
 
   function logout(){
     try{ dzStopCollab(); }catch(e){}
+    try{ dzCloudBakTried = false; dzPlanLast = 0; }catch(e){}
     try{ dzPushRemoveDoc(); }catch(e){}
     try{ lockHide(); lockCloseModal(); }catch(e){}
     if(currentUser) logAction('تسجيل خروج');
@@ -9340,8 +9349,9 @@ window.__firestoreClinicId = '';
     userEl.style.display = 'flex';
     const bellHtml = currentUser.role==='manager' ? `<button id="notifBellBtn">🔔<span id="notifBadge" class="notif-badge" style="display:none;"></span></button>` : '';
     const isSup = currentUser.email && currentUser.email.toLowerCase()===SUPERVISOR_EMAIL;
-    userEl.innerHTML = `أهلاً، <b>${escapeHtml(currentUser.name)}</b> · ${ROLE_LABEL[currentUser.role]}${isSup?' · <b>مشرف عام</b>':''} ${bellHtml} <button id="lockAppBtn" title="قفل التطبيق على الجهاز ده">🔒 قفل</button> <button id="lockSettingsBtn" title="إعدادات قفل التطبيق">⚙️</button> <button id="logoutBtn">تسجيل خروج</button>`;
+    userEl.innerHTML = `أهلاً، <b>${escapeHtml(currentUser.name)}</b> · ${ROLE_LABEL[currentUser.role]}${isSup?' · <b>مشرف عام</b>':''} ${bellHtml} <button id="lockAppBtn" title="قفل التطبيق على الجهاز ده">🔒 قفل</button> <button id="lockSettingsBtn" title="إعدادات قفل التطبيق">⚙️</button> <button id="logoutAllBtn" title="تسجيل الخروج من كل الأجهزة التانية">🚪 خروج من الأجهزة</button> <button id="logoutBtn">تسجيل خروج</button>`;
     document.getElementById('logoutBtn').addEventListener('click', logout);
+    document.getElementById('logoutAllBtn').addEventListener('click', ()=> dzLogoutAllDevices());
     const lockBtn = document.getElementById('lockAppBtn');
     if(lockBtn) lockBtn.addEventListener('click', ()=>{ const rec = lockRead(); if(rec && rec.hash) lockNow(); else openLockModal(); });
     const lockSetBtn = document.getElementById('lockSettingsBtn');
@@ -9466,6 +9476,192 @@ window.__firestoreClinicId = '';
     document.getElementById('topbarSub').textContent = 'عدد العمليات المسجلة: ' + entries.length;
     return results;
   }
+  // ---------- الخروج من كل الأجهزة (sessionEpoch على مستند العضو) ----------
+  function dzSessKey(uid){ return 'dz_sess_' + clinicCode + '_' + uid; }
+  function dzSessionAccept(me){
+    try{
+      if(!me) return;
+      const uid = me.uid || me.id;
+      if(!uid) return;
+      localStorage.setItem(dzSessKey(uid), String(Number(me.sessionEpoch) || 0));
+    }catch(e){}
+  }
+  function dzSessionStale(me){
+    try{
+      if(!me) return false;
+      const uid = me.uid || me.id;
+      const raw = localStorage.getItem(dzSessKey(uid));
+      if(raw === null) return false;
+      return (Number(me.sessionEpoch) || 0) > (Number(raw) || 0);
+    }catch(e){ return false; }
+  }
+  function dzSessionKickIfStale(me){
+    if(!me || !currentUser) return false;
+    if(!dzSessionStale(me)) return false;
+    try{ toast('تم تسجيل الخروج من هذا الجهاز من جهاز آخر'); }catch(e){}
+    setTimeout(()=>{ try{ logout(); }catch(e){} }, 500);
+    return true;
+  }
+  async function dzLogoutAllDevices(targetUid, targetName){
+    if(!currentUser) return false;
+    const uid = targetUid || currentUser.uid || currentUser.id;
+    if(!uid) return false;
+    if(!memberMode){ toast('الخروج من كل الأجهزة متاح بعد ترحيل العيادة للنظام الجديد'); return false; }
+    const selfUid = currentUser.uid || currentUser.id;
+    const isSelf = (selfUid === uid);
+    if(!isSelf && currentUser.role !== 'manager'){ toast('دي صلاحية المدير بس'); return false; }
+    const u = users.find(x=>x.uid===uid || x.id===uid);
+    const label = targetName || (u && u.name) || 'المستخدم';
+    if(!isSelf && !confirm('تسجيل خروج "' + label + '" من كل الأجهزة؟')) return false;
+    const curEpoch = Number((u && u.sessionEpoch) || (isSelf ? currentUser.sessionEpoch : 0) || 0);
+    const next = curEpoch + 1;
+    try{
+      await clinicRef().collection('members').doc(uid).update({ sessionEpoch: next });
+    }catch(e){
+      console.error('logout all', e);
+      toast('تعذر تسجيل الخروج من كل الأجهزة — راجع الصلاحيات');
+      return false;
+    }
+    if(u) u.sessionEpoch = next;
+    if(isSelf){
+      currentUser.sessionEpoch = next;
+      dzSessionAccept({ uid: selfUid, sessionEpoch: next });
+      if(membersSnap[uid]){ try{ membersSnap[uid] = JSON.stringify(cleanJson(memberData(Object.assign({}, u || {}, { sessionEpoch: next })))); }catch(e){} }
+      toast('تم تسجيل الخروج من كل الأجهزة التانية ✅ (الجهاز ده فاضل مفتوح)');
+    } else {
+      toast('تم تسجيل خروج ' + label + ' من كل الأجهزة ✅');
+    }
+    try{ logAction(isSelf ? 'تسجيل الخروج من كل الأجهزة التانية' : ('تسجيل خروج مستخدم من كل الأجهزة: ' + label)); }catch(e){}
+    return true;
+  }
+
+  // ---------- نسخة احتياطية تلقائية في السحابة (Firestore) ----------
+  const CLOUD_BAK_KEEP = 7;
+  const CLOUD_BAK_PART = 600000;
+  let dzCloudBakTried = false;
+  function dzCloudBakCol(){ return clinicRef().collection('backups'); }
+  function dzCloudBakInfoKey(){ return 'dz_cloudbak_' + clinicCode; }
+  function dzCloudBakCanUse(){ return !!(currentUser && currentUser.role === 'manager' && memberMode && docMode && !(currentUser.approved && currentUser.approved !== 'approved')); }
+  async function dzCloudBackupRun(silent){
+    if(!currentUser || currentUser.role !== 'manager'){ if(!silent) toast('النسخة السحابية من صلاحية المدير'); return false; }
+    if(!memberMode || !docMode){ if(!silent) toast('النسخ السحابي بيتفعّل بعد ترحيل العيادة للنظام الجديد'); return false; }
+    if(currentUser.approved && currentUser.approved !== 'approved'){ if(!silent) toast('النسخ السحابي بيتفعّل بعد موافقة المشرف على العيادة'); return false; }
+    try{
+      if(!silent) toast('جاري تجهيز النسخة السحابية…');
+      const json = JSON.stringify(dzBackupObject());
+      const parts = [];
+      for(let i=0;i<json.length;i+=CLOUD_BAK_PART) parts.push(json.slice(i, i + CLOUD_BAK_PART));
+      if(parts.length > 60){ toast('حجم البيانات أكبر من حدود النسخة السحابية'); return false; }
+      const id = govToday();
+      const col = dzCloudBakCol();
+      const nowIso = new Date().toISOString();
+      const metaRef = col.doc(id);
+      const partsCol = metaRef.collection('parts');
+      let prevParts = 0;
+      try{ const old = await partsCol.get(); prevParts = old.size; }catch(e){}
+      for(let i=0;i<parts.length;i++){
+        await partsCol.doc(String(i)).set({ i, data: parts[i] });
+      }
+      for(let i=parts.length;i<prevParts;i++){
+        try{ await partsCol.doc(String(i)).delete(); }catch(e){}
+      }
+      await metaRef.set({
+        date: id, at: nowIso, by: currentUser.name || '', byUid: currentUser.uid || currentUser.id || '',
+        size: json.length, parts: parts.length, build: (typeof CURRENT_BUILD !== 'undefined' ? CURRENT_BUILD : ''),
+        counts: { entries: entries.length, patients: patients.length, doctors: doctors.length, expenses: expenses.length, users: users.length }
+      });
+      try{ localStorage.setItem(dzCloudBakInfoKey(), JSON.stringify({ date: id, at: nowIso })); }catch(e){}
+      try{
+        const snap = await col.get();
+        const dates = snap.docs.map(d=>d.id).sort().reverse();
+        for(const oldId of dates.slice(CLOUD_BAK_KEEP)){
+          const oldParts = await col.doc(oldId).collection('parts').get();
+          for(const p of oldParts.docs){ try{ await p.ref.delete(); }catch(e){} }
+          try{ await col.doc(oldId).delete(); }catch(e){}
+        }
+      }catch(e){ console.warn('cloud bak prune', e); }
+      if(!silent){
+        toast('تم حفظ النسخة السحابية ✅');
+        logAction('نسخة احتياطية سحابية يدوية');
+      }
+      try{ renderCloudBackups(); }catch(e){}
+      return true;
+    }catch(e){
+      console.error('cloud backup', e);
+      if(!silent) toast('تعذر حفظ النسخة السحابية — راجع النت والصلاحيات (backups)');
+      return false;
+    }
+  }
+  async function dzCloudBackupAuto(){
+    if(dzCloudBakTried) return;
+    if(!dzCloudBakCanUse()) return;
+    dzCloudBakTried = true;
+    try{
+      const cur = JSON.parse(localStorage.getItem(dzCloudBakInfoKey()) || 'null');
+      if(cur && cur.date === govToday() && cur.at && String(cur.at).slice(0,10) === govToday()) return;
+    }catch(e){}
+    const ok = await dzCloudBackupRun(true);
+    if(!ok) dzCloudBakTried = false;
+  }
+  async function renderCloudBackups(){
+    const info = document.getElementById('cloudBackupInfo');
+    const box = document.getElementById('cloudBackupList');
+    if(!box) return;
+    if(!currentUser || currentUser.role !== 'manager'){ box.innerHTML = ''; if(info) info.style.display = 'none'; return; }
+    if(info){
+      info.style.display = '';
+      info.textContent = 'النسخة السحابية التلقائية بتتحفظ مرة كل يوم على السحابة (آخر ' + CLOUD_BAK_KEEP + ' نسخ) وتفضل حتى لو الجهاز ضاع.';
+    }
+    if(!memberMode || !docMode){ box.innerHTML = '<div class="empty-note">النسخ السحابي بيتفعّل بعد ترحيل العيادة للنظام الجديد.</div>'; return; }
+    try{
+      const snap = await dzCloudBakCol().get();
+      const list = snap.docs.map(d=>Object.assign({ id:d.id }, d.data())).sort((a,b)=>String(b.id).localeCompare(String(a.id))).slice(0, CLOUD_BAK_KEEP);
+      if(info && list.length) info.textContent = 'آخر نسخة سحابية: ' + String(list[0].at||'').slice(0,16).replace('T',' ') + ' · متاح ' + list.length + ' نسخة (آخر ' + CLOUD_BAK_KEEP + ' نسخ).';
+      if(!list.length){ box.innerHTML = ''; return; }
+      box.innerHTML = list.map(b=>`<div class="doc-list-row" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-top:6px;">
+        <div><b>${escapeHtml(String(b.date||b.id))}</b><div class="stat-sub">${escapeHtml(String(b.at||'').slice(0,16).replace('T',' '))} · ${fmt((b.counts && b.counts.entries) || 0)} عملية · ${fmt(Math.round((Number(b.size)||0)/1024))} ك.ب</div></div>
+        <button class="btn-mini cloud-bak-restore" data-id="${escapeHtml(String(b.id))}">↩ استعادة</button>
+      </div>`).join('');
+      box.querySelectorAll('.cloud-bak-restore').forEach(btn=>{
+        btn.addEventListener('click', ()=> dzCloudBackupRestore(btn.dataset.id));
+      });
+    }catch(e){
+      console.warn('cloud bak list', e);
+      if(info) info.textContent = 'تعذر قراءة النسخ السحابية — راجع الصلاحيات (backups)';
+      box.innerHTML = '';
+    }
+  }
+  async function dzCloudBackupRestore(id){
+    if(!currentUser || currentUser.role !== 'manager'){ toast('الاستعادة من صلاحية المدير'); return; }
+    if(!confirm('استعادة النسخة السحابية بتاعة ' + id + '؟ البيانات الحالية هتتستبدل بالنسخة دي.')) return;
+    try{
+      toast('جاري تحميل النسخة السحابية…');
+      const metaRef = dzCloudBakCol().doc(id);
+      const metaSnap = await metaRef.get();
+      if(!metaSnap.exists){ toast('النسخة مش موجودة'); return; }
+      const meta = metaSnap.data() || {};
+      const parts = [];
+      const n = Number(meta.parts) || 0;
+      for(let i=0;i<n;i++){
+        const ps = await metaRef.collection('parts').doc(String(i)).get();
+        if(!ps.exists){ toast('النسخة ناقصة — جزء مفقود'); return; }
+        parts.push(String(ps.data().data || ''));
+      }
+      const data = JSON.parse(parts.join(''));
+      if(!data || !Array.isArray(data.entries) || !Array.isArray(data.doctors)){ toast('النسخة السحابية غير صالحة'); return; }
+      const safetyOk = dzSaveAutoBackup();
+      const results = await dzApplyBackup(data);
+      if(results.some(r=>!r)) toast('الاستعادة ما كملتش بالكامل — بعض الأقسام ما اتحفظتش');
+      else toast('تم استعادة النسخة السحابية ✅' + (safetyOk ? ' — نسخة أمان محلية محفوظة' : ''));
+      logAction('استعادة نسخة احتياطية سحابية (' + id + ')');
+    }catch(e){
+      console.error('cloud restore', e);
+      toast('تعذر استعادة النسخة السحابية');
+    }
+  }
+  const cloudBackupBtnEl = document.getElementById('cloudBackupBtn');
+  if(cloudBackupBtnEl) cloudBackupBtnEl.addEventListener('click', ()=> dzCloudBackupRun(false));
+
   document.getElementById('backupBtn').addEventListener('click', ()=>{
     const backup = dzBackupObject();
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type:'application/json' });
@@ -9903,7 +10099,7 @@ window.__firestoreClinicId = '';
 
   // ================= الطبقة الجديدة: حجوزات · باكدجات · تعليمات · اعتمادات =================
   let queue = [], pkgList = [], instructions = [], approvalReqs = [];
-  async function saveQueue(){ return saveColl('queue'); }
+  async function saveQueue(){ const ok = await saveColl('queue'); if(ok){ try{ dzSyncTomorrowPlan(); }catch(e){} } return ok; }
   async function savePkgs(){ return saveColl('packages'); }
   async function saveInstructions(){ return saveColl('instructions'); }
   async function saveApprovalReqs(){ return saveColl('approvalReqs'); }
@@ -11582,6 +11778,7 @@ window.__firestoreClinicId = '';
     if(teamRow) teamRow.addEventListener('click', ()=> chatOpenTeam());
     document.addEventListener('visibilitychange', ()=>{
       if(document.visibilityState === 'visible' && currentUser && activeViewName() === 'chat') chatMarkSeen();
+      if(document.visibilityState === 'visible' && currentUser){ try{ dzSyncTomorrowPlan(); }catch(e){} try{ dzCloudBackupAuto(); }catch(e){} }
     });
   }
   function dzCollabAfterPerms(){
@@ -11698,6 +11895,8 @@ window.__firestoreClinicId = '';
   async function dzPushAfterLogin(){
     await dzPushEnsure();
     try{ renderPushUi(); }catch(e){}
+    try{ dzSyncTomorrowPlan(); }catch(e){}
+    try{ dzCloudBackupAuto(); }catch(e){}
   }
   async function dzPushEnable(){
     if(!dzPushSupported()){ toast('المتصفح ده مش بيدعم إشعارات الخلفية'); return false; }
@@ -11780,6 +11979,9 @@ window.__firestoreClinicId = '';
       tag: String(payload.tag || '').slice(0, 80),
       url: String(payload.url || './').slice(0, 300)
     };
+    if(payload.reply && typeof payload.reply === 'object'){
+      msg.reply = { col: payload.reply.col === 'dm' ? 'dm' : 'chat', to: String(payload.reply.to || '').slice(0, 80), toName: String(payload.reply.toName || '').slice(0, 80) };
+    }
     let okAny = false;
     await Promise.all(payload.subs.map(s=>{
       try{
@@ -11805,6 +12007,7 @@ window.__firestoreClinicId = '';
         : (target
           ? { title: '💬 رسالة خاصة من ' + nm, body: bodyTxt, tag: tag, url: url }
           : { title: '💬 شات الفريق — ' + nm, body: bodyTxt, tag: tag, url: url });
+      payload.reply = target ? { col: 'dm', to: target, toName: nm } : { col: 'chat' };
       payload.subs = subs;
       await dzPushSend(payload);
     }catch(e){ console.warn('push chat', e); }
@@ -11847,7 +12050,7 @@ window.__firestoreClinicId = '';
       const u = new URL(raw || location.href, location.href);
       const open = u.searchParams.get('open');
       if(!open) return null;
-      return { open: open, dm: u.searchParams.get('dm') || '', dmName: u.searchParams.get('dmName') || '' };
+      return { open: open, dm: u.searchParams.get('dm') || '', dmName: u.searchParams.get('dmName') || '', day: u.searchParams.get('day') || '', qr: u.searchParams.get('qr') || '' };
     }catch(e){ return null; }
   }
   function dzApplyOpenRequest(req){
@@ -11857,8 +12060,13 @@ window.__firestoreClinicId = '';
       if(req.dm) dzPendingDm = { uid: req.dm, name: req.dmName || '—' };
       if(dzChatUnsub){ try{ chatApplyPendingDm(); }catch(e){} }
       try{ switchTab('chat'); }catch(e){}
+      if(req.qr){ try{ dzQuickReplySend({ col: req.dm ? 'dm' : 'chat', to: req.dm || '', toName: req.dmName || '' }, req.qr); }catch(e){} }
     } else if(req.open === 'dash'){
       try{ switchTab('dash'); }catch(e){}
+    } else if(req.open === 'queue'){
+      if(!allowedTabs().includes('queue')) return;
+      if(req.day === 'tomorrow'){ diaryDay = bkAddDays(govToday(), 1); }
+      try{ switchTab('queue'); renderDiary(); }catch(e){}
     }
   }
   function dzOpenFromUrlOrMessage(){
@@ -11868,6 +12076,7 @@ window.__firestoreClinicId = '';
         if('serviceWorker' in navigator){
           navigator.serviceWorker.addEventListener('message', e=>{
             const d = e.data || {};
+            if(d.dzQuickReply && currentUser){ try{ dzQuickReplySend(d.dzQuickReply.reply, d.dzQuickReply.text); }catch(err){} return; }
             if(d.dzOpen){ try{ dzApplyOpenRequest(dzOpenParamsFrom(d.dzOpen)); }catch(err){} }
           });
         }
@@ -11878,6 +12087,65 @@ window.__firestoreClinicId = '';
       try{ history.replaceState(null, '', location.pathname); }catch(e){}
       dzApplyOpenRequest(req);
     }
+  }
+
+  // ---------- الرد السريع من الإشعار ----------
+  async function dzQuickReplySend(reply, text){
+    try{
+      if(!currentUser || !text) return false;
+      if(currentUser.role === 'lab') return false;
+      const uid = currentUser.uid || currentUser.id;
+      const r = (reply && typeof reply === 'object') ? reply : {};
+      const useDm = r.col === 'dm' && r.to && r.to !== uid;
+      const rec = { id: genId(), uid, name: currentUser.name || '', role: currentUser.role || '', text: String(text).slice(0, 1000), ts: Date.now(), at: new Date().toISOString() };
+      if(useDm){ rec.to = r.to; rec.toName = r.toName || ''; rec.members = [uid, r.to]; }
+      const col = useDm ? 'dm' : 'chat';
+      await clinicRef().collection(col).doc(rec.id).set(rec);
+      try{ dzPushChat(rec); }catch(e){}
+      toast('تم إرسال الرد السريع: ' + rec.text);
+      try{ logAction('رد سريع من الإشعار'); }catch(e){}
+      return true;
+    }catch(e){
+      console.warn('quick reply', e);
+      toast('تعذر إرسال الرد السريع');
+      return false;
+    }
+  }
+
+  // ---------- تذكير مواعيد بكرة والتطبيق مقفول (خطة محفوظة على Cloudflare Worker) ----------
+  let dzPlanLast = 0;
+  function dzTomorrowPlanMessage(word){
+    const list = dzNotifTomorrowBooked();
+    if(!list.length) return null;
+    const first = list[0];
+    const day = bkAddDays(govToday(), 1);
+    const body = list.length === 1
+      ? ('عندك موعد ' + word + ': ' + (bkTime(first) || 'بدون موعد') + ' — ' + (first.patientName || ''))
+      : ('عندك ' + list.length + ' حجوزات ' + word + ' — أول موعد ' + (bkTime(first) || 'بدون موعد') + ' (' + (first.patientName || '') + ')');
+    return { title: '⏰ تذكير مواعيد ' + word + ' — Dental Zone', body, tag: 'dz-tomorrow-' + govToday(), url: './?open=queue&day=tomorrow', day };
+  }
+  async function dzSyncTomorrowPlan(force){
+    try{
+      const base = dzPushWorkerBase();
+      if(!base || !currentUser || currentUser.role === 'lab') return;
+      if(!allowedTabs().includes('queue')) return;
+      if(!force && Date.now() - dzPlanLast < 60*1000) return;
+      dzPlanLast = Date.now();
+      const now = new Date();
+      const t20 = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 20, 0, 0, 0);
+      let when, word;
+      if(now.getTime() < t20.getTime() - 60000){ when = t20.getTime(); word = 'بكرة'; }
+      else {
+        const t8 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 8, 0, 0, 0);
+        when = t8.getTime(); word = 'النهاردة';
+      }
+      const plan = dzTomorrowPlanMessage(word);
+      if(!plan) return;
+      const subs = await dzPushRecipients(null, null, ['manager','doctor','reception']);
+      if(!subs.length) return;
+      const key = String(clinicCode || '').replace(/[^a-zA-Z0-9_-]/g, '') + '-' + plan.day;
+      await fetch(base + '/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, when, subs, title: plan.title, body: plan.body, tag: plan.tag, url: plan.url }) }).catch(()=>{});
+    }catch(e){ console.warn('plan sync', e); }
   }
 
   // ---------- إشعارات مواعيد بكرة على الجهاز ----------
@@ -11925,6 +12193,7 @@ window.__firestoreClinicId = '';
     if(perm !== 'granted'){ toast('لازم تسمح بالإشعارات من المتصفح'); renderNotifBtn(); return false; }
     renderNotifBtn();
     try{ await dzPushEnsure(); }catch(e){}
+    try{ await dzSyncTomorrowPlan(true); }catch(e){}
     const fired = await dzFireTomorrowNotif(true);
     toast(fired ? 'تم تفعيل الإشعارات ✅ هيذكّرك بمواعيد بكرة أول ما تفتح التطبيق' : 'تم تفعيل الإشعارات ✅ (مفيش حجوزات بكرة دلوقتي)');
     logAction('تفعيل إشعارات مواعيد الغد على الجهاز');
@@ -11950,8 +12219,10 @@ window.__firestoreClinicId = '';
   function dzScheduleNotifCheck(){
     try{ dzFireTomorrowNotif(false); }catch(e){}
     try{ dzFireDailySummary(false); }catch(e){}
+    try{ dzSyncTomorrowPlan(); }catch(e){}
+    try{ dzCloudBackupAuto(); }catch(e){}
     if(dzNotifTimer) clearInterval(dzNotifTimer);
-    dzNotifTimer = setInterval(()=>{ try{ dzFireTomorrowNotif(false); }catch(e){} try{ dzFireDailySummary(false); }catch(e){} }, 30*60*1000);
+    dzNotifTimer = setInterval(()=>{ try{ dzFireTomorrowNotif(false); }catch(e){} try{ dzFireDailySummary(false); }catch(e){} try{ dzSyncTomorrowPlan(); }catch(e){} try{ dzCloudBackupAuto(); }catch(e){} }, 30*60*1000);
   }
   // ---------- /قفل التطبيق · حضور · تعليمات · شات · إشعارات ----------
 
@@ -12155,6 +12426,7 @@ window.__firestoreClinicId = '';
   }
   function renderUsers(){
     refreshSecurityStatus();
+    try{ renderCloudBackups(); }catch(e){}
     const nameInput = document.getElementById('clinicNameInput');
     if(nameInput) nameInput.value = settings.clinicName || '';
     const box = document.getElementById('usersList');
@@ -12169,6 +12441,7 @@ window.__firestoreClinicId = '';
           <div class="doc-list-name">${escapeHtml(u.name)} <span class="role-badge">${ROLE_LABEL[u.role]}</span></div>
           <div style="display:flex;gap:6px;align-items:center;">
             <button class="btn-mini rename-user-btn" data-id="${u.id}" title="تعديل الاسم">✎</button>
+            <button class="btn-mini logout-user-btn" data-id="${u.id}" title="تسجيل خروج المستخدم من كل الأجهزة">🚪</button>
             <button class="rm-btn" data-id="${u.id}" ${u.id===currentUser.id?'disabled style="opacity:.3"':''}>✕</button>
           </div>
         </div>
@@ -12193,6 +12466,13 @@ window.__firestoreClinicId = '';
         renderUsers();
         toast('تم تعديل الاسم');
         logAction(`تعديل اسم المستخدم: ${oldName} → ${trimmed}`);
+      });
+    });
+    box.querySelectorAll('.logout-user-btn').forEach(b=>{
+      b.addEventListener('click', async ()=>{
+        const u = users.find(x=>x.id===b.dataset.id || x.uid===b.dataset.id);
+        if(!u) return;
+        await dzLogoutAllDevices(u.uid || u.id, u.name);
       });
     });
     box.querySelectorAll('.rm-btn').forEach(b=>{

@@ -11,6 +11,15 @@
      Var     VAPID_PUBLIC_KEY   = المفتاح العام (base64url)
      Var     VAPID_SUBJECT      = mailto:your@email.com
      Var     ALLOWED_ORIGIN     = https://ahmedabdallahsaid1991-crypto.github.io  (اختياري)
+     Binding KV: DZ_KV            = KV Namespace (لتذكير مواعيد بكرة والتطبيق مقفول)
+     Cron Trigger: كل ٥ دقايق      = يفحص خطط التذكير المستحقة
+
+   المسارات:
+     GET  /         → رسالة OK
+     GET  /vapid    → المفتاح العام
+     POST /send     → إرسال إشعار فوري (شات / رسالة خاصة / تعليمات / مخزن)
+     POST /plan     → حفظ خطة تذكير مستقبلي: { key, when, subs, title, body, tag, url }
+     POST /plan مع { key, cancel:true } → إلغاء الخطة
    ============================================================ */
 
 const te = new TextEncoder();
@@ -77,6 +86,33 @@ function normalizeSub(s) {
   const auth = typeof s.auth === 'string' ? s.auth : '';
   if (!endpointAllowed(endpoint) || !p256dh || !auth) return null;
   return { endpoint: endpoint, p256dh: p256dh, auth: auth };
+}
+
+/* بيانات الرد السريع: للشات الفريق أو رسالة خاصة لشخص معين */
+function normalizeReply(r) {
+  if (!r || typeof r !== 'object') return null;
+  const col = r.col === 'dm' ? 'dm' : (r.col === 'chat' ? 'chat' : '');
+  if (!col) return null;
+  return { col: col, to: String(r.to || '').slice(0, 80), toName: String(r.toName || '').slice(0, 80) };
+}
+
+/* خطة تذكير مستقبلي (تذكير مواعيد بكرة والتطبيق مقفول) */
+function normalizePlan(body) {
+  if (!body || typeof body !== 'object') return null;
+  const when = Number(body.when);
+  if (!isFinite(when) || when < 1e12) return null;
+  const rawSubs = Array.isArray(body.subs) ? body.subs.slice(0, 100) : [];
+  const subs = [];
+  rawSubs.forEach(function (r) { const s = normalizeSub(r); if (s) subs.push(s); });
+  if (!subs.length) return null;
+  return {
+    when: Math.round(when),
+    title: String(body.title || 'Dental Zone').slice(0, 120),
+    body: String(body.body || '').slice(0, 500),
+    tag: String(body.tag || '').slice(0, 80),
+    url: String(body.url || './').slice(0, 300),
+    subs: subs
+  };
 }
 
 /* تشفير الرسالة حسب RFC 8291 (Content-Encoding: aes128gcm) */
@@ -155,6 +191,66 @@ export async function buildPushRequest(sub, payloadText, env) {
   };
 }
 
+/* إرسال نفس نص الإشعار لمجموعة اشتراكات (مستخدم في /send وفي cron) */
+async function deliver(env, subs, payloadText) {
+  const results = [];
+  await Promise.all(subs.map(async function (sub) {
+    try {
+      const req = await buildPushRequest(sub, payloadText, env);
+      const res = await fetch(req.endpoint, req.init);
+      results.push({ ok: res.status >= 200 && res.status < 300, status: res.status, gone: res.status === 404 || res.status === 410 });
+    } catch (e) {
+      results.push({ ok: false, status: 0, error: String((e && e.message) || e) });
+    }
+  }));
+  return results;
+}
+
+/* فحص خطط التذكير المستحقة (بتتنادى من Cron Trigger كل ٥ دقايق) */
+export async function runPlans(env) {
+  const out = { checked: 0, sent: 0, removed: 0 };
+  if (!env || !env.DZ_KV || !vapidJwk(env)) return out;
+  const now = Date.now();
+  let cursor;
+  const keys = [];
+  for (let page = 0; page < 10; page++) {
+    const res = await env.DZ_KV.list({ prefix: 'plan:', cursor: cursor, limit: 200 });
+    (res.keys || []).forEach(function (k) { keys.push(k.name); });
+    if (res.list_complete || !res.cursor) break;
+    cursor = res.cursor;
+  }
+  for (const name of keys) {
+    let plan;
+    try { plan = JSON.parse(await env.DZ_KV.get(name)); } catch (e) { plan = null; }
+    if (!plan || !Array.isArray(plan.subs) || !plan.subs.length) {
+      try { await env.DZ_KV.delete(name); } catch (e) {}
+      out.removed++;
+      continue;
+    }
+    out.checked++;
+    if (Number(plan.when) > now) continue;
+    const payloadText = JSON.stringify({
+      title: plan.title || 'Dental Zone',
+      body: plan.body || '',
+      tag: plan.tag || '',
+      url: plan.url || './'
+    });
+    const results = await deliver(env, plan.subs, payloadText);
+    const okCount = results.filter(function (r) { return r.ok; }).length;
+    out.sent += okCount;
+    const retryable = results.some(function (r) { return r.status === 0 || r.status === 500 || r.status === 502 || r.status === 503 || r.status === 429; });
+    if (!okCount && retryable && (Number(plan.attempts) || 0) < 4) {
+      plan.attempts = (Number(plan.attempts) || 0) + 1;
+      plan.when = Date.now() + 10 * 60 * 1000;
+      try { await env.DZ_KV.put(name, JSON.stringify(plan), { expirationTtl: 86400 }); } catch (e) {}
+      continue;
+    }
+    try { await env.DZ_KV.delete(name); } catch (e) {}
+    out.removed++;
+  }
+  return out;
+}
+
 function corsHeaders(env, origin) {
   let allow = '*';
   if (env && env.ALLOWED_ORIGIN) {
@@ -201,18 +297,43 @@ export default {
     let body;
     try { body = await request.json(); } catch (e) { return json({ error: 'bad json' }, 400, cors); }
 
+    /* حفظ / إلغاء خطة تذكير مستقبلي (تذكير مواعيد بكرة والتطبيق مقفول) */
+    if (url.pathname === '/plan') {
+      if (!env.DZ_KV) return json({ error: 'kv not configured' }, 500, cors);
+      const key = String((body && body.key) || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
+      if (!key) return json({ error: 'bad key' }, 400, cors);
+      if (body && body.cancel) {
+        try { await env.DZ_KV.delete('plan:' + key); } catch (e) {}
+        return json({ ok: true, cancelled: true }, 200, cors);
+      }
+      const plan = normalizePlan(body);
+      if (!plan) return json({ error: 'bad plan' }, 400, cors);
+      if (!vapidJwk(env)) return json({ error: 'vapid not configured' }, 500, cors);
+      const ttl = Math.max(3600, Math.min(7 * 86400, Math.ceil((plan.when - Date.now()) / 1000) + 86400));
+      try {
+        await env.DZ_KV.put('plan:' + key, JSON.stringify(plan), { expirationTtl: ttl });
+      } catch (e) {
+        return json({ error: 'kv write failed' }, 500, cors);
+      }
+      return json({ ok: true, at: plan.when }, 200, cors);
+    }
+
     const title = String((body && body.title) || '').slice(0, 120);
     const text = String((body && body.body) || '').slice(0, 500);
     const tag = String((body && body.tag) || '').slice(0, 80);
     const link = String((body && body.url) || './').slice(0, 300);
+    const reply = normalizeReply(body && body.reply);
     const rawSubs = Array.isArray(body && body.subs) ? body.subs.slice(0, 100) : [];
     if (!rawSubs.length) return json({ error: 'no subscriptions' }, 400, cors);
     if (!vapidJwk(env)) return json({ error: 'vapid not configured' }, 500, cors);
 
-    const payloadText = JSON.stringify({ title: title || 'Dental Zone', body: text, tag: tag, url: link });
+    const payloadObj = { title: title || 'Dental Zone', body: text, tag: tag, url: link };
+    if (reply) payloadObj.reply = reply;
+    const payloadText = JSON.stringify(payloadObj);
+    const subs = [];
+    rawSubs.forEach(function (raw) { const s = normalizeSub(raw); subs.push(s); });
     const results = [];
-    await Promise.all(rawSubs.map(async function (raw) {
-      const sub = normalizeSub(raw);
+    await Promise.all(subs.map(async function (sub) {
       if (!sub) { results.push({ ok: false, status: 0, error: 'bad subscription' }); return; }
       try {
         const req = await buildPushRequest(sub, payloadText, env);
@@ -226,5 +347,10 @@ export default {
     }));
 
     return json({ ok: true, sent: results.filter(function (r) { return r.ok; }).length, results: results }, 200, cors);
+  },
+
+  /* Cron Trigger: كل ٥ دقايق — يبعت خطط التذكير المستحقة */
+  async scheduled(event, env, ctx) {
+    try { await runPlans(env); } catch (e) { /* ignore */ }
   }
 };
