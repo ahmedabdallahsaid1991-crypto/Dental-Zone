@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="202612281945">
+  <meta name="app-build" content="202612282035">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -12329,7 +12329,16 @@ window.__firestoreClinicId = '';
     }
     function chatErr(err){
       console.warn('chat', err);
-      if(errEl){ errEl.style.display = 'block'; errEl.textContent = 'الشات مش شغال دلوقتي — غالبًا محتاج تحديث قواعد الأمان في Firebase (شوف docs/firestore-rules.md).'; }
+      const code = (err && err.code) ? String(err.code) : '';
+      let msg = 'الشات مش شغال دلوقتي';
+      if(code === 'permission-denied'){
+        msg += ' — Firebase رافض قراءة الشات (' + code + '). غالبًا قواعد الأمان في الكونسول لسه قديمة: انشر أحدث نسخة من القواعد.';
+      } else if(code === 'unavailable' || code === 'deadline-exceeded' || code === 'failed-precondition'){
+        msg += ' — مشكلة اتصال/شبكة (' + code + '). اتأكد من النت وحدّث الصفحة.';
+      } else {
+        msg += (code ? (' — (' + code + ')') : '') + '. حدّث الصفحة وجرّب مرة ثانية.';
+      }
+      if(errEl){ errEl.style.display = 'block'; errEl.textContent = msg; }
     }
     try{
       const unsubs = [];
