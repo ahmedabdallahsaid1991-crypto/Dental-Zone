@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="202612281800">
+  <meta name="app-build" content="202612281830">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -1564,6 +1564,10 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 
     <div class="import-step">
       <h3>تسجيل حركة (وارد / منصرف)</h3>
+      <div class="edit-banner" id="mvEditBanner">
+        <span>وضع التعديل: بتعدل حركة مخزن موجودة</span>
+        <button type="button" id="cancelMvEditBtn">إلغاء</button>
+      </div>
       <div class="field" style="margin-bottom:8px;"><input type="text" id="mvItem" list="invItemsList" autocomplete="off" placeholder="ابحث بالاسم أو الكود واختار من القائمة"></div>
       <div class="stat-sub" id="mvItemInfo" style="margin-bottom:6px;"></div>
       <div class="row3">
@@ -2320,6 +2324,19 @@ window.__firestoreClinicId = '';
     if(currentUser.role==='manager') return true;
     if(currentUser.role==='doctor') return currentUser.linkedDoctor && e.doctor===currentUser.linkedDoctor;
     return false;
+  }
+  function askReason(what){
+    const r = prompt('اكتب سبب التعديل (مطلوب) — ' + what);
+    if(r===null) return null;
+    const s = String(r).trim();
+    if(!s){ toast('لازم تكتب سبب التعديل'); return ''; }
+    return s.slice(0,300);
+  }
+  function invApplyMoveDelta(rec, sign){
+    if(!rec) return;
+    const it = inventoryItems.find(x=>x.id===rec.itemId); if(!it) return;
+    const q = Number(rec.qty)||0;
+    it.qty = Math.round((Number(it.qty)||0) + sign*(rec.type==='in' ? q : -q))*1e6/1e6;
   }
   function allowedTabs(){
     if(!currentUser) return [];
@@ -3141,7 +3158,7 @@ window.__firestoreClinicId = '';
         ${escapeHtml(w.itemName||'')} × ${w.qty}${w.doctor?(' · د. '+escapeHtml(w.doctor)):''}${w.notes?(' · '+escapeHtml(w.notes)):''}
         ${(w.expectedDelivery||w.deliveredAt||w.status==='تم التسليم')?`<div class="stat-sub">${labDeliveryHtml(w).replace(/<br>/g,' · ')}</div>`:''}
         <div class="stat-sub" style="margin:4px 0;">${apprLabel(w)}${w.approval==='rejected'&&w.rejectReason?(' — '+escapeHtml(w.rejectReason)):''}${labWorkValueText(w)}${w.editPending?(' · ✏️ تعديل بانتظار موافقة العيادة'):''}${(!w.editPending && w.editReject)?(' · ❌ آخر تعديل مرفوض'+(w.editReject.reason?(': '+escapeHtml(w.editReject.reason)):'')):''}</div>
-        ${w.editPending ? `<div class="stat-sub" style="margin:4px 0;color:var(--gold);">التعديل المطلوب: ${escapeHtml(w.editPending.date||'')} · ${escapeHtml(w.editPending.itemName||'')} × ${w.editPending.qty}${w.editPending.patient?(' · '+escapeHtml(w.editPending.patient)):''}</div>` : ''}
+        ${w.editPending ? `<div class="stat-sub" style="margin:4px 0;color:var(--gold);">التعديل المطلوب: ${escapeHtml(w.editPending.date||'')} · ${escapeHtml(w.editPending.itemName||'')} × ${w.editPending.qty}${w.editPending.patient?(' · '+escapeHtml(w.editPending.patient)):''}${w.editPending.reason?(' · السبب: '+escapeHtml(w.editPending.reason)):''}</div>` : ''}
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <select class="status-select lp-status" data-id="${w.id}">${LAB_STATUSES.map(s=>`<option ${(w.status||'جديد')===s?'selected':''}>${s}</option>`).join('')}</select>
           ${(w.approval!=='rejected' && !w.editPending) ? `<button class="row-edit lp-edit" data-id="${w.id}">✎ تعديل</button>` : ''}
@@ -3223,8 +3240,12 @@ window.__firestoreClinicId = '';
         return;
       }
       if(w.editPending){ toast('فيه طلب تعديل لسه بانتظار موافقة العيادة'); return; }
+      const labReason = prompt('اكتب سبب التعديل (مطلوب)');
+      if(labReason===null) return;
+      if(!labReason.trim()){ toast('لازم تكتب سبب التعديل'); return; }
       w.editPending = {
         date, patient, doctor, itemId:item.id, itemName:item.name, qty, notes, expectedDelivery:expected,
+        reason: labReason.trim().slice(0,300),
         by: currentUser.name || '', byUid: currentUser.uid || currentUser.id || '', at: new Date().toISOString()
       };
       const ok = await saveLabs();
@@ -4012,7 +4033,9 @@ window.__firestoreClinicId = '';
     let wasEdit = false;
     const __beforeEntry = editingId ? JSON.parse(JSON.stringify(entries.find(x=>x.id===editingId)||null)) : null;
     if(editingId && currentUser && currentUser.needApproval && currentUser.role!=='manager'){
-      await govQueueApproval('entry-edit', { entityId:editingId, before:__beforeEntry, after:Object.assign({ id: editingId }, data), label:'إيصال ' + (data.receipt||'') + ' · ' + data.patient });
+      const __r = askReason('تعديل إيصال ' + (data.patient||''));
+      if(__r===null || !__r) return;
+      await govQueueApproval('entry-edit', { entityId:editingId, before:__beforeEntry, after:Object.assign({ id: editingId }, data), reason:__r, label:'إيصال ' + (data.receipt||'') + ' · ' + data.patient });
       toast('طلب التعديل اترفع لاعتماد المدير — الإيصال زي ما هو لحد الموافقة');
       clearPhotoState();
       return;
@@ -4782,6 +4805,15 @@ window.__firestoreClinicId = '';
     const snapExp = JSON.stringify(expenses);
     if(editingExpenseId){
       const idx = expenses.findIndex(x=>x.id===editingExpenseId);
+      if(idx>-1 && currentUser && currentUser.role!=='manager'){
+        const before0 = JSON.parse(JSON.stringify(expenses[idx]));
+        const after0 = Object.assign({}, before0, { date, amount, category, description });
+        const r = askReason('تعديل مصروف: ' + category);
+        if(r===null || !r) return;
+        await govQueueApproval('expense-edit', { entityId:before0.id, before:before0, after:after0, reason:r, label:category + ' · ' + fmt(amount) + ' ج.م' });
+        toast('طلب التعديل اترفع لاعتماد المدير — المصروف زي ما هو لحد الموافقة');
+        resetExpenseForm(); renderExpenses(); return;
+      }
       if(idx>-1){
         expenses[idx] = Object.assign({}, expenses[idx], { date, amount, category, description, editedBy: currentUser?currentUser.name:'—', editedAt: new Date().toISOString() });
       }
@@ -4799,7 +4831,7 @@ window.__firestoreClinicId = '';
     renderExpenseFilterPeriod();
   });
 
-  function canManageExpense(){ return currentUser && currentUser.role==='manager'; }
+  function canManageExpense(){ return currentUser && govPerm(currentUser, 'expenses')==='edit'; }
 
   function buildExpenseCard(x){
     const div = document.createElement('div');
@@ -4869,7 +4901,7 @@ window.__firestoreClinicId = '';
     if(delBtn){
       const x = expenses.find(v=>v.id===delBtn.dataset.id);
       if(!x) return;
-      if(currentUser && currentUser.needApproval && currentUser.role!=='manager'){
+      if(currentUser && currentUser.role!=='manager'){
         const r0 = prompt('سبب إلغاء المصروف (مطلوب)؟');
         if(r0===null) return;
         if(!r0.trim()){ toast('لازم تكتب سبب الإلغاء'); return; }
@@ -5428,6 +5460,7 @@ window.__firestoreClinicId = '';
             ${pendingEdits.map(w=>{ const e = w.editPending; return `
               <div class="audit-item"><div class="a-top"><span class="a-user">${escapeHtml(w.patient||'—')}</span><span>${escapeHtml((e.at||'').slice(0,10))}</span></div>
                 <div class="stat-sub">طلب تعديل من ${escapeHtml(e.by||'المعمل')}</div>
+                ${e.reason?`<div class="stat-sub">السبب: ${escapeHtml(e.reason)}</div>`:''}
                 <div style="font-size:13px;">قبل: ${escapeHtml(w.date||'')} · ${escapeHtml(w.itemName||'')} × ${w.qty} · ${escapeHtml(w.patient||'—')}${w.doctor?(' · د. '+escapeHtml(w.doctor)):''}${w.notes?(' · '+escapeHtml(w.notes)):''}</div>
                 <div style="font-size:13px;color:var(--gold);">بعد: ${escapeHtml(e.date||'')} · ${escapeHtml(e.itemName||'')} × ${e.qty} · ${escapeHtml(e.patient||'—')}${e.doctor?(' · د. '+escapeHtml(e.doctor)):''}${e.notes?(' · '+escapeHtml(e.notes)):''}</div>
                 <div style="display:flex;gap:8px;margin-top:6px;">
@@ -5904,11 +5937,12 @@ window.__firestoreClinicId = '';
   // ---------- Inventory ----------
   const INV_DEFAULT_UNITS = ['Piece','Box','Pack','Bottle','Vial','Set','Carton'];
   let editingInvId = null;
+  let editingMvId = null;
   const invSelected = new Set();
   let invImportRaw = null;      // {headers:[], rows:[[]]}
   let invImportParsed = null;   // {rows:[], sig:''}
 
-  function canManageInventory(){ return currentUser && ['manager','inventory'].includes(currentUser.role); }
+  function canManageInventory(){ return currentUser && ['manager','inventory','purchasing'].includes(currentUser.role); }
   function itemStockValue(item){ return (item.qty||0) * (item.unitPrice||0); }
   function invItemLabel(x){ return (x.code ? x.code + ' — ' : '') + x.name; }
   function invFindItem(text){
@@ -5971,7 +6005,16 @@ window.__firestoreClinicId = '';
     const snapI = JSON.stringify(inventoryItems), snapT = JSON.stringify(inventoryTx);
     if(editingInvId){
       const idx = inventoryItems.findIndex(x=>x.id===editingInvId);
-      if(idx>-1) inventoryItems[idx] = Object.assign({}, inventoryItems[idx], fields, { editedBy: currentUser?currentUser.name:'—', editedAt: new Date().toISOString() });
+      if(idx<0){ resetInvForm(); return; }
+      if(currentUser && currentUser.needApproval && currentUser.role!=='manager'){
+        const before0 = JSON.parse(JSON.stringify(inventoryItems[idx]));
+        const r = askReason('تعديل صنف مخزن: ' + name);
+        if(r===null || !r) return;
+        await govQueueApproval('inv-edit', { entityId:before0.id, before:before0, after:Object.assign({}, fields), reason:r, label:name });
+        toast('طلب التعديل اترفع لاعتماد المدير — الصنف زي ما هو لحد الموافقة');
+        resetInvForm(); renderInventory(); return;
+      }
+      inventoryItems[idx] = Object.assign({}, inventoryItems[idx], fields, { editedBy: currentUser?currentUser.name:'—', editedAt: new Date().toISOString() });
       toast('تم تعديل الصنف');
       logAction(`تعديل صنف مخزن: ${name}`);
     } else {
@@ -5990,6 +6033,15 @@ window.__firestoreClinicId = '';
 
   // ----- stock movement form -----
   document.getElementById('mvDate').value = govToday();
+  function resetMvForm(){
+    editingMvId = null;
+    const q = document.getElementById('mvQty'); if(q) q.value = '';
+    const nt = document.getElementById('mvNote'); if(nt) nt.value = '';
+    const b = document.getElementById('mvEditBanner'); if(b) b.style.display = 'none';
+    const btn = document.getElementById('mvAddBtn'); if(btn) btn.textContent = 'تسجيل الحركة';
+  }
+  const cancelMvEditBtn = document.getElementById('cancelMvEditBtn');
+  if(cancelMvEditBtn) cancelMvEditBtn.addEventListener('click', ()=>{ resetMvForm(); renderInventory(); });
   function refreshMvUnitOptions(){
     const item = invFindItem(document.getElementById('mvItem').value);
     const sel = document.getElementById('mvUnit');
@@ -6011,15 +6063,42 @@ window.__firestoreClinicId = '';
     const unitSel = document.getElementById('mvUnit').value;
     const factor = unitSel==='purchase' ? (Number(item.factor)||1) : 1;
     const qty = enteredQty * factor;
+    const dateVal = document.getElementById('mvDate').value || govToday();
+    const noteVal = document.getElementById('mvNote').value.trim();
+    const enteredUnit = unitSel==='purchase' ? item.purchaseUnit : item.unit;
+    if(editingMvId){
+      const t = inventoryTx.find(x=>x.id===editingMvId);
+      if(!t){ resetMvForm(); return; }
+      const before0 = JSON.parse(JSON.stringify(t));
+      const after0 = Object.assign({}, before0, { itemId:item.id, type, qty, enteredQty, enteredUnit: enteredUnit||'', date:dateVal, note:noteVal, editedBy: currentUser?currentUser.name:'—', editedAt:new Date().toISOString() });
+      const lbl0 = (type==='in'?'وارد':'منصرف')+' · '+item.name+' × '+fmt(qty);
+      if(currentUser && currentUser.needApproval && currentUser.role!=='manager'){
+        const r = askReason('تعديل حركة مخزن: ' + item.name);
+        if(r===null || !r) return;
+        await govQueueApproval('inv-move-edit', { entityId:t.id, before:before0, after:after0, reason:r, label:lbl0 });
+        toast('طلب التعديل اترفع لاعتماد المدير — الحركة زي ما هي لحد الموافقة');
+        resetMvForm(); renderInventory(); return;
+      }
+      const snapMI0 = JSON.stringify(inventoryItems), snapMT0 = JSON.stringify(inventoryTx);
+      invApplyMoveDelta(before0, -1);
+      Object.assign(t, after0, { id:t.id });
+      invApplyMoveDelta(t, +1);
+      if(!(await saveInvPair(snapMI0, snapMT0))){ toast('الحركة ما اتعدلتش — تعذر الحفظ'); return; }
+      logAction('تعديل حركة مخزن: ' + lbl0, { module:'inventory', entity:{type:'invTx', id:t.id}, before:before0, after:after0 });
+      toast('تم تعديل الحركة');
+      resetMvForm();
+      renderInventory();
+      try{ dzStockLowAfterChange(); }catch(e){}
+      return;
+    }
     if(type==='out' && qty>item.qty+1e-9){ toast('الكمية المتاحة أقل من كده'); return; }
     const snapMI = JSON.stringify(inventoryItems), snapMT = JSON.stringify(inventoryTx);
     item.qty = type==='in' ? item.qty+qty : item.qty-qty;
-    const enteredUnit = unitSel==='purchase' ? item.purchaseUnit : item.unit;
     inventoryTx.unshift({
       id: genId(), itemId: item.id, type, qty,
       enteredQty, enteredUnit: enteredUnit||'',
-      date: document.getElementById('mvDate').value || govToday(),
-      note: document.getElementById('mvNote').value.trim(), recordedBy: currentUser?currentUser.name:'—'
+      date: dateVal,
+      note: noteVal, recordedBy: currentUser?currentUser.name:'—'
     });
     if(!(await saveInvPair(snapMI, snapMT))){ toast('الحركة ما اتسجلتش — تعذر الحفظ'); return; }
     logAction(`${type==='in'?'وارد':'منصرف'} مخزن: ${item.name} × ${fmt(qty)}`);
@@ -6036,6 +6115,24 @@ window.__firestoreClinicId = '';
     refreshMvUnitOptions();
     document.getElementById('mvQty').focus();
     document.getElementById('mvItem').scrollIntoView({behavior:'smooth', block:'center'});
+  }
+  function startEditMove(id){
+    const t = inventoryTx.find(x=>x.id===id); if(!t) return;
+    const it = inventoryItems.find(x=>x.id===t.itemId);
+    if(!it){ toast('الصنف بتاع الحركة مش موجود'); return; }
+    document.getElementById('mvItem').value = invItemLabel(it);
+    document.getElementById('mvType').value = t.type;
+    refreshMvUnitOptions();
+    const f = Number(it.factor)||1;
+    const isPurch = !!(t.enteredQty && t.enteredUnit && t.enteredUnit===it.purchaseUnit && f>1);
+    document.getElementById('mvUnit').value = isPurch ? 'purchase' : 'base';
+    document.getElementById('mvQty').value = t.enteredQty ? t.enteredQty : t.qty;
+    document.getElementById('mvDate').value = t.date || govToday();
+    document.getElementById('mvNote').value = t.note || '';
+    editingMvId = id;
+    document.getElementById('mvEditBanner').style.display = 'flex';
+    document.getElementById('mvAddBtn').textContent = 'حفظ التعديل';
+    document.getElementById('mvQty').scrollIntoView({behavior:'smooth', block:'center'});
   }
 
   // ----- list / filters -----
@@ -6109,6 +6206,13 @@ window.__firestoreClinicId = '';
     box.querySelectorAll('.inv-del-btn').forEach(b=>{
       b.addEventListener('click', async ()=>{
         const x = inventoryItems.find(v=>v.id===b.dataset.id); if(!x) return;
+        if(currentUser && currentUser.needApproval && currentUser.role!=='manager'){
+          const r = askReason('حذف صنف مخزن: ' + x.name);
+          if(r===null || !r) return;
+          await govQueueApproval('inv-del', { entityId:x.id, before:JSON.parse(JSON.stringify(x)), after:null, reason:r, label:x.name + ' · ' + fmt(x.qty) + ' ' + (x.unit||'') });
+          toast('طلب الحذف اترفع لاعتماد المدير');
+          return;
+        }
         if(!confirm(`تأكيد حذف صنف "${x.name}" نهائيًا مع كل حركاته؟`)) return;
         const snapDI = JSON.stringify(inventoryItems), snapDT = JSON.stringify(inventoryTx);
         inventoryItems = inventoryItems.filter(v=>v.id!==b.dataset.id);
@@ -6138,8 +6242,28 @@ window.__firestoreClinicId = '';
     if(!moves.length){ box.innerHTML = '<div class="empty-note">لا توجد حركات مطابقة</div>'; return; }
     box.innerHTML = moves.slice(0,100).map(t=>{
       const it = byId[t.itemId];
-      return `<div class="audit-item"><div class="a-top"><span class="a-user">${t.type==='in'?'⬆ وارد':'⬇ منصرف'} — ${escapeHtml(it?it.name:'—')}</span><span>${escapeHtml(t.date)}</span></div>${fmt(t.qty)} ${escapeHtml(it?it.unit||'':'')}${(t.enteredUnit && t.enteredQty && t.enteredUnit!==(it&&it.unit))?(' ('+fmt(t.enteredQty)+' '+escapeHtml(t.enteredUnit)+')'):''}${t.note?(' · '+escapeHtml(t.note)):''} · ${escapeHtml(t.recordedBy||'')}</div>`;
+      return `<div class="audit-item"><div class="a-top"><span class="a-user">${t.type==='in'?'⬆ وارد':'⬇ منصرف'} — ${escapeHtml(it?it.name:'—')}</span><span>${escapeHtml(t.date)}</span></div>${fmt(t.qty)} ${escapeHtml(it?it.unit||'':'')}${(t.enteredUnit && t.enteredQty && t.enteredUnit!==(it&&it.unit))?(' ('+fmt(t.enteredQty)+' '+escapeHtml(t.enteredUnit)+')'):''}${t.note?(' · '+escapeHtml(t.note)):''} · ${escapeHtml(t.recordedBy||'')}${canManageInventory()?`<div style="display:flex;gap:8px;margin-top:6px;"><button class="btn-mini inv-move-edit" data-id="${t.id}">✎ تعديل</button><button class="btn-mini inv-move-del" data-id="${t.id}">✕ إلغاء</button></div>`:''}</div>`;
     }).join('') + (moves.length>100 ? `<div class="empty-note">معروض آخر 100 حركة من ${moves.length}</div>` : '');
+    box.querySelectorAll('.inv-move-edit').forEach(b=> b.addEventListener('click', ()=> startEditMove(b.dataset.id)));
+    box.querySelectorAll('.inv-move-del').forEach(b=> b.addEventListener('click', async ()=>{
+      const t = inventoryTx.find(x=>x.id===b.dataset.id); if(!t) return;
+      const it = inventoryItems.find(x=>x.id===t.itemId);
+      const lbl = (t.type==='in'?'وارد':'منصرف')+' · '+(it?it.name:'—')+' × '+fmt(t.qty);
+      if(currentUser && currentUser.needApproval && currentUser.role!=='manager'){
+        const r = askReason('إلغاء حركة مخزن: ' + (it?it.name:'—'));
+        if(r===null || !r) return;
+        await govQueueApproval('inv-move-delete', { entityId:t.id, before:JSON.parse(JSON.stringify(t)), after:null, reason:r, label:lbl });
+        toast('طلب الإلغاء اترفع لاعتماد المدير');
+        return;
+      }
+      if(!confirm('تأكيد إلغاء الحركة: ' + lbl + '؟')) return;
+      const snapI = JSON.stringify(inventoryItems), snapT = JSON.stringify(inventoryTx);
+      invApplyMoveDelta(t, -1);
+      inventoryTx = inventoryTx.filter(x=>x.id!==b.dataset.id);
+      if(!(await saveInvPair(snapI, snapT))) return;
+      logAction('إلغاء حركة مخزن: ' + lbl, { module:'inventory', entity:{type:'invTx', id:t.id}, before:t });
+      renderInventory();
+    }));
   }
   ['invSearch','invFilterCat','invMoveType','invMovePeriod'].forEach(id=>{
     const el = document.getElementById(id);
@@ -11330,7 +11454,7 @@ window.__firestoreClinicId = '';
     const isMgr = currentUser && currentUser.role==='manager';
     const list = isMgr ? approvalReqs.slice(0,100) : approvalReqs.filter(a=>a.requestedByUid===(currentUser?(currentUser.uid||currentUser.id):''));
     if(!list.length){ box.innerHTML = '<div class="empty-note">مفيش طلبات اعتماد</div>'; return; }
-    const KIND = { 'entry-edit':'تعديل إيصال', 'entry-delete':'حذف إيصال', 'expense-delete':'إلغاء مصروف', 'plan-edit':'تعديل خطة علاج' };
+    const KIND = { 'entry-edit':'تعديل إيصال', 'entry-delete':'حذف إيصال', 'expense-edit':'تعديل مصروف', 'expense-delete':'إلغاء مصروف', 'plan-edit':'تعديل خطة علاج', 'inv-edit':'تعديل صنف مخزن', 'inv-del':'حذف صنف مخزن', 'inv-move-edit':'تعديل حركة مخزن', 'inv-move-delete':'إلغاء حركة مخزن' };
     box.innerHTML = list.map(a=>{
       const d = new Date(a.ts); const when = isNaN(d)?a.ts:d.toLocaleString('ar-EG');
       const diff = govDiff(a.before, a.after);
@@ -11368,6 +11492,39 @@ window.__firestoreClinicId = '';
       const idx = treatmentPlans.findIndex(p=>p.id===req.entityId);
       if(idx>-1) treatmentPlans[idx] = Object.assign({}, req.after, { id:req.entityId });
       ok = await saveTreatmentPlans(); if(!ok) treatmentPlans=JSON.parse(snap);
+    } else if(req.kind==='expense-edit'){
+      const snap=JSON.stringify(expenses);
+      const idx = expenses.findIndex(e=>e.id===req.entityId);
+      if(idx>-1) expenses[idx] = Object.assign({}, expenses[idx], req.after, { id:req.entityId });
+      ok = await saveExpenses(); if(!ok) expenses=JSON.parse(snap);
+    } else if(req.kind==='inv-edit'){
+      const snap=JSON.stringify(inventoryItems);
+      const idx = inventoryItems.findIndex(x=>x.id===req.entityId);
+      if(idx>-1) inventoryItems[idx] = Object.assign({}, inventoryItems[idx], req.after, { id:req.entityId, qty:inventoryItems[idx].qty });
+      ok = await saveInventoryItems(); if(!ok) inventoryItems=JSON.parse(snap);
+    } else if(req.kind==='inv-del'){
+      const snapI=JSON.stringify(inventoryItems), snapT=JSON.stringify(inventoryTx);
+      inventoryItems = inventoryItems.filter(x=>x.id!==req.entityId);
+      inventoryTx = inventoryTx.filter(t=>t.itemId!==req.entityId);
+      ok = await saveInvPair(snapI, snapT);
+    } else if(req.kind==='inv-move-edit'){
+      const t = inventoryTx.find(x=>x.id===req.entityId);
+      if(t){
+        const snapI=JSON.stringify(inventoryItems), snapT=JSON.stringify(inventoryTx);
+        const beforeMove = JSON.parse(JSON.stringify(t));
+        invApplyMoveDelta(beforeMove, -1);
+        Object.assign(t, req.after, { id:req.entityId });
+        invApplyMoveDelta(t, +1);
+        ok = await saveInvPair(snapI, snapT);
+      }
+    } else if(req.kind==='inv-move-delete'){
+      const t = inventoryTx.find(x=>x.id===req.entityId);
+      if(t){
+        const snapI=JSON.stringify(inventoryItems), snapT=JSON.stringify(inventoryTx);
+        invApplyMoveDelta(t, -1);
+        inventoryTx = inventoryTx.filter(x=>x.id!==req.entityId);
+        ok = await saveInvPair(snapI, snapT);
+      }
     }
     if(!ok){ toast('ما اتنفذش — تعذر الحفظ'); return; }
     req.status='approved'; req.decidedBy=currentUser?currentUser.name:'—'; req.decidedAt=new Date().toISOString();
@@ -11375,6 +11532,7 @@ window.__firestoreClinicId = '';
     await logAction(`اعتماد ${req.label||req.kind}`, { module:'approvals', entity:{type:'approval', id:req.id}, before:req.before, after:req.after, reason:'موافقة المدير على طلب '+req.requestedBy });
     govRenderApprovalRequests();
     renderRecords(); renderDashboard(); renderExpenses(); renderPatients();
+    try{ renderInventory(); }catch(e){}
     toast('تم الاعتماد والتنفيذ');
   }
   // ================= قفل التطبيق · الموجودون الآن · تنبيه التعليمات · الشات · إشعارات المواعيد =================
