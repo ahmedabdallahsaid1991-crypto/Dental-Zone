@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="20261228-1300">
+  <meta name="app-build" content="20261228-1400">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -1021,7 +1021,11 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .chat-emoji-row{display:none;gap:4px;flex-wrap:wrap;padding:6px 10px;background:#1f2c34;border-top:1px solid rgba(255,255,255,.05);}
 .chat-emoji-row.open{display:flex;}
 .chat-emoji-row button{background:#2a3942;border:none;border-radius:10px;font-size:18px;padding:4px 8px;cursor:pointer;line-height:1.3;}
-.chat-compose{display:flex;gap:6px;align-items:flex-end;padding:8px 10px;background:#1f2c34;}
+.chat-compose{position:relative;display:flex;gap:6px;align-items:flex-end;padding:8px 10px;background:#1f2c34;}
+.chat-img-menu{position:absolute;left:8px;bottom:58px;z-index:6;display:none;flex-direction:column;min-width:180px;background:#2a3942;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.5);overflow:hidden;}
+.chat-img-menu.open{display:flex;}
+.chat-img-menu button{border:none;background:transparent;color:#e9edef;font-family:inherit;font-size:13px;padding:11px 14px;text-align:right;cursor:pointer;white-space:nowrap;}
+.chat-img-menu button:hover,.chat-img-menu button:focus{background:rgba(255,255,255,.08);outline:none;}
 .chat-ico-btn{width:42px;height:42px;flex:0 0 42px;border:none;border-radius:50%;background:transparent;color:#8696a0;font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
 .chat-ico-btn:hover{background:rgba(255,255,255,.06);}
 #chatInput{flex:1;min-height:42px;max-height:130px;resize:none;border-radius:22px;border:1px solid rgba(255,255,255,.07);background:#2a3942;color:#e9edef;padding:10px 14px;font-family:inherit;font-size:14px;line-height:1.6;outline:none;}
@@ -1923,13 +1927,18 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
           <button type="button" class="chat-people-btn" id="chatRecCancel">إلغاء</button>
         </div>
         <div class="chat-compose" id="chatCompose">
-          <button type="button" class="chat-ico-btn" id="chatImgBtn" aria-label="إرسال صورة" title="إرسال صورة">📷</button>
+          <div class="chat-img-menu" id="chatImgMenu" role="menu" aria-label="اختيار مصدر الصورة">
+            <button type="button" id="chatImgCam" role="menuitem">📷 التصوير بالكاميرا</button>
+            <button type="button" id="chatImgGal" role="menuitem">🖼 من المعرض</button>
+          </div>
+          <button type="button" class="chat-ico-btn" id="chatImgBtn" aria-label="إرسال صورة" title="إرسال صورة" aria-haspopup="true" aria-expanded="false">📷</button>
           <button type="button" class="chat-ico-btn" id="chatEmojiBtn" aria-label="إيموجي">😊</button>
           <textarea id="chatInput" rows="1" placeholder="اكتب رسالة…" maxlength="1000"></textarea>
           <button type="button" class="chat-ico-btn" id="chatMicBtn" aria-label="تسجيل رسالة صوتية" title="رسالة صوتية">🎙</button>
           <button type="button" id="chatSendBtn" aria-label="إرسال"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="transform:scaleX(-1)"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
         </div>
         <input type="file" id="chatImgFile" accept="image/*" style="display:none">
+        <input type="file" id="chatCamFile" accept="image/*" capture="environment" style="display:none">
       </div>
     </div>
   </div>
@@ -10922,16 +10931,31 @@ window.__firestoreClinicId = '';
     if(sClr) sClr.addEventListener('click', ()=>{ if(sInp){ sInp.value = ''; sClr.classList.remove('on'); renderChat(); } });
     const imgBtn = document.getElementById('chatImgBtn');
     const imgFile = document.getElementById('chatImgFile');
-    if(imgBtn && imgFile) imgBtn.addEventListener('click', ()=> imgFile.click());
-    if(imgFile) imgFile.addEventListener('change', async ()=>{
-      const f = imgFile.files && imgFile.files[0];
-      imgFile.value = '';
+    const camFile = document.getElementById('chatCamFile');
+    const imgMenu = document.getElementById('chatImgMenu');
+    const imgCam = document.getElementById('chatImgCam');
+    const imgGal = document.getElementById('chatImgGal');
+    const chatImgMenuToggle = (open)=>{
+      if(!imgMenu) return;
+      imgMenu.classList.toggle('open', !!open);
+      if(imgBtn) imgBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    const chatImgPicked = async (input)=>{
+      const f = input.files && input.files[0];
+      input.value = '';
       if(!f) return;
       if(f.size > 12 * 1024 * 1024){ toast('الصورة كبيرة جدًا'); return; }
       toast('جاري تجهيز الصورة…');
       try{ const dataUrl = await chatImgToDataUrl(f); await chatSend({ img: dataUrl }); }
       catch(e){ console.warn('img send', e); toast(e && e.message === 'too-big' ? 'الصورة كبيرة — جرب صورة أصغر' : 'تعذر قراءة الصورة'); }
-    });
+    };
+    if(imgBtn && imgMenu) imgBtn.addEventListener('click', e=>{ e.stopPropagation(); chatImgMenuToggle(!imgMenu.classList.contains('open')); });
+    if(imgCam && camFile) imgCam.addEventListener('click', ()=>{ chatImgMenuToggle(false); camFile.click(); });
+    if(imgGal && imgFile) imgGal.addEventListener('click', ()=>{ chatImgMenuToggle(false); imgFile.click(); });
+    if(imgFile) imgFile.addEventListener('change', ()=> chatImgPicked(imgFile));
+    if(camFile) camFile.addEventListener('change', ()=> chatImgPicked(camFile));
+    document.addEventListener('click', e=>{ if(imgMenu && imgMenu.classList.contains('open') && !imgMenu.contains(e.target) && e.target !== imgBtn) chatImgMenuToggle(false); });
+    document.addEventListener('keydown', e=>{ if(e.key === 'Escape') chatImgMenuToggle(false); });
     const micBtn = document.getElementById('chatMicBtn');
     if(micBtn) micBtn.addEventListener('click', ()=> chatRecStart());
     const recCancel = document.getElementById('chatRecCancel');

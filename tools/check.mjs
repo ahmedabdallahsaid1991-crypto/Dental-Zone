@@ -57,6 +57,7 @@ const required = [
   'ocrFile', 'ocrPickBtn', 'ocrCamBtn', 'ocrProgress', 'ocrReview', 'photoPreview',
   'chatList', 'chatInput', 'chatSendBtn', 'chatBadge', 'chatErr',
   'chatHeadTitle', 'chatHeadAv', 'chatBackBtn', 'chatPeopleBtn', 'chatPeople', 'chatTeamRow', 'chatPeopleList', 'chatPushBtn',
+  'chatImgBtn', 'chatImgFile', 'chatImgMenu', 'chatImgCam', 'chatImgGal', 'chatCamFile',
   'appLock', 'lockPinInput', 'lockUnlockBtn', 'lockBioBtn', 'lockLogoutBtn', 'lockModal', 'lockModalBody',
   'instrAlert', 'instrAlertOk', 'presenceBar', 'bkNotifBtn',
   'backupBtn', 'restoreFile', 'restoreAutoBtn',
