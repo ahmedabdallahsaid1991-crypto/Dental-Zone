@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="20261228-2100">
+  <meta name="app-build" content="20261228-2310">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -1252,7 +1252,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
     <h2 class="section-title">إضافة عملية</h2>
     <div class="import-step" id="photoBox" style="margin-bottom:12px;">
       <h3>📷 قراءة الإيصال (OCR)</h3>
-      <div class="stat-sub" style="margin-bottom:8px;">صوّر الإيصال أو اختار صورته، والتطبيق يقرا البيانات منه ويملا الخانات تحت لمراجعتك: الاسم · الرقم الطبي · رقم الإيصال · التاريخ · الطبيب · الخدمات · المدفوع. الصورة بتتحفظ مع العملية.</div>
+      <div class="stat-sub" style="margin-bottom:8px;">صوّر الإيصال أو اختار صورته، والتطبيق يقرا البيانات منه ويملا الخانات تحت لمراجعتك: الاسم · الرقم الطبي · رقم الإيصال · التاريخ · الطبيب · الخدمات · المدفوع. قبل القراءة تقدر تقص الصورة أو تدوّرها أو تقلبها. الصورة بتتحفظ مع العملية.</div>
       <input type="file" id="ocrFile" accept="image/*" style="display:none;">
       <button type="button" class="btn-mini gold" id="ocrPickBtn" style="width:100%;">📷 اختيار صورة من الجهاز</button>
       <button type="button" class="btn-mini" id="ocrCamBtn" style="width:100%;margin-top:8px;">📷 فتح الكاميرا</button>
@@ -7890,29 +7890,72 @@ window.__firestoreClinicId = '';
   // ---------- /صورة الإيصال ----------
 
   document.getElementById('ocrPickBtn').addEventListener('click', ()=> document.getElementById('ocrFile').click());
-  document.getElementById('ocrFile').addEventListener('change', e=>{ const f = e.target.files[0]; e.target.value = ''; if(f) setReceiptPhoto(f); });
+  document.getElementById('ocrFile').addEventListener('change', e=>{ const f = e.target.files[0]; e.target.value = ''; if(f) ocrEditOpen(f); });
   // موافقة قراءة الإيصال بالذكاء الاصطناعي — بتفضل محفوظة على الجهاز
   const ocrAiConsentEl = document.getElementById('ocrAiConsent');
   if(ocrAiConsentEl){
     try{ if(localStorage.getItem('dzOcrAiConsent') === '1') ocrAiConsentEl.checked = true; }catch(e){}
     ocrAiConsentEl.addEventListener('change', ()=>{ try{ localStorage.setItem('dzOcrAiConsent', ocrAiConsentEl.checked ? '1' : '0'); }catch(e){} });
   }
-  // ---------- كاميرا الإيصال (سكانر) ----------
-  const ocrCamState = { stream:null, shotUrl:'', imgRect:null, box:null };
+  // ---------- محرر صورة الإيصال (كاميرا / معرض): قص + تدوير + قلب ----------
+  const ocrCamState = { stream:null, raf:0, box:null };
+  const ocrEdit = { work:null };
   function camShow(id, on){ const el = document.getElementById(id); if(el) el.style.display = on ? 'block' : 'none'; }
+  // الكاميرا الخلفية الأول (exact) عشان ما يفتحش الكاميرا الأمامية (السيلفي)
+  async function ocrCamGetStream(){
+    const md = navigator.mediaDevices;
+    const size = { width:{ ideal:1920 }, height:{ ideal:1080 } };
+    const tries = [
+      { facingMode:{ exact:'environment' }, width:size.width, height:size.height },
+      { facingMode:'environment', width:size.width, height:size.height },
+      { facingMode:{ ideal:'environment' }, width:size.width, height:size.height },
+      { width:size.width, height:size.height }
+    ];
+    let lastErr = null;
+    for(const video of tries){
+      try{ return await md.getUserMedia({ video, audio:false }); }
+      catch(e){
+        lastErr = e;
+        if(e && (e.name==='NotAllowedError' || e.name==='SecurityError' || e.name==='NotFoundError')) break;
+      }
+    }
+    throw lastErr || new Error('camera');
+  }
   async function ocrCamOpen(){
     if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ toast('المتصفح ده مش بيدعم الكاميرا — استخدم رفع صورة'); return; }
     try{
-      ocrCamState.stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ ideal:'environment' }, width:{ ideal:1920 }, height:{ ideal:1080 } }, audio:false });
-      const v = document.getElementById('ocrCamVideo'); v.srcObject = ocrCamState.stream;
-      try{ await v.play(); }catch(e){}
+      ocrCamState.stream = await ocrCamGetStream();
+      const v = document.getElementById('ocrCamVideo');
+      if(v){ v.srcObject = ocrCamState.stream; try{ await v.play(); }catch(e){} }
       camShow('ocrCamModal', true);
+      // المعاينة بترسم الصورة الخام زي ما هي (من غير أي قلب مرايا)
+      cancelAnimationFrame(ocrCamState.raf);
+      const loop = ()=>{
+        const vid = document.getElementById('ocrCamVideo'), cv = document.getElementById('ocrCamPreview');
+        if(!ocrCamState.stream || !vid || !cv) return;
+        const w = window.innerWidth, h = window.innerHeight;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const tw = Math.round(w*dpr), th = Math.round(h*dpr);
+        if(cv.width !== tw || cv.height !== th){ cv.width = tw; cv.height = th; }
+        const ctx = cv.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h);
+        if(vid.videoWidth && vid.videoHeight){
+          const s = Math.min(w/vid.videoWidth, h/vid.videoHeight);
+          const dw = vid.videoWidth*s, dh = vid.videoHeight*s;
+          ctx.drawImage(vid, (w-dw)/2, (h-dh)/2, dw, dh);
+        }
+        ocrCamState.raf = requestAnimationFrame(loop);
+      };
+      loop();
     }catch(e){
+      ocrCamState.stream = null;
       const m = (e && (e.name==='NotAllowedError')) ? 'المتصفح مش سامح بالكاميرا — اسمح بالوصول من إعدادات الموقع' : 'مش قادر أفتح الكاميرا — استخدم رفع صورة';
       toast(m);
     }
   }
   function ocrCamClose(){
+    cancelAnimationFrame(ocrCamState.raf); ocrCamState.raf = 0;
     if(ocrCamState.stream){ try{ ocrCamState.stream.getTracks().forEach(t=>t.stop()); }catch(e){} ocrCamState.stream = null; }
     const v = document.getElementById('ocrCamVideo'); if(v) v.srcObject = null;
     camShow('ocrCamModal', false);
@@ -7924,23 +7967,69 @@ window.__firestoreClinicId = '';
     cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
     cv.toBlob(b=>{
       if(!b){ toast('تعذر التصوير — جرّب تاني'); return; }
-      ocrCamState.shotUrl = URL.createObjectURL(b);
       ocrCamClose();
-      ocrCropOpen(ocrCamState.shotUrl);
+      ocrEditOpen(b);
     }, 'image/jpeg', 0.92);
   }
-  function ocrCropOpen(url){
-    const img = document.getElementById('ocrCropImg');
-    img.onload = ()=>{
-      const r = img.getBoundingClientRect();
-      ocrCamState.imgRect = r;
-      // البداية: إطار الكاميرا الإرشادي (٩٠٪ عرض × ٦٨٪ ارتفاع في النص)
-      const w = r.width*0.9, h = r.height*0.68;
-      ocrCamState.box = { x:(r.width-w)/2, y:(r.height-h)/2, w, h };
-      ocrCropRender();
-    };
-    img.src = url;
+  // فتح محرر الصورة (من الكاميرا أو من المعرض)
+  async function ocrEditOpen(blob){
+    if(!blob) return;
+    if(blob.type && !/^image\//.test(blob.type)){ toast('اختار صورة (JPG أو PNG)'); return; }
+    let bmp = null;
+    try{ bmp = await createImageBitmap(blob, { imageOrientation:'from-image' }); }catch(e){}
+    if(!bmp){
+      try{
+        bmp = await new Promise((res, rej)=>{
+          const im = new Image(); const u = URL.createObjectURL(blob);
+          im.onload = ()=>{ try{ URL.revokeObjectURL(u); }catch(e){} res(im); };
+          im.onerror = ()=>{ try{ URL.revokeObjectURL(u); }catch(e){} rej(new Error('decode')); };
+          im.src = u;
+        });
+      }catch(e){ toast('تعذر فتح الصورة — جرّب صورة تانية'); return; }
+    }
+    const w0 = bmp.width || bmp.naturalWidth || 0, h0 = bmp.height || bmp.naturalHeight || 0;
+    if(!w0 || !h0){ toast('تعذر فتح الصورة — جرّب صورة تانية'); return; }
+    // نسخة شغل بحد أقصى ٢٤٠٠ بكسل عشان التعديل يبقى سريع وخفيف على الموبايل
+    const k = Math.min(1, 2400/Math.max(w0, h0));
+    const work = document.createElement('canvas');
+    work.width = Math.max(1, Math.round(w0*k)); work.height = Math.max(1, Math.round(h0*k));
+    work.getContext('2d').drawImage(bmp, 0, 0, work.width, work.height);
+    try{ if(bmp.close) bmp.close(); }catch(e){}
+    ocrEdit.work = work;
+    ocrCamState.box = null;
     camShow('ocrCropModal', true);
+    ocrEditShow();
+  }
+  function ocrEditShow(){
+    const pv = document.getElementById('ocrCropImg');
+    const work = ocrEdit.work;
+    if(!pv || !work) return;
+    pv.width = work.width; pv.height = work.height;
+    pv.getContext('2d').drawImage(work, 0, 0);
+    requestAnimationFrame(()=>{ const m = document.getElementById('ocrCropModal'); if(m && m.style.display==='block') ocrEditResetBox(); });
+  }
+  function ocrEditResetBox(){
+    const pv = document.getElementById('ocrCropImg');
+    const r = pv ? pv.getBoundingClientRect() : null;
+    if(!r || !r.width || !r.height) return;
+    // البداية: الصورة كلها — المستخدم يقص بنفسه لو حابب
+    ocrCamState.box = { x:0, y:0, w:r.width, h:r.height };
+    ocrCropRender();
+  }
+  function ocrEditTransform(kind){
+    const src = ocrEdit.work; if(!src) return;
+    const w = src.width, h = src.height;
+    const turn = (kind === 'rotL' || kind === 'rotR');
+    const cv = document.createElement('canvas');
+    cv.width = turn ? h : w; cv.height = turn ? w : h;
+    const ctx = cv.getContext('2d');
+    if(kind === 'rotR'){ ctx.translate(cv.width, 0); ctx.rotate(Math.PI/2); }
+    else if(kind === 'rotL'){ ctx.translate(0, cv.height); ctx.rotate(-Math.PI/2); }
+    else if(kind === 'flipH'){ ctx.translate(cv.width, 0); ctx.scale(-1, 1); }
+    else if(kind === 'flipV'){ ctx.translate(0, cv.height); ctx.scale(1, -1); }
+    ctx.drawImage(src, 0, 0);
+    ocrEdit.work = cv;
+    ocrEditShow();
   }
   function ocrCropRender(){
     const img = document.getElementById('ocrCropImg');
@@ -7955,24 +8044,28 @@ window.__firestoreClinicId = '';
   }
   function ocrCropCancel(){
     camShow('ocrCropModal', false);
-    if(ocrCamState.shotUrl){ try{ URL.revokeObjectURL(ocrCamState.shotUrl); }catch(e){} ocrCamState.shotUrl=''; }
+    ocrEdit.work = null;
+    ocrCamState.box = null;
   }
   function ocrCropUse(){
-    const img = document.getElementById('ocrCropImg');
+    const pv = document.getElementById('ocrCropImg');
     const b = ocrCamState.box;
-    if(!img || !b) return;
-    const nw = img.naturalWidth, nh = img.naturalHeight;
-    const sx = nw / img.getBoundingClientRect().width, sy = nh / img.getBoundingClientRect().height;
+    const work = ocrEdit.work;
+    if(!pv || !b || !work) return;
+    const r = pv.getBoundingClientRect();
+    if(!r.width || !r.height) return;
+    const sx = work.width / r.width, sy = work.height / r.height;
     const x = Math.max(0, Math.round(b.x*sx)), y = Math.max(0, Math.round(b.y*sy));
-    const w = Math.min(nw-x, Math.round(b.w*sx)), h = Math.min(nh-y, Math.round(b.h*sy));
-    const cv = document.createElement('canvas'); cv.width = Math.max(1,w); cv.height = Math.max(1,h);
-    cv.getContext('2d').drawImage(img, x, y, w, h, 0, 0, cv.width, cv.height);
+    const w = Math.min(work.width - x, Math.max(1, Math.round(b.w*sx)));
+    const h = Math.min(work.height - y, Math.max(1, Math.round(b.h*sy)));
+    if(!w || !h){ toast('حدد جزء من الصورة الأول'); return; }
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(work, x, y, w, h, 0, 0, w, h);
     cv.toBlob(bl=>{
       if(!bl){ toast('تعذر قص الصورة — جرّب تاني'); return; }
-      const file = new File([bl], 'receipt.jpg', { type:'image/jpeg' });
       camShow('ocrCropModal', false);
-      if(ocrCamState.shotUrl){ try{ URL.revokeObjectURL(ocrCamState.shotUrl); }catch(e){} ocrCamState.shotUrl=''; }
-      setReceiptPhoto(file);
+      ocrEdit.work = null; ocrCamState.box = null;
+      setReceiptPhoto(new File([bl], 'receipt.jpg', { type:'image/jpeg' }));
     }, 'image/jpeg', 0.92);
   }
   function bindOcrCam(){
@@ -7981,6 +8074,10 @@ window.__firestoreClinicId = '';
     const close = document.getElementById('ocrCamClose'); if(close) close.addEventListener('click', ocrCamClose);
     const cu = document.getElementById('ocrCropUse'); if(cu) cu.addEventListener('click', ocrCropUse);
     const cc = document.getElementById('ocrCropCancel'); if(cc) cc.addEventListener('click', ocrCropCancel);
+    [['ocrEditRotL','rotL'], ['ocrEditRotR','rotR'], ['ocrEditFlipH','flipH'], ['ocrEditFlipV','flipV']].forEach(p=>{
+      const el = document.getElementById(p[0]);
+      if(el) el.addEventListener('click', ()=> ocrEditTransform(p[1]));
+    });
     const box = document.getElementById('ocrCropBox');
     if(box){
       let drag = null;
@@ -12772,8 +12869,9 @@ window.__firestoreClinicId = '';
 
   <!-- كاميرا الإيصال + قص الصورة -->
   <div id="ocrCamModal" style="display:none;position:fixed;inset:0;z-index:9999;background:#000;">
-    <video id="ocrCamVideo" playsinline autoplay muted style="width:100%;height:100%;object-fit:cover;"></video>
-    <div style="position:absolute;left:5%;right:5%;top:16%;bottom:16%;border:2px dashed var(--gold);border-radius:14px;pointer-events:none;box-shadow:0 0 0 9999px rgba(0,0,0,.45);"></div>
+    <video id="ocrCamVideo" playsinline autoplay muted style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;"></video>
+    <canvas id="ocrCamPreview" style="width:100%;height:100%;display:block;background:#000;"></canvas>
+    <div style="position:absolute;left:5%;right:5%;top:16%;bottom:16%;border:2px dashed var(--gold);border-radius:14px;pointer-events:none;"></div>
     <div style="position:absolute;left:0;right:0;bottom:0;padding:16px;display:flex;gap:12px;justify-content:center;align-items:center;background:linear-gradient(transparent,rgba(0,0,0,.75));">
       <button type="button" class="btn-mini" id="ocrCamClose" style="min-width:96px;">إلغاء</button>
       <button type="button" class="btn-mini gold" id="ocrCamShot" style="min-width:130px;font-size:16px;">تصوير</button>
@@ -12781,7 +12879,7 @@ window.__firestoreClinicId = '';
   </div>
   <div id="ocrCropModal" style="display:none;position:fixed;inset:0;z-index:9999;background:#0b0b0b;">
     <div id="ocrCropWrap" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none;">
-      <img id="ocrCropImg" alt="" style="max-width:100%;max-height:100%;display:block;">
+      <canvas id="ocrCropImg" style="max-width:100%;max-height:100%;display:block;"></canvas>
       <div id="ocrCropBox" style="position:absolute;border:2px solid var(--gold);box-shadow:0 0 0 9999px rgba(0,0,0,.55);">
         <span data-corner="nw" style="position:absolute;width:34px;height:34px;left:-17px;top:-17px;cursor:nwse-resize;"></span>
         <span data-corner="ne" style="position:absolute;width:34px;height:34px;right:-17px;top:-17px;cursor:nesw-resize;"></span>
@@ -12789,7 +12887,13 @@ window.__firestoreClinicId = '';
         <span data-corner="se" style="position:absolute;width:34px;height:34px;right:-17px;bottom:-17px;cursor:nwse-resize;"></span>
       </div>
     </div>
-    <div style="position:absolute;left:0;right:0;top:0;padding:10px;text-align:center;color:#f2ecd9;font-size:13px;background:linear-gradient(rgba(0,0,0,.75),transparent);">اسحب الأركان لحدود الإيصال</div>
+    <div style="position:absolute;left:0;right:0;top:0;padding:10px;text-align:center;color:#f2ecd9;font-size:13px;background:linear-gradient(rgba(0,0,0,.75),transparent);">عدّل الصورة (تدوير / قلب) واسحب الأركان لحدود الإيصال</div>
+    <div id="ocrEditBar" style="position:absolute;left:0;right:0;bottom:72px;padding:0 10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+      <button type="button" class="btn-mini" id="ocrEditRotL">↺ تدوير شمال</button>
+      <button type="button" class="btn-mini" id="ocrEditRotR">↻ تدوير يمين</button>
+      <button type="button" class="btn-mini" id="ocrEditFlipH">⇄ قلب أفقي</button>
+      <button type="button" class="btn-mini" id="ocrEditFlipV">⇅ قلب رأسي</button>
+    </div>
     <div style="position:absolute;left:0;right:0;bottom:0;padding:16px;display:flex;gap:12px;justify-content:center;background:linear-gradient(transparent,rgba(0,0,0,.75));">
       <button type="button" class="btn-mini" id="ocrCropCancel" style="min-width:96px;">رجوع</button>
       <button type="button" class="btn-mini gold" id="ocrCropUse" style="min-width:130px;">استخدم الصورة</button>
