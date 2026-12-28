@@ -13,6 +13,8 @@
      Var     ALLOWED_ORIGIN     = https://ahmedabdallahsaid1991-crypto.github.io  (اختياري)
      Binding KV: DZ_KV            = KV Namespace (لتذكير مواعيد بكرة والتطبيق مقفول)
      Cron Trigger: كل ٥ دقايق      = يفحص خطط التذكير المستحقة
+     Secret  GEMINI_API_KEY     = مفتاح Google AI Studio (لقراءة الإيصال بالصور)
+     Var     GEMINI_MODEL       = gemini-3.8-flash (اختياري — اسم الموديل)
 
    المسارات:
      GET  /         → رسالة OK
@@ -20,6 +22,7 @@
      POST /send     → إرسال إشعار فوري (شات / رسالة خاصة / تعليمات / مخزن)
      POST /plan     → حفظ خطة تذكير مستقبلي: { key, when, subs, title, body, tag, url }
      POST /plan مع { key, cancel:true } → إلغاء الخطة
+     POST /ocr      → قراءة صورة إيصال بالذكاء الاصطناعي: { image: dataURL }
    ============================================================ */
 
 const te = new TextEncoder();
@@ -251,6 +254,114 @@ export async function runPlans(env) {
   return out;
 }
 
+/* ---------- قراءة الإيصال بالصور بالذكاء الاصطناعي (Gemini) ----------
+   الصورة بتبعت لـ Google وقت القراءة بس، ومش بتتخزن في الـ Worker ولا في KV. */
+const OCR_MIME_ALLOWED = ['image/jpeg', 'image/png', 'image/webp'];
+
+/* استخراج الصورة من الطلب: dataURL أو base64 خام، بحد أقصى ~6.7 ميجا */
+export function normalizeOcrImage(body) {
+  if (!body || typeof body !== 'object') return null;
+  let image = typeof body.image === 'string' ? body.image : '';
+  if (!image) return null;
+  let mime = typeof body.mime === 'string' ? body.mime.toLowerCase() : '';
+  const m = image.match(/^data:([^;,]+);base64,/i);
+  if (m) { if (!mime) mime = m[1].toLowerCase(); image = image.slice(m[0].length); }
+  if (!mime) mime = 'image/jpeg';
+  if (OCR_MIME_ALLOWED.indexOf(mime) < 0) return null;
+  image = image.replace(/\s+/g, '');
+  if (!image || image.length > 9000000) return null;
+  if (!/^[A-Za-z0-9+/]+=*$/.test(image)) return null;
+  return { mime: mime, data: image };
+}
+
+const OCR_SCHEMA = {
+  type: 'object',
+  properties: {
+    receipt: { type: 'string' },
+    date: { type: 'string' },
+    medNum: { type: 'string' },
+    patientName: { type: 'string' },
+    phone: { type: 'string' },
+    amount: { type: ['number', 'null'] },
+    type: { type: 'string' },
+    doctorText: { type: 'string' },
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { name: { type: 'string' }, qty: { type: ['number', 'null'] }, total: { type: ['number', 'null'] } },
+        required: ['name', 'qty', 'total']
+      }
+    },
+    totalPaid: { type: ['number', 'null'] },
+    previousPaid: { type: ['number', 'null'] },
+    remaining: { type: ['number', 'null'] },
+    continuation: { type: 'boolean' },
+    text: { type: 'string' }
+  },
+  required: ['receipt', 'date', 'medNum', 'patientName', 'phone', 'amount', 'type', 'doctorText', 'items', 'continuation', 'text']
+};
+
+const OCR_PROMPT = [
+  'أنت تقرأ صورة إيصال استلام نقدي من عيادة أسنان (طباعة حرارية، عربي وأرقام). اقرأ النص بدقة ولا تخترع أي معلومة غير موجودة في الصورة.',
+  'قواعد الحقول:',
+  '- receipt: رقم الإيصال بعد كلمة «رقم» في العنوان، أرقام لاتينية فقط.',
+  '- date: تاريخ الإيصال بصيغة YYYY-MM-DD.',
+  '- medNum: الرقم الطبي للمريض (الرقم اللي قبل اسم المريض بعد «وصلنا من:» مثل «22205 - محمد أحمد»).',
+  '- patientName: اسم المريض زي ما هو مكتوب بعد الرقم الطبي بدون الرقم.',
+  '- phone: تليفون المريض فقط (01xxxxxxxxx) لو مكتوب في سطر بيانات المريض. متاخدش تليفونات العيادة أو الإدارة اللي في أول الإيصال.',
+  '- amount: المبلغ المدفوع في «مبلغ وقدره» (أو المبلغ اللي جنبه EGP).',
+  '- type: «كشف» لو «الترتيب: ... كشف»، «اجراءات» لو «... عمل اجراء»، «تركيبات» لو البنود فيها تلبيس/زيركون/كوبري/تركيب/معمل.',
+  '- doctorText: اسم الطبيب بعد «الطبيب:».',
+  '- items: بنود جدول الخدمات (بين رأس الجدول اللي فيه «الخدمة/العدد/الاجمالي» وفوق إجماليات المريض): لكل بند name (اسم الخدمة كامل — لو الاسم مقطوع على أكتر من سطر اجمع السطور)، qty = العدد، total = الإجمالي. لو الإيصال مكتوب فيه «يستكمل» أو «استكمال» حط continuation = true واسم البند في items.',
+  '- totalPaid: «المدفوع»، previousPaid: «سابق/لحالات…»، remaining: «المتبقي/النهائي».',
+  '- text: كل النص اللي في الإيصال سطر بسطر زي ما هو.',
+  '- أي حقل مش موجود: string فاضي أو null للأرقام، و items مصفوفة فاضية.'
+].join('\n');
+
+function sanitizeOcrFields(f) {
+  f = (f && typeof f === 'object') ? f : {};
+  const s = function (v, n) { return (v === null || v === undefined) ? '' : String(v).slice(0, n || 120); };
+  const n = function (v) { return (typeof v === 'number' && isFinite(v) && v >= 0) ? v : null; };
+  const items = (Array.isArray(f.items) ? f.items : []).slice(0, 40).map(function (it) {
+    it = (it && typeof it === 'object') ? it : {};
+    return { name: s(it.name, 120), qty: n(it.qty), total: n(it.total) };
+  }).filter(function (it) { return it.name || it.total !== null; });
+  return {
+    receipt: s(f.receipt, 20), date: s(f.date, 20), medNum: s(f.medNum, 20), patientName: s(f.patientName, 140),
+    phone: s(f.phone, 30), amount: n(f.amount), type: s(f.type, 20), doctorText: s(f.doctorText, 140),
+    items: items, totalPaid: n(f.totalPaid), previousPaid: n(f.previousPaid), remaining: n(f.remaining),
+    continuation: !!f.continuation, text: s(f.text, 6000)
+  };
+}
+
+/* نداء Gemini: صورة + طلب JSON بمخطط ثابت */
+export async function geminiOcr(env, img) {
+  const key = env && env.GEMINI_API_KEY;
+  if (!key) return { error: 'ocr not configured' };
+  const model = String((env && env.GEMINI_MODEL) || 'gemini-3.8-flash').replace(/[^a-zA-Z0-9._-]/g, '') || 'gemini-3.8-flash';
+  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
+  const payload = {
+    contents: [{ role: 'user', parts: [{ inlineData: { mimeType: img.mime, data: img.data } }, { text: OCR_PROMPT }] }],
+    generationConfig: { temperature: 0, responseMimeType: 'application/json', responseJsonSchema: OCR_SCHEMA }
+  };
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': String(key) },
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) return { error: 'gemini http ' + res.status };
+  let data;
+  try { data = await res.json(); } catch (e) { return { error: 'gemini bad response' }; }
+  const cand = data && data.candidates && data.candidates[0];
+  const parts = (cand && cand.content && cand.content.parts) || [];
+  let text = parts.map(function (p) { return (p && typeof p.text === 'string') ? p.text : ''; }).join('');
+  text = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  let fields;
+  try { fields = JSON.parse(text); } catch (e) { return { error: 'gemini bad json' }; }
+  return { fields: sanitizeOcrFields(fields) };
+}
+
 function corsHeaders(env, origin) {
   let allow = '*';
   if (env && env.ALLOWED_ORIGIN) {
@@ -316,6 +427,17 @@ export default {
         return json({ error: 'kv write failed' }, 500, cors);
       }
       return json({ ok: true, at: plan.when }, 200, cors);
+    }
+
+    /* قراءة صورة إيصال بالذكاء الاصطناعي (Gemini) */
+    if (url.pathname === '/ocr') {
+      if (!env.GEMINI_API_KEY) return json({ error: 'ocr not configured' }, 503, cors);
+      const img = normalizeOcrImage(body);
+      if (!img) return json({ error: 'bad image' }, 400, cors);
+      let r;
+      try { r = await geminiOcr(env, img); } catch (e) { return json({ error: 'ocr request failed' }, 502, cors); }
+      if (r.error) return json({ error: r.error }, 502, cors);
+      return json({ ok: true, fields: r.fields }, 200, cors);
     }
 
     const title = String((body && body.title) || '').slice(0, 120);

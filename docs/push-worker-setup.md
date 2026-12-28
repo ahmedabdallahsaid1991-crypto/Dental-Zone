@@ -37,6 +37,11 @@
    | `VAPID_PUBLIC_KEY` | Text | المفتاح العام من الخطوة ١ |
    | `VAPID_SUBJECT` | Text | `mailto:ahmed.abdallah.said1991@gmail.com` (أو إيميلك) |
    | `ALLOWED_ORIGIN` | Text | `https://ahmedabdallahsaid1991-crypto.github.io` (اختياري لكن مفضل) |
+   | `GEMINI_API_KEY` | Secret | مفتاح Google AI Studio لقراءة الإيصال بالذكاء الاصطناعي (شوف تحت) — لو مش موجود، القراءة تفضل محلية على الجهاز |
+   | `GEMINI_MODEL` | Text | اختياري — افتراضيًا `gemini-3.8-flash` |
+
+   **مفتاح قراءة الإيصال (Gemini):** افتح `https://aistudio.google.com/apikey` → **Create API key** → انسخ المفتاح → حطه في `GEMINI_API_KEY` (Secret) → **Deploy** تاني للـ Worker. المفتاح سري، متبعتوش في الشات ولا في الملفات.
+   - من غير المفتاح: قراءة الإيصال بتشتغل على الجهاز (Tesseract) زي الأول. مع المفتاح: التطبيق يقرا بالذكاء الاصطناعي **بس لو المستخدم علّم على مربع الموافقة** في بطاقة قراءة الإيصال، والقراءة المحلية تبقى بديل تلقائي لو الاتصال فشل.
 
 ### ٣) الجديد: اربط KV + Cron Trigger (عشان تذكير المواعيد والتطبيق مقفول)
 1. من قائمة Cloudflare: **Storage & Databases** → **KV** → **Create a namespace** → سمّيه مثلاً `dz-push-kv` → **Add**.
