@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="20261228-1646">
+  <meta name="app-build" content="202612281707">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -343,8 +343,8 @@
   .inv-del-btn{color:var(--rose);}
 
   /* Treatment plan modal */
-  #planModal, #labImportModal, #profileModal{display:none;position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.75);align-items:flex-end;justify-content:center;}
-  #planModal.open, #labImportModal.open, #profileModal.open{display:flex;}
+  #planModal, #labImportModal, #profileModal, #docTypeModal{display:none;position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.75);align-items:flex-end;justify-content:center;}
+  #planModal.open, #labImportModal.open, #profileModal.open, #docTypeModal.open{display:flex;}
   .profile-tabs{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--card);flex:none;}
   .profile-tab{flex:none;border:1px solid var(--line);background:none;color:var(--ink-soft);border-radius:20px;padding:6px 12px;font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer;}
   .profile-tab.active{background:var(--gold);color:#000;border-color:var(--gold);}
@@ -532,7 +532,7 @@
   #printReceipt{display:none;}
   @media print{
     html, body{ height:auto !important; margin:0; padding:0; background:#fff !important; }
-    #termsScreen, #splashScreen, #authScreen, #setupScreen, #app, .toast, #updateBanner, #planModal, #labImportModal, #profileModal, #pendingBanner{ display:none !important; }
+    #termsScreen, #splashScreen, #authScreen, #setupScreen, #app, .toast, #updateBanner, #planModal, #labImportModal, #profileModal, #docTypeModal, #pendingBanner{ display:none !important; }
     #printReceipt{
       display:block !important;
       position:static; width:100%;
@@ -790,7 +790,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .me-card .pct{color:#bfa65e;}
 .plan-modal-box{border-radius:22px 22px 0 0;border:1px solid var(--line);background:var(--paper);box-shadow:0 -10px 40px rgba(0,0,0,.5);}
 .plan-modal-head{background:linear-gradient(180deg,#19150c,#100e0a);padding:16px 18px;}
-@media (min-width:640px){#planModal,#labImportModal,#profileModal{align-items:center;padding:20px;}.plan-modal-box{border-radius:22px;max-width:680px;}}
+@media (min-width:640px){#planModal,#labImportModal,#profileModal,#docTypeModal{align-items:center;padding:20px;}.plan-modal-box{border-radius:22px;max-width:680px;}}
 .toast{background:linear-gradient(180deg,#221c0b,#0d0b07);border:1px solid rgba(212,175,55,.45);color:#f5e7bd;bottom:calc(22px + env(safe-area-inset-bottom,0px));padding:12px 20px;border-radius:999px;box-shadow:var(--shadow);max-width:calc(100% - 28px);text-align:center;}
 .app-footer{padding:28px 16px calc(20px + env(safe-area-inset-bottom,0px));}
 
@@ -2083,6 +2083,22 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
   </div>
 </div>
 
+<!-- DOCTOR SERVICE TYPE MODAL -->
+<div id="docTypeModal">
+  <div class="plan-modal-box">
+    <div class="plan-modal-head">
+      <span id="docTypeTitle">تعديل نوع الخدمة</span>
+      <button id="closeDocTypeBtn" aria-label="إغلاق">✕</button>
+    </div>
+    <div class="plan-modal-body">
+      <div class="stat-sub" style="margin-bottom:8px;">غيّر نوع الخدمة (كشف / اجراءات / تركيبات) لأي إيصال للطبيب — الحساب والنسب هيتحدّثوا تلقائيًا.</div>
+      <div class="field" style="margin-bottom:10px;"><input type="text" id="docTypeSearch" placeholder="ابحث باسم المريض أو الإجراء أو رقم الايصال"></div>
+      <div class="stat-sub" id="docTypeCount" style="margin-bottom:8px;"></div>
+      <div id="docTypeList"></div>
+    </div>
+  </div>
+</div>
+
 <!-- TREATMENT PLAN MODAL -->
 <div id="planModal">
   <div class="plan-modal-box">
@@ -3325,7 +3341,7 @@ window.__firestoreClinicId = '';
   function userIsBusy(){
     const a = document.activeElement;
     const typing = a && ['INPUT','TEXTAREA','SELECT'].includes(a.tagName) && a.closest('#app');
-    return !!typing || document.getElementById('planModal').classList.contains('open') || document.getElementById('labImportModal').classList.contains('open') || document.getElementById('profileModal').classList.contains('open');
+    return !!typing || document.getElementById('planModal').classList.contains('open') || document.getElementById('labImportModal').classList.contains('open') || document.getElementById('profileModal').classList.contains('open') || document.getElementById('docTypeModal').classList.contains('open');
   }
   function scheduleRemoteRefresh(kind){
     if(kind) pendingKinds.add(kind);
@@ -4401,6 +4417,68 @@ window.__firestoreClinicId = '';
     govShowPrintPreview(html, { zoom:true });
   }
 
+  // ----- تعديل نوع الخدمة لإيصالات الطبيب من تبويب الأطباء -----
+  const ENTRY_TYPE_OPTS = ['كشف','اجراءات','تركيبات'];
+  let docTypeDoctor = null;
+  function openDocTypeModal(name){
+    if(currentUser && currentUser.supervisorView){ toast('وضع المتابعة للقراءة فقط'); return; }
+    docTypeDoctor = name;
+    document.getElementById('docTypeTitle').textContent = 'تعديل نوع الخدمة — ' + name;
+    document.getElementById('docTypeSearch').value = '';
+    renderDocTypeList();
+    document.getElementById('docTypeModal').classList.add('open');
+  }
+  function closeDocTypeModal(){
+    document.getElementById('docTypeModal').classList.remove('open');
+    docTypeDoctor = null;
+  }
+  function renderDocTypeList(){
+    const box = document.getElementById('docTypeList');
+    if(!box || !docTypeDoctor) return;
+    const q = norm(document.getElementById('docTypeSearch').value || '');
+    const list = entries.filter(e=>e.doctor===docTypeDoctor)
+      .filter(e=>!q || [e.patient, e.proc, e.receipt, e.medNum, e.date, e.type].some(v=>norm(v).includes(q)))
+      .sort((a,b)=> a.date<b.date ? 1 : (a.date>b.date ? -1 : 0));
+    document.getElementById('docTypeCount').textContent = list.length + ' إيصال' + (q ? ' مطابق للبحث' : ' للطبيب');
+    if(!list.length){ box.innerHTML = '<div class="empty-note">مفيش إيصالات مسجلة للطبيب ده</div>'; return; }
+    const table = document.createElement('table');
+    table.className = 'mini-table responsive';
+    table.innerHTML = `<thead><tr><th>التاريخ</th><th>المريض</th><th>الإجراء</th><th>نوع الخدمة</th><th>المدفوع</th></tr></thead><tbody>
+      ${list.map(e=>{
+        const cur = e.type || '';
+        const opts = (cur && !ENTRY_TYPE_OPTS.includes(cur) ? [cur] : []).concat(ENTRY_TYPE_OPTS);
+        return `<tr>
+          <td data-label="التاريخ">${escapeHtml(e.date||'')}</td>
+          <td data-label="المريض">${escapeHtml(e.patient||'')}</td>
+          <td data-label="الإجراء">${escapeHtml(e.proc||'')}</td>
+          <td data-label="نوع الخدمة"><select class="doc-type-sel" data-id="${e.id}" style="width:100%;min-height:38px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-family:inherit;">${opts.map(t=>`<option value="${escapeHtml(t)}" ${t===cur?'selected':''}>${escapeHtml(t)}</option>`).join('')}</select></td>
+          <td data-label="المدفوع">${fmt(e.paid)}</td>
+        </tr>`;
+      }).join('')}
+    </tbody>`;
+    box.innerHTML = '';
+    box.appendChild(table);
+    box.querySelectorAll('.doc-type-sel').forEach(sel=>{
+      sel.addEventListener('change', async ()=>{
+        const e = entries.find(x=>x.id===sel.dataset.id); if(!e) return;
+        const oldType = e.type || '';
+        const newType = sel.value;
+        if(newType===oldType) return;
+        e.type = newType;
+        const ok = await saveEntries();
+        if(!ok){ e.type = oldType; sel.value = oldType; toast('التعديل ما اتحفظش — جرّب تاني'); return; }
+        logAction(`تعديل نوع الخدمة للإيصال: ${e.patient} · ${e.proc} من ${oldType||'—'} إلى ${newType}`, { module:'records', entity:{type:'entry', id:e.id}, before:{type:oldType}, after:{type:newType} });
+        toast('تم تعديل نوع الخدمة');
+        renderPeriodSelect(); renderFilterPeriodSelect();
+        renderDashboard(); renderRecords(); renderPatients();
+        try{ renderCompareRangeOptions(); renderCompareChart(); }catch(err){}
+      });
+    });
+  }
+  document.getElementById('closeDocTypeBtn').addEventListener('click', closeDocTypeModal);
+  document.getElementById('docTypeModal').addEventListener('click', ev=>{ if(ev.target===ev.currentTarget) closeDocTypeModal(); });
+  document.getElementById('docTypeSearch').addEventListener('input', renderDocTypeList);
+
   // ---------- «اليوم في لمحة» (لوحة الرئيسية) ----------
   function renderGlance(){
     const host = document.getElementById('todayGlance');
@@ -5127,6 +5205,7 @@ window.__firestoreClinicId = '';
         <div class="doc-list-top">
           <div class="doc-list-name">${escapeHtml(name)}</div>
           <div style="display:flex;gap:10px;">
+            ${(currentUser && currentUser.supervisorView) ? '' : `<button class="doc-type-btn" data-name="${escapeHtml(name)}" style="border:none;background:none;color:var(--gold);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;">نوع الخدمة</button>`}
             <button class="rename-doc-btn" data-name="${escapeHtml(name)}" style="border:none;background:none;color:var(--gold);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;">تعديل الاسم</button>
             <button class="rm-btn" data-name="${escapeHtml(name)}">✕</button>
           </div>
@@ -5146,6 +5225,9 @@ window.__firestoreClinicId = '';
     });
     box.querySelectorAll('.print-payroll-summary').forEach(b=>{
       b.addEventListener('click', ()=> printDoctorPayroll(b.dataset.name, 'summary'));
+    });
+    box.querySelectorAll('.doc-type-btn').forEach(b=>{
+      b.addEventListener('click', ()=> openDocTypeModal(b.dataset.name));
     });
     box.querySelectorAll('.rm-btn').forEach(b=>{
       b.addEventListener('click', async ()=>{
