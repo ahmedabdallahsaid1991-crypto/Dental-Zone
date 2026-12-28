@@ -1415,6 +1415,11 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
     <div class="search-row">
       <input type="text" id="patientSearch" placeholder="ابحث باسم المريض أو الرقم الطبي">
     </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+      <button class="btn-mini gold" id="patientsCopyPhones" style="flex:1;">📋 نسخ أرقام المرضى المعروضين</button>
+      <button class="btn-mini" id="patientsShareList" style="flex:1;">🔗 مشاركة قائمة الأرقام</button>
+    </div>
+    <div class="stat-sub" style="margin-bottom:8px;">واتساب لا يسمح لأي تطبيق يضيف أعضاء لمجموعة لوحده — انسخ الأرقام ثم الصقها في «إضافة مشارك» داخل المجموعة. زر «واتساب» جنب المريض يفتح رسالة جاهزة على رقم المريض.</div>
     <div class="import-step">
       <h3>إضافة مريض جديد</h3>
       <div class="row2">
@@ -4709,7 +4714,8 @@ window.__firestoreClinicId = '';
             <div class="patient-name patient-link" data-pid="${p.id}">${escapeHtml(p.name)}</div>
             <div class="patient-meta">${p.medNum?('رقم طبي '+escapeHtml(p.medNum)+' · '):''}${pEntries.length} إيصال</div>
           </div>
-          <div style="display:flex;align-items:center;gap:10px;">
+                      <div style="display:flex;align-items:center;gap:8px;">
+            ${p.phone?`<a href="${patientWaHref(p,'مرحبًا '+(p.name||'')+' 👋')}" target="_blank" rel="noopener" class="btn-mini" style="text-decoration:none;padding:2px 8px;" title="واتساب">📱</a>`:''}
             <div class="patient-totals">
               <div class="pv">${fmt(totalPaid)}</div>
               <div class="pl">${totalRemaining>0 ? 'متبقي '+fmt(totalRemaining) : 'مسدد بالكامل'}</div>
@@ -4741,6 +4747,85 @@ window.__firestoreClinicId = '';
     });
   }
   document.getElementById('patientSearch').addEventListener('input', (function(){let t=null;return function(){clearTimeout(t);t=setTimeout(renderPatients,140);};})());
+
+  // ---------- إرسال رسالة / إضافة مريض لواتساب ----------
+  function patientPhoneDigits(p){ return bkPhoneDigits((p&&p.phone)||''); }
+  function patientWaHref(p, text){
+    const d = patientPhoneDigits(p); if(!d) return '';
+    return 'https://wa.me/' + d + '?text=' + encodeURIComponent(text || '');
+  }
+  function patientTgHref(p){
+    const d = patientPhoneDigits(p); if(!d) return '';
+    return 'tg://resolve?phone=' + d;
+  }
+  function patientSmsHref(p, text){
+    const d = (p&&p.phone)?String(p.phone).trim():''; if(!d) return '';
+    return 'sms:' + d + (text?('?body='+encodeURIComponent(text)):'');
+  }
+  function displayedPatients(){
+    const q = norm(document.getElementById('patientSearch').value);
+    const debtOnly = !!(document.getElementById('debtOnlyToggle')||{}).checked;
+    const showArchived = !!(document.getElementById('showArchivedToggle')||{}).checked;
+    let list = patients
+      .filter(p => showArchived ? true : !p.archived)
+      .filter(p => !q || norm(p.name).includes(q) || norm(p.medNum).includes(q));
+    if(debtOnly) list = list.filter(p => {
+      const pe = entries.filter(e=>e.patientId===p.id);
+      const rem = pe.reduce((s,e)=>s+(e.value-(e.discount||0)-e.paid),0);
+      return rem>0;
+    });
+    return list;
+  }
+  async function copyDisplayedPatientPhones(){
+    const list = displayedPatients().filter(p=>p.phone);
+    if(!list.length){ toast('مفيش أرقام هاتف للمرضى المعروضين'); return; }
+    const txt = list.map(p=> (p.name||'') + ' — ' + p.phone).join('\n');
+    try{ await navigator.clipboard.writeText(txt); toast('نسخ ' + list.length + ' رقم'); }
+    catch(e){ prompt('نسخ الأرقام:', txt); }
+  }
+  async function shareDisplayedPatientPhones(){
+    const list = displayedPatients().filter(p=>p.phone);
+    if(!list.length){ toast('مفيش أرقام هاتف للمرضى المعروضين'); return; }
+    const txt = list.map(p=> (p.name||'') + ' — ' + p.phone).join('\n');
+    if(navigator.share){
+      try{ await navigator.share({ title:'أرقام مرضى العيادة', text: txt }); return; }catch(e){}
+    }
+    const wa = 'https://wa.me/?text=' + encodeURIComponent(txt);
+    window.open(wa, '_blank');
+  }
+  function patientContactButtonsHtml(p){
+    if(!p || !p.phone) return '';
+    const wa = patientWaHref(p, 'مرحبًا ' + (p.name||'') + ' 👋\nنحن من ' + bkClinicName() + '. ');
+    const tg = patientTgHref(p);
+    const sms = patientSmsHref(p, '');
+    return `
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;">
+        <a class="btn-mini gold" href="${wa}" target="_blank" rel="noopener" style="text-decoration:none;">📱 واتساب</a>
+        <a class="btn-mini" href="${tg}" style="text-decoration:none;">💬 تليجرام</a>
+        <a class="btn-mini" href="${sms}" style="text-decoration:none;">✉️ رسالة</a>
+        <button class="btn-mini" type="button" data-copyphone="${escapeHtml(p.phone)}">📋 نسخ الرقم</button>
+        <button class="btn-mini" type="button" data-sharephone="${escapeHtml(p.phone)}" data-sharename="${escapeHtml(p.name||'')}">🔗 مشاركة</button>
+      </div>
+      <div class="stat-sub">لإضافة المريض لمجموعة واتساب: انسخ رقمه (📋) ثم الصقه في «إضافة مشارك» داخل المجموعة. واتساب لا يسمح للتطبيقات بإضافة أعضاء لوحدها.</div>
+    `;
+  }
+  // delegated copy/share handlers
+  document.addEventListener('click', function(ev){
+    const t = ev.target && ev.target.closest ? ev.target.closest('[data-copyphone]') : null;
+    if(t){
+      const v = t.getAttribute('data-copyphone');
+      navigator.clipboard && navigator.clipboard.writeText(v).then(()=>toast('نسخ الرقم')).catch(()=>prompt('نسخ:',v));
+      if(!navigator.clipboard) prompt('نسخ:',v);
+      return;
+    }
+    const s = ev.target && ev.target.closest ? ev.target.closest('[data-sharephone]') : null;
+    if(s){
+      const ph = s.getAttribute('data-sharephone'); const nm = s.getAttribute('data-sharename')||'';
+      const txt = nm + ' — ' + ph;
+      if(navigator.share){ navigator.share({title:'رقم المريض',text:txt}).catch(()=>{}); }
+      else { try{ navigator.clipboard.writeText(txt); toast('نسخ'); }catch(e){ prompt('نسخ:',txt); } }
+    }
+  });
 
   // ---------- Merge duplicate / similar patients ----------
   function dupIgnoredKey(){ return `dz-${clinicCode}-dupIgnored`; }
@@ -4818,6 +4903,8 @@ window.__firestoreClinicId = '';
   }
   document.getElementById('scanDupBtn').addEventListener('click', renderDupPanel);
   document.getElementById('debtOnlyToggle').addEventListener('change', renderPatients);
+  document.getElementById('patientsCopyPhones').addEventListener('click', copyDisplayedPatientPhones);
+  document.getElementById('patientsShareList').addEventListener('click', shareDisplayedPatientPhones);
 
   // ---------- Doctors settings ----------
   document.getElementById('addDoctorBtn').addEventListener('click', async ()=>{
@@ -6742,6 +6829,7 @@ window.__firestoreClinicId = '';
           <div class="field" style="margin-bottom:8px;"><label>العمر ${age!==null?('(الحالي: '+age+')'):''}</label><input type="number" min="0" max="120" id="pfAge" value="${p.birthDate?'':escapeHtml(p.age||'')}" placeholder="لو مفيش تاريخ ميلاد"></div>
           <div></div>
         </div>
+        ${patientContactButtonsHtml(p)}
         <div class="field" style="margin-bottom:8px;"><label>التاريخ الطبي</label><textarea id="pfMedical" rows="3" maxlength="2000" style="width:100%;font-family:inherit;font-size:14px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);">${escapeHtml(p.medicalHistory||'')}</textarea></div>
         <div class="field" style="margin-bottom:10px;"><label>ملاحظات</label><textarea id="pfNotes" rows="3" maxlength="2000" style="width:100%;font-family:inherit;font-size:14px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);">${escapeHtml(p.notes||'')}</textarea></div>
         <button class="btn-primary" id="pfSaveBtn">حفظ بيانات المريض</button>
