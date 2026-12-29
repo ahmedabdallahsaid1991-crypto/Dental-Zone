@@ -3300,7 +3300,7 @@
           <div class="attach-list">
             ${(lab.attachments||[]).map(a=>`
               <div class="attach-item">
-                ${a.mime && a.mime.startsWith('image/') ? `<img src="${a.dataUrl}" class="attach-thumb">` : `<div class="attach-icon">📄</div>`}
+                ${a.mime && a.mime.startsWith('image/') ? `<img src="${a.dataUrl}" class="attach-thumb" loading="lazy" decoding="async">` : `<div class="attach-icon">📄</div>`}
                 <div class="attach-name">${escapeHtml(a.name)}</div>
                 ${a.mime && a.mime.startsWith('image/') ? `<a href="${a.dataUrl}" class="attach-view" data-img="1" data-name="${escapeHtml(a.name||'')}">عرض</a>` : `<a href="${a.dataUrl}" target="_blank" class="attach-view">عرض</a>`}
                 <button class="row-del attach-del" data-lid="${lab.id}" data-id="${a.id}">✕</button>
@@ -10126,7 +10126,7 @@
       }).join('')}</div>` : '';
       const rt = (m.replyTo && m.replyTo.text) ? `<button type="button" class="chat-quote" data-goto="${escapeHtml(m.replyTo.id || '')}" title="اضغط للرجوع للرسالة الأصلية"><b style="color:${chatColorFor(m.replyTo.name || '')}">${escapeHtml(m.replyTo.name || '—')}</b><span>${escapeHtml(chatSnippet(m.replyTo.text, 160))}</span></button>` : '';
       const fileHtml = (m.file && m.file.url) ? `<a class="chat-file" href="${escapeHtml(m.file.url)}" target="_blank" rel="noopener" download="${escapeHtml(m.file.name || 'file')}"><span class="chat-file-ico">${chatFileIcon(m.file)}</span><span class="chat-file-info"><span class="chat-file-name">${escapeHtml(m.file.name || 'ملف')}</span><span class="chat-file-meta">${escapeHtml(chatFmtSize(m.file.size || 0))}${m.file.type ? (' · ' + escapeHtml(String(m.file.type).split('/').pop())) : ''}</span></span><span class="chat-file-dl">⬇</span></a>` : '';
-      const mediaHtml = (m.img || m.audio || fileHtml) ? `<div class="chat-media">${m.img ? `<img class="chat-img" src="${escapeHtml(m.img)}" alt="صورة" data-mid="${escapeHtml(m.id)}">` : ''}${fileHtml}${m.audio ? `<audio class="chat-audio" controls preload="metadata" src="${escapeHtml(m.audio)}"></audio>${m.audioDur ? `<span class="chat-audio-dur">🎙 ${chatFmtDur(m.audioDur)}</span>` : ''}` : ''}</div>` : '';
+      const mediaHtml = (m.img || m.audio || fileHtml) ? `<div class="chat-media">${m.img ? `<img class="chat-img" src="${escapeHtml(m.img)}" alt="صورة" data-mid="${escapeHtml(m.id)}" loading="lazy" decoding="async">` : ''}${fileHtml}${m.audio ? `<audio class="chat-audio" controls preload="metadata" src="${escapeHtml(m.audio)}"></audio>${m.audioDur ? `<span class="chat-audio-dur">🎙 ${chatFmtDur(m.audioDur)}</span>` : ''}` : ''}</div>` : '';
       const readByOther = (m.readBy && typeof m.readBy === 'object') ? Object.keys(m.readBy).filter(k=> k && k !== m.uid) : [];
       const tickHtml = mine ? (readByOther.length ? '<span class="chat-tick read" title="اتقرت">✓✓</span>' : '<span class="chat-tick" title="اتبعتت">✓</span>') : '';
       const pinned = !!(m.pinned && m.pinned.byUid);
