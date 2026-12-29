@@ -132,6 +132,8 @@
 
   async function logAction(action, opts){
     if(currentUser && (currentUser.role==='lab' || currentUser.supervisorView)) return;
+    // العيادة لسه مش معتمدة: تسجيل النشاط متعطّل لحد ما المشرف يعتمدها (قواعد قاعدة البيانات بترفض الكتابة وقتها)
+    if(currentUser && currentUser.role==='manager' && currentUser.approved && currentUser.approved!=='approved') return;
     opts = opts || {};
     const rec = { id: genId(), ts: new Date().toISOString(), user: currentUser?currentUser.name:'—',
       uid: currentUser?(currentUser.uid||currentUser.id||''):'', role: currentUser?currentUser.role:'', action };
