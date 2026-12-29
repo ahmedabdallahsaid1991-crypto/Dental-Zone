@@ -40,6 +40,18 @@ for (const rel of localFiles) {
   if (!shell.includes(rel)) errors.push(`ملف مش متسجّل في sw.js SHELL: ${rel}`);
 }
 
+// 0d) أي url() في ملفات CSS المحلية لازم يشاور على ملف موجود
+for (const rel of localStyles) {
+  const p = path.join(file.pathname, '..', rel);
+  if (!fs.existsSync(p)) continue;
+  const css = fs.readFileSync(p, 'utf8');
+  for (const [, ref] of css.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) {
+    if (/^(data:|https?:|\/\/|#)/i.test(ref)) continue;
+    const target = path.join(p, '..', ref.split(/[?#]/)[0]);
+    if (!fs.existsSync(target)) errors.push(`ملف مش موجود (url في ${rel}): ${ref}`);
+  }
+}
+
 // 1) السكربتات المحلية كلها صحيحة
 let checked = 0;
 for (const rel of localScripts) {
