@@ -29,7 +29,7 @@
    ============================================================ */
 
 /* رقم إصدار كود الـ Worker — زيده مع أي تعديل جديد على الكود */
-const WORKER_VERSION = '20261228-3';
+const WORKER_VERSION = '20261229-2';
 const te = new TextEncoder();
 
 function json(data, status, headers) {
@@ -283,60 +283,30 @@ const OCR_SCHEMA = {
   type: 'object',
   properties: {
     receipt: { type: 'string' },
-    date: { type: 'string' },
     medNum: { type: 'string' },
-    patientName: { type: 'string' },
     phone: { type: 'string' },
-    amount: { type: ['number', 'null'] },
-    type: { type: 'string' },
-    doctorText: { type: 'string' },
-    items: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: { name: { type: 'string' }, qty: { type: ['number', 'null'] }, total: { type: ['number', 'null'] } },
-        required: ['name', 'qty', 'total']
-      }
-    },
-    totalPaid: { type: ['number', 'null'] },
-    previousPaid: { type: ['number', 'null'] },
-    remaining: { type: ['number', 'null'] },
-    continuation: { type: 'boolean' },
     text: { type: 'string' }
   },
-  required: ['receipt', 'date', 'medNum', 'patientName', 'phone', 'amount', 'type', 'doctorText', 'items', 'continuation', 'text']
+  required: ['receipt', 'medNum', 'phone', 'text']
 };
 
 const OCR_PROMPT = [
-  'أنت تقرأ صورة إيصال استلام نقدي من عيادة أسنان (طباعة حرارية، عربي وأرقام). اقرأ النص بدقة ولا تخترع أي معلومة غير موجودة في الصورة.',
+  'اقرأ الأرقام بس من صورة إيصال استلام نقدي من عيادة أسنان (طباعة حرارية، عربي وأرقام). لغة الصورة عربية، لكن المطلوب أرقام فقط. لا تخترع أي رقم مش موجود في الصورة، ومتترجمش أي كلمة عربية.',
   'قواعد الحقول:',
-  '- receipt: رقم الإيصال بعد كلمة «رقم» في العنوان، أرقام لاتينية فقط.',
-  '- date: تاريخ الإيصال بصيغة YYYY-MM-DD.',
-  '- medNum: الرقم الطبي للمريض (الرقم اللي قبل اسم المريض بعد «وصلنا من:» مثل «22205 - محمد أحمد»).',
-  '- patientName: اسم المريض زي ما هو مكتوب بعد الرقم الطبي بدون الرقم.',
-  '- phone: تليفون المريض فقط (01xxxxxxxxx) لو مكتوب في سطر بيانات المريض. متاخدش تليفونات العيادة أو الإدارة اللي في أول الإيصال.',
-  '- amount: المبلغ المدفوع في «مبلغ وقدره» (أو المبلغ اللي جنبه EGP).',
-  '- type: «كشف» لو «الترتيب: ... كشف»، «اجراءات» لو «... عمل اجراء»، «تركيبات» لو البنود فيها تلبيس/زيركون/كوبري/تركيب/معمل.',
-  '- doctorText: اسم الطبيب بعد «الطبيب:».',
-  '- items: بنود جدول الخدمات (بين رأس الجدول اللي فيه «الخدمة/العدد/الاجمالي» وفوق إجماليات المريض): لكل بند name (اسم الخدمة كامل — لو الاسم مقطوع على أكتر من سطر اجمع السطور)، qty = العدد، total = الإجمالي. لو الإيصال مكتوب فيه «يستكمل» أو «استكمال» حط continuation = true واسم البند في items.',
-  '- totalPaid: «المدفوع»، previousPaid: «سابق/لحالات…»، remaining: «المتبقي/النهائي».',
-  '- text: كل النص اللي في الإيصال سطر بسطر زي ما هو.',
-  '- أي حقل مش موجود: string فاضي أو null للأرقام، و items مصفوفة فاضية.'
+  '- receipt: رقم الإيصال اللي بعد كلمة «رقم» في عنوان الإيصال (مثال: «رقم 12345» ← «12345»). أرقام لاتينية فقط بدون أي حروف.',
+  '- medNum: الرقم الطبي للمريض: أول رقم في سطر المريض بعد «وصلنا من:» (مثال: «22205 - محمد أحمد» ← «22205»). لو فيه سطر «الرقم الطبي» خد الرقم اللي جنبه.',
+  '- phone: تليفون المريض فقط (11 رقم يبدأ بـ 01) لو مكتوب في سطر بيانات المريض. متاخدش تليفونات العيادة أو الإدارة اللي في أول الإيصال.',
+  '- text: الأرقام اللي لقيتها بس، كل رقم في سطر مع كلمة قصيرة تشرح مكانه (مثال: «رقم الإيصال: 12345»). بدون أسماء مرضى وبدون أي نص عربي طويل.',
+  '- أي حقل مش موجود: string فاضي. لو الرقم مش مقروء بوضوح سيبه فاضي — متخمّنش.'
 ].join('\n');
 
 function sanitizeOcrFields(f) {
   f = (f && typeof f === 'object') ? f : {};
   const s = function (v, n) { return (v === null || v === undefined) ? '' : String(v).slice(0, n || 120); };
-  const n = function (v) { return (typeof v === 'number' && isFinite(v) && v >= 0) ? v : null; };
-  const items = (Array.isArray(f.items) ? f.items : []).slice(0, 40).map(function (it) {
-    it = (it && typeof it === 'object') ? it : {};
-    return { name: s(it.name, 120), qty: n(it.qty), total: n(it.total) };
-  }).filter(function (it) { return it.name || it.total !== null; });
+  const digits = function (v, n) { return s(v, 60).replace(/[^\d]/g, '').slice(0, n); };
   return {
-    receipt: s(f.receipt, 20), date: s(f.date, 20), medNum: s(f.medNum, 20), patientName: s(f.patientName, 140),
-    phone: s(f.phone, 30), amount: n(f.amount), type: s(f.type, 20), doctorText: s(f.doctorText, 140),
-    items: items, totalPaid: n(f.totalPaid), previousPaid: n(f.previousPaid), remaining: n(f.remaining),
-    continuation: !!f.continuation, text: s(f.text, 6000)
+    receipt: digits(f.receipt, 10), medNum: digits(f.medNum, 10), phone: digits(f.phone, 15),
+    text: s(f.text, 600)
   };
 }
 
@@ -346,15 +316,25 @@ export async function geminiOcr(env, img) {
   if (!key) return { error: 'ocr not configured' };
   const model = String((env && env.GEMINI_MODEL) || 'gemini-3.8-flash').replace(/[^a-zA-Z0-9._-]/g, '') || 'gemini-3.8-flash';
   const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
+  const genCfg = { temperature: 0, responseMimeType: 'application/json', responseJsonSchema: OCR_SCHEMA };
   const payload = {
     contents: [{ role: 'user', parts: [{ inlineData: { mimeType: img.mime, data: img.data } }, { text: OCR_PROMPT }] }],
-    generationConfig: { temperature: 0, responseMimeType: 'application/json', responseJsonSchema: OCR_SCHEMA }
+    // إطفاء «التفكير» في الموديلات اللي بتدعمه: الرد بيبقى أسرع بكتير في قراءة الأرقام
+    generationConfig: Object.assign({ thinkingConfig: { thinkingBudget: 0 } }, genCfg)
   };
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': String(key) },
-    body: JSON.stringify(payload)
-  });
+  const call = function (p) {
+    return fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': String(key) },
+      body: JSON.stringify(p)
+    });
+  };
+  let res = await call(payload);
+  if (res.status === 400) {
+    // الموديل مش بيدعم thinkingConfig — نعيد بدونها
+    payload.generationConfig = genCfg;
+    res = await call(payload);
+  }
   if (!res.ok) return { error: 'gemini http ' + res.status };
   let data;
   try { data = await res.json(); } catch (e) { return { error: 'gemini bad response' }; }
