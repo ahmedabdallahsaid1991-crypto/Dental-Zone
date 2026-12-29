@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="202612282200">
+  <meta name="app-build" content="202612290055">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -7875,7 +7875,7 @@ window.__firestoreClinicId = '';
     const image = ocrAiToDataUrl(canvas);
     if(!image) return null;
     const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(()=>{ try{ ctrl.abort(); }catch(e){} }, 60000) : null;
+    const timer = ctrl ? setTimeout(()=>{ try{ ctrl.abort(); }catch(e){} }, 120000) : null;
     try{
       const res = await fetch(dzPushWorkerBase() + '/ocr', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ image: image }), signal: ctrl ? ctrl.signal : undefined });
       if(res.status === 503) return null;
