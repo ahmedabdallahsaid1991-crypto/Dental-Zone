@@ -5668,8 +5668,12 @@
     if(m) return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
     return '';
   }
+  // توحيد الحروف العربية في عناوين ملفات Excel: «إيصال» و«ايصال» و«أيصل» كلهم يبقوا نفس الشكل
+  function arNormCol(s){
+    return norm(s).replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
+  }
   function guessCol(headers, keywords){
-    for(let i=0;i<headers.length;i++){ const h = norm(headers[i]); if(keywords.some(k=>h.includes(k))) return i; }
+    for(let i=0;i<headers.length;i++){ const h = arNormCol(headers[i]); if(keywords.some(k=>h.includes(arNormCol(k)))) return i; }
     return -1;
   }
   function fillColSelect(sel, headers, preselectIdx, allowNone){
