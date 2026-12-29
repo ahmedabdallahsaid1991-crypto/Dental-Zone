@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="202612290230">
+  <meta name="app-build" content="202612291035">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -1077,7 +1077,16 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .chat-file-name{display:block;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .chat-file-meta{display:block;font-size:10.5px;color:#8696a0;margin-top:2px;}
 .chat-file-dl{flex:0 0 auto;font-size:16px;}
-.chat-call-btn.open{display:inline-flex;align-items:center;justify-content:center;}
+/* رأس الشات بشكل واتساب: أيقونات دائرية (مكالمة صوت · فيديو · ⋮ المزيد) */
+.chat-head-acts{display:flex;align-items:center;gap:2px;flex:0 0 auto;}
+.chat-head-btn{width:38px;height:38px;flex:0 0 38px;border:none;border-radius:50%;background:transparent;color:#aebac1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:21px;line-height:1;}
+.chat-head-btn:hover,.chat-head-btn:focus{background:rgba(255,255,255,.08);color:#e9edef;}
+.chat-head-more{position:relative;}
+.chat-more-menu{display:none;position:absolute;top:44px;left:0;z-index:30;min-width:215px;background:#233138;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.55);padding:6px;}
+.chat-more-menu.open{display:block;}
+.chat-more-item{display:flex;align-items:center;gap:8px;width:100%;border:none;background:transparent;color:#e9edef;font-family:inherit;font-size:13px;padding:10px 12px;border-radius:8px;cursor:pointer;text-align:right;white-space:nowrap;}
+.chat-more-item:hover,.chat-more-item:focus{background:rgba(255,255,255,.08);}
+.chat-more-item.on{color:#00e0b0;}
 .chat-typing{display:none;padding:3px 14px;font-size:11.5px;color:#00a884;background:#0b141a;}
 .chat-typing.on{display:block;}
 .dz-fwd-ov{display:none;position:fixed;inset:0;z-index:9940;background:rgba(0,0,0,.78);align-items:center;justify-content:center;padding:18px;}
@@ -1993,11 +2002,19 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
             <div class="chat-head-title" id="chatHeadTitle">شات الفريق</div>
             <div class="chat-head-sub" id="chatHeadSub">رسايل بين فريق العيادة</div>
           </div>
-          <button type="button" class="chat-people-btn chat-call-btn" id="chatCallBtn" aria-label="مكالمة صوتية" title="مكالمة صوتية">📞</button>
-          <button type="button" class="chat-people-btn chat-call-btn" id="chatVideoBtn" aria-label="مكالمة فيديو" title="مكالمة فيديو">🎥</button>
-          <button type="button" class="chat-people-btn" id="chatPrivBtn" aria-label="إخفاء نص الرسايل في الإشعارات" title="إخفاء نص الرسايل في الإشعارات">👁</button>
-          <button type="button" class="chat-people-btn" id="chatPushBtn" aria-label="إشعارات والتطبيق مقفول" title="إشعارات والتطبيق مقفول">🔕</button>
-          <button type="button" class="chat-people-btn" id="chatPeopleBtn" aria-label="اختيار المحادثة">👥 المحادثات</button>
+          <div class="chat-head-acts">
+            <button type="button" class="chat-head-btn" id="chatCallBtn" aria-label="مكالمة صوتية" title="مكالمة صوتية"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 011 1V20a1 1 0 01-1 1C10.4 21 3 13.6 3 4.5a1 1 0 011-1h3.5a1 1 0 011 1c0 1.24.2 2.45.57 3.57a1 1 0 01-.25 1.02l-2.2 2.2z"/></svg></button>
+            <button type="button" class="chat-head-btn" id="chatVideoBtn" aria-label="مكالمة فيديو" title="مكالمة فيديو"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M17 10.5V7a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h12a1 1 0 001-1v-3.5l4 4v-11l-4 4z"/></svg></button>
+            <div class="chat-head-more">
+              <button type="button" class="chat-head-btn" id="chatMoreBtn" aria-label="المزيد" aria-haspopup="true" aria-expanded="false" title="المزيد"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 8a2 2 0 100-4 2 2 0 000 4zm0 6a2 2 0 100-4 2 2 0 000 4zm0 6a2 2 0 100-4 2 2 0 000 4z"/></svg></button>
+              <div class="chat-more-menu" id="chatMoreMenu" role="menu">
+                <button type="button" class="chat-more-item" id="chatSearchBtn" role="menuitem">🔍 بحث في الرسايل</button>
+                <button type="button" class="chat-more-item" id="chatPrivBtn" role="menuitem">👁 إخفاء نص الرسايل في الإشعارات</button>
+                <button type="button" class="chat-more-item" id="chatPushBtn" role="menuitem">🔕 إشعارات والتطبيق مقفول</button>
+                <button type="button" class="chat-more-item" id="chatPeopleBtn" role="menuitem">👥 المحادثات</button>
+              </div>
+            </div>
+          </div>
         </div>
         <div class="chat-search-row">
           <input type="text" id="chatSearch" placeholder="ابحث في الرسايل…" autocomplete="off">
@@ -2008,7 +2025,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
           <button type="button" class="chat-reply-cancel" id="chatPinClear" aria-label="فك التثبيت" title="فك التثبيت">✕</button>
         </div>
         <div class="chat-people" id="chatPeople">
-          <div class="chat-people-title">اختار تحكي مع مين</div>
+          <div class="chat-people-title" id="chatPeopleTitle">اختار تحكي مع مين</div>
           <button type="button" class="chat-person" id="chatTeamRow">
             <span class="chat-person-av" style="background:#00a884;color:#fff">👥</span>
             <span class="chat-person-info">
@@ -12067,7 +12084,9 @@ window.__firestoreClinicId = '';
     const listEl = document.getElementById('chatPeopleList');
     if(!listEl || !currentUser) return;
     const teamRow = document.getElementById('chatTeamRow');
-    if(teamRow) teamRow.classList.toggle('active', !chatDm);
+    if(teamRow) teamRow.classList.toggle('active', !chatDm && !dzCallPickKind);
+    const pTitle = document.getElementById('chatPeopleTitle');
+    if(pTitle) pTitle.textContent = dzCallPickKind ? ('اختار مين تحب تكلمه ' + (dzCallPickKind === 'video' ? 'بالفيديو' : 'بالصوت')) : 'اختار تحكي مع مين';
     const tu = document.getElementById('chatTeamUnread');
     if(tu){ const n = chatUnreadTeam(); tu.style.display = n ? '' : 'none'; tu.textContent = n > 99 ? '99+' : n; }
     const people = chatPeopleList();
@@ -12091,14 +12110,37 @@ window.__firestoreClinicId = '';
         ${n ? `<span class="chat-person-unread">${n > 99 ? '99+' : n}</span>` : ''}
       </button>`;
     }).join('');
-    listEl.querySelectorAll('.chat-person').forEach(b=> b.addEventListener('click', ()=> chatOpenDm(b.dataset.uid)));
+    listEl.querySelectorAll('.chat-person').forEach(b=> b.addEventListener('click', ()=>{
+      const uid = b.dataset.uid;
+      if(dzCallPickKind){
+        const k = dzCallPickKind;
+        dzCallPickKind = null;
+        const p = chatPeopleList().find(x=> x.uid === uid);
+        if(!p){ chatClosePeople(); return; }
+        chatDm = { uid: p.uid, name: p.name, role: p.role };
+        chatUnreadAnchor = null;
+        try{ chatClearReply(); }catch(e){}
+        chatClosePeople();
+        chatMarkSeen(true);
+        renderChat();
+        dzCallStart(k);
+        return;
+      }
+      chatOpenDm(uid);
+    }));
   }
-  function chatClosePeople(){ chatPeopleOpen = false; const p = document.getElementById('chatPeople'); if(p) p.classList.remove('open'); }
+  function chatClosePeople(){ chatPeopleOpen = false; dzCallPickKind = null; const p = document.getElementById('chatPeople'); if(p) p.classList.remove('open'); }
   function chatTogglePeople(force){
     chatPeopleOpen = (typeof force === 'boolean') ? force : !chatPeopleOpen;
     const p = document.getElementById('chatPeople');
     if(p) p.classList.toggle('open', chatPeopleOpen);
     if(chatPeopleOpen){ renderChatPeople(); if(p){ try{ p.scrollTop = 0; }catch(e){} } }
+  }
+  function chatCloseMoreMenu(){
+    const m = document.getElementById('chatMoreMenu');
+    const b = document.getElementById('chatMoreBtn');
+    if(m) m.classList.remove('open');
+    if(b) b.setAttribute('aria-expanded', 'false');
   }
   function chatScrollToUnread(){
     const box = document.getElementById('chatList');
@@ -12109,6 +12151,7 @@ window.__firestoreClinicId = '';
   }
   function chatOpenTeam(){
     chatDm = null;
+    dzCallPickKind = null;
     chatUnreadAnchor = null;
     try{ chatClearReply(); }catch(e){}
     chatClosePeople();
@@ -12119,6 +12162,7 @@ window.__firestoreClinicId = '';
   function chatOpenDm(uid){
     const p = chatPeopleList().find(x=> x.uid === uid);
     if(!p) return;
+    dzCallPickKind = null;
     chatDm = { uid: p.uid, name: p.name, role: p.role };
     chatUnreadAnchor = null;
     try{ chatClearReply(); }catch(e){}
@@ -12335,16 +12379,12 @@ window.__firestoreClinicId = '';
     const sub = document.getElementById('chatHeadSub');
     const av = document.getElementById('chatHeadAv');
     const back = document.getElementById('chatBackBtn');
-    const callA = document.getElementById('chatCallBtn');
-    const callV = document.getElementById('chatVideoBtn');
     if(title) title.textContent = dm ? (dm.name || '—') : 'شات الفريق';
     if(av){
       if(dm){ av.style.display = 'flex'; av.style.background = chatColorFor(dm.name || dm.uid); av.textContent = String(dm.name || '?').trim().charAt(0) || '?'; }
       else { av.style.display = 'none'; av.textContent = ''; }
     }
     if(back) back.classList.toggle('open', !!dm);
-    if(callA) callA.classList.toggle('open', !!dm);
-    if(callV) callV.classList.toggle('open', !!dm);
     if(sub){
       if(dm){
         const pres = (dzPresenceAll || []).find(u=> u && u.uid === dm.uid);
@@ -12772,17 +12812,34 @@ window.__firestoreClinicId = '';
     if(micBtn) micBtn.addEventListener('click', ()=> chatRecStart());
     const recCancel = document.getElementById('chatRecCancel');
     if(recCancel) recCancel.addEventListener('click', ()=> chatRecStop(true));
+    const moreBtn = document.getElementById('chatMoreBtn');
+    const moreMenu = document.getElementById('chatMoreMenu');
+    if(moreBtn && moreMenu) moreBtn.addEventListener('click', e=>{
+      e.stopPropagation();
+      const open = !moreMenu.classList.contains('open');
+      chatCloseMoreMenu();
+      if(open){ moreMenu.classList.add('open'); moreBtn.setAttribute('aria-expanded', 'true'); }
+    });
+    document.addEventListener('click', e=>{ if(moreMenu && moreMenu.classList.contains('open') && !moreMenu.contains(e.target) && e.target !== moreBtn) chatCloseMoreMenu(); });
+    document.addEventListener('keydown', e=>{ if(e.key === 'Escape') chatCloseMoreMenu(); });
+    const searchBtn = document.getElementById('chatSearchBtn');
+    if(searchBtn) searchBtn.addEventListener('click', ()=>{
+      chatCloseMoreMenu();
+      const si = document.getElementById('chatSearch');
+      if(si){ try{ si.scrollIntoView({ block:'center' }); }catch(e){} si.focus(); }
+    });
     const pushBtn = document.getElementById('chatPushBtn');
-    if(pushBtn) pushBtn.addEventListener('click', ()=> dzPushToggle());
+    if(pushBtn) pushBtn.addEventListener('click', ()=>{ chatCloseMoreMenu(); dzPushToggle(); });
     const privBtn = document.getElementById('chatPrivBtn');
     if(privBtn) privBtn.addEventListener('click', ()=>{
+      chatCloseMoreMenu();
       const next = !dzPushHideText();
       dzPushSetHideText(next);
       toast(next ? 'نص الرسايل هيتخفي في الإشعارات' : 'نص الرسايل هيظهر في الإشعارات');
     });
     try{ dzPushRenderPriv(); }catch(e){}
     const peopleBtn = document.getElementById('chatPeopleBtn');
-    if(peopleBtn) peopleBtn.addEventListener('click', ()=> chatTogglePeople());
+    if(peopleBtn) peopleBtn.addEventListener('click', ()=>{ chatCloseMoreMenu(); chatTogglePeople(); });
     const backBtn = document.getElementById('chatBackBtn');
     if(backBtn) backBtn.addEventListener('click', ()=> chatOpenTeam());
     const teamRow = document.getElementById('chatTeamRow');
@@ -12824,6 +12881,7 @@ window.__firestoreClinicId = '';
   }
   // ---------- مكالمات صوتية/فيديو (WebRTC) — الإشارات في مجموعة calls ----------
   let dzCall = null;
+  let dzCallPickKind = null;
   let dzCallIncoming = null;
   let dzCallIncomingUnsub = null;
   let dzRingTimer = null, dzRingCtx = null;
@@ -12978,9 +13036,15 @@ window.__firestoreClinicId = '';
   }
   async function dzCallStart(kind){
     kind = kind === 'video' ? 'video' : 'audio';
-    if(!chatDm){ toast('المكالمات للرسايل الخاصة بس'); return; }
     if(dzCall || dzCallIncoming){ toast('فيه مكالمة شغالة'); return; }
     if(!chatCanUse()){ toast('الشات مش متاح لدورك'); return; }
+    try{ chatCloseMoreMenu(); }catch(e){}
+    if(!chatDm){
+      if(!chatPeopleList().length){ toast('مفيش حد تاني ظهر في القائمة لسه'); return; }
+      dzCallPickKind = kind;
+      chatTogglePeople(true);
+      return;
+    }
     if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof RTCPeerConnection === 'undefined'){ toast('المتصفح ده مش بيدعم المكالمات'); return; }
     const peer = chatDm;
     let st = null;
