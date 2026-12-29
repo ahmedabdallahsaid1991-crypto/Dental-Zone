@@ -1,0 +1,67 @@
+# Dental Zone
+
+تطبيق PWA لإدارة حسابات عيادات الأسنان. بيشتغل على GitHub Pages، والبيانات على Firebase Firestore، والإشعارات والمكالمات عبر Cloudflare Worker `dz-push`.
+
+## الملفات
+
+| المسار | الوظيفة |
+| --- | --- |
+| `index.html` | الصفحة (HTML فقط) |
+| `css/` | `base.css` · `responsive.css` · `perf.css` · `ui.css` |
+| `js/app.js` | التطبيق كله (ملف واحد، IIFE) |
+| `js/firebase-setup.js` | تهيئة Firebase والتخزين المحلي |
+| `js/zoom-lock.js` · `install.js` · `sw-register.js` · `gov-bind.js` | سكربتات صغيرة |
+| `sw.js` | Service Worker (كاش أوفلاين + إشعارات Push) |
+| `push-worker/worker.js` | Cloudflare Worker: إشعارات، TURN، OCR، رفع ملفات، خطط تذكير |
+| `tools/check.mjs` | فحص المشروع |
+| `docs/` | القواعد والملاحظات وسجل التغييرات (`CHANGELOG.md`) |
+
+## تشغيل محلي
+
+```bash
+python3 -m http.server 3000
+```
+
+أو أي سيرفر ثابت تاني. التطبيق ملفات ثابتة، مفيش build.
+
+## فحص قبل أي رفع
+
+```bash
+node tools/check.mjs
+node --check sw.js
+for f in js/*.js; do node --check "$f"; done
+node --input-type=module --check < push-worker/worker.js
+```
+
+نفس الأوامر بتشتغل تلقائيًا في GitHub Actions على كل push (`.github/workflows/check.yml`).
+
+## النشر
+
+- **الموقع:** أي push على `main` بيتنشر تلقائيًا على GitHub Pages.
+- **الـ Worker:** من `Dental-Zone/` بعد أي تعديل على `push-worker/worker.js`:
+
+```bash
+META='{"main_module":"worker.js","compatibility_date":"2026-12-27","keep_bindings":["plain_text","secret_text","kv_namespace"]}'
+curl -s -X PUT "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/dz-push" \
+  -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+  -F "metadata=$META;type=application/json" \
+  -F "worker.js=@push-worker/worker.js;type=application/javascript+module"
+```
+
+وزوّد `WORKER_VERSION` في أول الملف قبل النشر، وتأكد من `/version`.
+
+## الأسرار (Secrets)
+
+كلها تتساب في Freebuff → Settings → Project settings → Secrets، ومتتكتبش في أي ملف:
+
+- `CLOUDFLARE_API_TOKEN` · `CLOUDFLARE_ACCOUNT_ID`
+- `GITHUB_TOKEN`
+- على الـ Worker: `GEMINI_API_KEY` · `VAPID_PRIVATE_KEY` · `TURN_KEY_ID` · `TURN_KEY_API_TOKEN`
+
+## تحديث الكاش
+
+غيّر `app-build` في `<meta name="app-build">` في `index.html` (مثلًا `202612291800` → `202612291900`). `sw.js` بياخد الرقم ده تلقائيًا ويفتح كاش جديد ويمسح القديم.
+
+## قواعد Firestore
+
+أحدث نص جاهز للصق: `docs/firestore-rules-full-2026-12-29.txt` (يتنشر من Firebase Console → Firestore → Rules).

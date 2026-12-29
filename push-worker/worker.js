@@ -34,7 +34,7 @@
    ============================================================ */
 
 /* رقم إصدار كود الـ Worker — زيده مع أي تعديل جديد على الكود */
-const WORKER_VERSION = '20261229-4';
+const WORKER_VERSION = '20261229-5';
 const te = new TextEncoder();
 
 function json(data, status, headers) {
@@ -415,6 +415,19 @@ function corsHeaders(env, origin) {
 const TURN_TTL = 86400;
 let turnCache = { exp: 0, iceServers: [] };
 
+/* حد بسيط لعدد طلبات /turn من نفس الجهاز: 20 طلب في الدقيقة (عشان المفتاح ما يتسحبش) */
+async function turnRateOk(env, request) {
+  if (!env.DZ_KV) return true;
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const minute = Math.floor(Date.now() / 60000);
+  const key = 'rl:turn:' + minute + ':' + ip;
+  let n = 0;
+  try { n = Number(await env.DZ_KV.get(key)) || 0; } catch (e) { return true; }
+  if (n >= 20) return false;
+  try { await env.DZ_KV.put(key, String(n + 1), { expirationTtl: 120 }); } catch (e) {}
+  return true;
+}
+
 async function cloudflareTurn(env) {
   const id = String((env && env.TURN_KEY_ID) || '').trim();
   const tok = String((env && env.TURN_KEY_API_TOKEN) || '').trim();
@@ -500,6 +513,9 @@ export default {
 
     if (request.method === 'GET' && url.pathname === '/turn') {
       if (!cors) return json({ error: 'origin not allowed' }, 403, {});
+      let okRate = true;
+      try { okRate = await turnRateOk(env, request); } catch (e) { okRate = true; }
+      if (!okRate) return json({ error: 'too many requests' }, 429, Object.assign({ 'Retry-After': '60' }, cors));
       let r;
       try { r = await cloudflareTurn(env); } catch (e) { r = { error: 'turn failed', status: 502 }; }
       if (r.error) return json({ error: r.error }, r.status || 502, cors);
