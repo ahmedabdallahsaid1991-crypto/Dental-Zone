@@ -18,8 +18,7 @@ var SHELL = [
   './favicon-32.png',
   './favicon-16.png',
   'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
-  /* exceljs (~1 ميجا) بيتحمّل عند أول تصدير Excel ويتكاش وقتها — مش لازم يتنزّل مع أول فتح للتطبيق */
-  'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js',
+  /* exceljs (~1 ميجا) و Chart.js (~200 كيلو) بيتحمّلوا عند أول استخدام ويتكاشوا وقتها — مش لازم يتنزّلوا مع أول فتح للتطبيق */
   'https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js',
   'https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js',
   'https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js'

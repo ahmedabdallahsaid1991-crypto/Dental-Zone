@@ -286,7 +286,7 @@ service cloud.firestore {
         && request.resource.data.to != request.auth.uid
         && request.resource.data.members == [request.resource.data.from, request.resource.data.to]
         && request.resource.data.status == 'ringing'
-        && request.resource.data.keys().hasOnly(['id','from','fromName','to','toName','members','kind','offer','status','createdAt'])
+        && request.resource.data.keys().hasOnly(['id','from','fromName','to','toName','members','kind','offer','status','createdAt','callerIce','calleeIce'])
         && request.resource.data.offer is map;
       allow update: if (isFin(c) || isStockRole(c))
         && request.auth.uid in resource.data.members
