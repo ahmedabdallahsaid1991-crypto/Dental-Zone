@@ -1,0 +1,6 @@
+/* أداء: الكروت الطويلة برّه الشاشة مش بتترسم (بتحافظ على نفس الحجم) */
+.record,.patient-card,.inv-card,.lab-card,.plan-card,.notif-item,.approval-card,.audit-item{
+  content-visibility:auto;
+  contain-intrinsic-size:auto 132px;
+}
+#recordsList,#patientsList,#expensesList,#inventoryList{contain:layout style;}

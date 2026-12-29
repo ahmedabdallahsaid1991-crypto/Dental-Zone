@@ -1,0 +1,48 @@
+/* ==========================================================================
+   تكيّف مع المقاسات فقط — نفس التصميم الحالي بالحرف.
+   ========================================================================== */
+html,body{overflow-x:hidden;}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
+html,body{touch-action:pan-x pan-y;}
+img,canvas,table{max-width:100%;}
+#app{width:100%;}
+@media (max-width:767px){
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=hidden]):not([type=file]),
+  select,textarea{font-size:16px !important;}
+}
+
+@media (min-width:768px){
+  #app{max-width:900px;}
+  .view{padding:20px 22px 6px;}
+  .stat-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .stat-card.wide{grid-column:span 2;}
+  #recordsList,#patientsList,#inventoryList,#expensesList,#labsList,#doctorsList,
+  #approvalsList,#notifList,#auditList,#priceHistoryList{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;align-items:start;
+  }
+  #recordsList>*,#patientsList>*,#inventoryList>*,#expensesList>*,#labsList>*,#doctorsList>*,
+  #approvalsList>*,#notifList>*,#auditList>*{margin-bottom:0;}
+  #recordsList>.empty-note,#patientsList>.empty-note,#inventoryList>.empty-note,
+  #expensesList>.empty-note,#labsList>.empty-note,#doctorsList>.empty-note,
+  #approvalsList>.empty-note,#notifList>.empty-note,#auditList>.empty-note{grid-column:1/-1;}
+  .filter-row>*{min-width:0;}
+  #servicesList,#inventoryMovesList,#labPortalList,#usersList{overflow-x:auto;}
+}
+
+@media (min-width:1200px){
+  #app{max-width:1100px;}
+  .view{padding:22px 26px 6px;}
+  #recordsList,#patientsList,#inventoryList,#expensesList,#labsList,#doctorsList,
+  #approvalsList,#notifList,#auditList,#priceHistoryList{
+    grid-template-columns:repeat(auto-fill,minmax(330px,1fr));
+  }
+  .stat-grid{grid-template-columns:repeat(4,minmax(0,1fr));}
+  .stat-card.wide{grid-column:span 2;}
+}
+
+@media (max-width:639px){
+  .row-edit,.row-del,.edit-btn,.del-btn,.print-btn,.photo-btn{min-width:44px;min-height:44px;}
+  .tab-btn{min-height:44px;}
+  .btn-mini,.inv-actions button{min-height:44px;}
+  .filter-row>*{min-width:0;}
+}
