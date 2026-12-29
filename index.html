@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="202612291035">
+  <meta name="app-build" content="202612291120">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -118,6 +118,9 @@
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
 <link rel="manifest" href="site.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://www.gstatic.com">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&display=swap" rel="stylesheet">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
@@ -2604,17 +2607,30 @@ window.__firestoreClinicId = '';
     renderDoctorSelects();
     rebuildPatientDatalist();
     rebuildServicesDatalist();
-    renderDashboard();
     try{ govRenderInstructions(); }catch(e){}
     try{ govRenderApprovalRequests(); }catch(e){}
-    renderActiveView();
+    renderActiveView();   // التاب المفتوح بس — لو دش مفتوح renderActiveView بيرسم الدش
   }
 
   // ---------- New version check (mobile cache fix) ----------
   const CURRENT_BUILD = (document.querySelector('meta[name="app-build"]')||{}).content || '';
+  let dzLastVerCheck = 0;
   async function checkForNewVersion(){
     try{
-      const res = await fetch(location.pathname + '?cb=' + Date.now(), { cache:'no-store' });
+      if(document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if(now - dzLastVerCheck < 60000) return;   // مش أكتر من مرة كل دقيقة
+      // لو الـ service worker القديم لسه هو اللي شغال، نستنى التحديث بدل ما نجيب جزء من الصفحة
+      try{
+        const ctrl = navigator.serviceWorker && navigator.serviceWorker.controller;
+        if(ctrl && ctrl.scriptURL){
+          const b = new URL(ctrl.scriptURL).searchParams.get('b') || '';
+          if(b && CURRENT_BUILD && b !== CURRENT_BUILD) return;
+        }
+      }catch(e){}
+      dzLastVerCheck = now;
+      // نجيب أول 1 كيلو بس من الصفحة (رقم الإصدار في أول سطور) بدل ما ننزل الملف كله (~800 كيلو) كل شوية
+      const res = await fetch(location.pathname + '?cb=' + now + '&dznet=1', { cache:'no-store', headers:{ 'Range':'bytes=0-1023' } });
       if(!res.ok) return;
       const txt = await res.text();
       const m = txt.match(/name="app-build" content="([^"]+)"/);
@@ -3678,12 +3694,9 @@ window.__firestoreClinicId = '';
     const filterDoctor = document.getElementById('filterDoctor');
     const prevFDoctor = fDoctor.value, prevFilter = filterDoctor.value;
     const names = doctorNames();
-    fDoctor.innerHTML = names.length ? '' : '<option value="">أضف طبيبًا أولاً</option>';
-    filterDoctor.innerHTML = '<option value="">كل الأطباء</option>';
-    names.forEach(name=>{
-      fDoctor.innerHTML += `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`;
-      filterDoctor.innerHTML += `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`;
-    });
+    const opts = names.map(name=>{ const n = escapeHtml(name); return `<option value="${n}">${n}</option>`; }).join('');
+    fDoctor.innerHTML = (names.length ? '' : '<option value="">أضف طبيبًا أولاً</option>') + opts;
+    filterDoctor.innerHTML = '<option value="">كل الأطباء</option>' + opts;
     if(names.includes(prevFDoctor)) fDoctor.value = prevFDoctor;
     if(names.includes(prevFilter)) filterDoctor.value = prevFilter;
   }
@@ -3691,9 +3704,10 @@ window.__firestoreClinicId = '';
   // ---------- Patient datalist + status ----------
   function rebuildPatientDatalist(){
     const dl = document.getElementById('patientsDatalist');
-    dl.innerHTML = govActivePatients().map(p=>`<option value="${escapeHtml(p.name)}">`).join('');
+    const act = govActivePatients();
+    dl.innerHTML = act.map(p=>`<option value="${escapeHtml(p.name)}">`).join('');
     const ml = document.getElementById('medNumsDatalist');
-    if(ml) ml.innerHTML = govActivePatients().filter(p=>p.medNum).map(p=>`<option value="${escapeHtml(p.medNum)}">${escapeHtml(p.name)}</option>`).join('');
+    if(ml) ml.innerHTML = act.filter(p=>p.medNum).map(p=>`<option value="${escapeHtml(p.medNum)}">${escapeHtml(p.name)}</option>`).join('');
   }
 
   // ---------- Name similarity helpers ----------
@@ -11839,8 +11853,8 @@ window.__firestoreClinicId = '';
         dzPresenceAll = snap.docs.map(d=>Object.assign({ uid: d.id }, d.data())).filter(u=> u && u.uid);
         dzOnlineUsers = dzPresenceAll.filter(u=> u.ts && (now - Number(u.ts) < 130000));
         renderPresenceBar();
-        try{ renderChatPeople(); }catch(e){}
-        try{ renderChatTyping(); }catch(e){}
+        try{ if(chatPeopleOpen) renderChatPeople(); }catch(e){}
+        try{ if(activeViewName()==='chat') renderChatTyping(); }catch(e){}
       }, err=>{ console.warn('presence', err); });
     }catch(e){ console.warn('presence start', e); }
   }
@@ -12089,6 +12103,7 @@ window.__firestoreClinicId = '';
     if(pTitle) pTitle.textContent = dzCallPickKind ? ('اختار مين تحب تكلمه ' + (dzCallPickKind === 'video' ? 'بالفيديو' : 'بالصوت')) : 'اختار تحكي مع مين';
     const tu = document.getElementById('chatTeamUnread');
     if(tu){ const n = chatUnreadTeam(); tu.style.display = n ? '' : 'none'; tu.textContent = n > 99 ? '99+' : n; }
+    if(!chatPeopleOpen) return;   // القائمة مقفولة — مش محتاجين نرسمها
     const people = chatPeopleList();
     if(!people.length){
       listEl.innerHTML = '<div class="chat-people-empty">لسه محدش تاني ظهر في القائمة — أي حد من الفريق يفتح التطبيق هيظهر هنا تلقائيًا.</div>';
@@ -12364,6 +12379,33 @@ window.__firestoreClinicId = '';
     if(txt) txt.textContent = chatSnippet(pin.text || (pin.file ? ('📎 ' + (pin.file.name || 'ملف')) : pin.img ? '📷 صورة' : pin.audio ? '🎙 رسالة صوتية' : '—'), 120);
     if(info) info.dataset.id = pin.id;
   }
+  function chatListDelegateClick(e){
+    const t = e.target;
+    if(!t || !t.closest) return;
+    const act = t.closest('.chat-del, .chat-react-chip, .chat-quote, .chat-act, .chat-img');
+    if(!act) return;
+    e.stopPropagation();
+    if(act.classList.contains('chat-del')){ chatDelete(act.dataset.id); return; }
+    if(act.classList.contains('chat-react-chip')){ chatReact(act.dataset.id, act.dataset.emoji); return; }
+    if(act.classList.contains('chat-quote')){ chatScrollToMsg(act.dataset.goto); return; }
+    if(act.classList.contains('chat-img')){
+      const mm = chatMsgs.find(x=> x.id === act.dataset.mid);
+      try{ openDzImageViewer(act.src, 'صورة' + (mm && mm.name ? (' من ' + mm.name) : '')); }catch(err){}
+      return;
+    }
+    if(act.classList.contains('react')){ chatPickReact(act.dataset.id); return; }
+    if(act.classList.contains('reply')){ chatSetReply(act.dataset.id); return; }
+    if(act.classList.contains('edit')){ chatStartEdit(act.dataset.id); return; }
+    if(act.classList.contains('fwd')){ chatForwardOpen(act.dataset.id); return; }
+    if(act.classList.contains('pin')){ chatPinToggle(act.dataset.id); return; }
+    if(act.classList.contains('copy')){ chatCopy(act.dataset.id); return; }
+  }
+  function chatListDelegateDbl(e){
+    if(!e.target || !e.target.closest) return;
+    if(e.target.closest('button')) return;
+    const r = e.target.closest('.chat-row');
+    if(r && r.dataset.id) chatReact(r.dataset.id, '❤️');
+  }
   function renderChat(){
     const box = document.getElementById('chatList');
     if(!box) return;
@@ -12459,24 +12501,12 @@ window.__firestoreClinicId = '';
       prev = { uid: m.uid, ts };
     });
     box.innerHTML = html;
-    box.querySelectorAll('.chat-del').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatDelete(b.dataset.id); }));
-    box.querySelectorAll('.chat-act.react').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatPickReact(b.dataset.id); }));
-    box.querySelectorAll('.chat-act.reply').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatSetReply(b.dataset.id); }));
-    box.querySelectorAll('.chat-act.edit').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatStartEdit(b.dataset.id); }));
-    box.querySelectorAll('.chat-act.fwd').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatForwardOpen(b.dataset.id); }));
-    box.querySelectorAll('.chat-act.pin').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatPinToggle(b.dataset.id); }));
-    box.querySelectorAll('.chat-act.copy').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatCopy(b.dataset.id); }));
-    box.querySelectorAll('.chat-react-chip').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatReact(b.dataset.id, b.dataset.emoji); }));
-    box.querySelectorAll('.chat-quote').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatScrollToMsg(b.dataset.goto); }));
-    box.querySelectorAll('.chat-img').forEach(im=> im.addEventListener('click', (e)=>{
-      e.stopPropagation();
-      const mm = chatMsgs.find(x=> x.id === im.dataset.mid);
-      try{ openDzImageViewer(im.src, 'صورة' + (mm && mm.name ? (' من ' + mm.name) : '')); }catch(err){}
-    }));
-    box.querySelectorAll('.chat-row').forEach(r=> r.addEventListener('dblclick', e=>{
-      if(e.target && e.target.closest && e.target.closest('button')) return;
-      chatReact(r.dataset.id, '❤️');
-    }));
+    // مستمع واحد على القائمة كلها بدل مستمع لكل زرار في كل رسالة
+    if(!box.dataset.dzDelegated){
+      box.dataset.dzDelegated = '1';
+      box.addEventListener('click', chatListDelegateClick);
+      box.addEventListener('dblclick', chatListDelegateDbl);
+    }
     if(nearBottom) box.scrollTop = box.scrollHeight;
     const jb = document.getElementById('chatJumpBtn');
     if(jb) jb.classList.toggle('on', (box.scrollHeight - box.scrollTop - box.clientHeight) > 260);
@@ -12779,7 +12809,7 @@ window.__firestoreClinicId = '';
     if(replyCancel) replyCancel.addEventListener('click', ()=>{ const wasEdit = !!chatEditId; chatClearReply(); const i2 = document.getElementById('chatInput'); if(i2){ if(wasEdit){ i2.value = ''; chatAutoGrow(i2); } i2.focus(); } });
     const sInp = document.getElementById('chatSearch');
     const sClr = document.getElementById('chatSearchClear');
-    if(sInp) sInp.addEventListener('input', ()=>{ if(sClr) sClr.classList.toggle('on', !!sInp.value); renderChat(); });
+    if(sInp) sInp.addEventListener('input', ()=>{ if(sClr) sClr.classList.toggle('on', !!sInp.value); clearTimeout(renderChat._searchT); renderChat._searchT = setTimeout(renderChat, 140); });
     if(sClr) sClr.addEventListener('click', ()=>{ if(sInp){ sInp.value = ''; sClr.classList.remove('on'); renderChat(); } });
     const imgBtn = document.getElementById('chatImgBtn');
     const imgFile = document.getElementById('chatImgFile');

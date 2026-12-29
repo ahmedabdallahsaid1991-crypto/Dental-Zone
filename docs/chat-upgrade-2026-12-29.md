@@ -37,7 +37,7 @@
 3. الـ Service Worker اتحدّث (إشعار المكالمة بيفضل لحد ما ترد).
 
 ## ٦) ملفات الكود
-- `index.html`: قسم «تحديث الشات» في الـ CSS، وواجهة المكالمات والتحويل، ودوال `renderChatTyping`، `chatPinToggle`، `chatStartEdit`، `chatForwardOpen`، `chatFileUpload`، ودوال `dzCall*`. build: `202612291035` (تعديل رأس الشات والمكالمة من شات الفريق في نفس اليوم).
+- `index.html`: قسم «تحديث الشات» في الـ CSS، وواجهة المكالمات والتحويل، ودوال `renderChatTyping`، `chatPinToggle`، `chatStartEdit`، `chatForwardOpen`، `chatFileUpload`، ودوال `dzCall*`. build: `202612291120` (تعديل رأس الشات والمكالمة من شات الفريق في نفس اليوم).
 - `push-worker/worker.js`: `WORKER_VERSION='20261229-3'`، `/upload`، `/file/<id>`، وتمرير `call` في `/send`.
 - `sw.js`: `requireInteraction` واهتزاز أطول لإشعار المكالمة.
 - `docs/firestore-rules-full-2026-12-29.txt`: القواعد الجديدة.

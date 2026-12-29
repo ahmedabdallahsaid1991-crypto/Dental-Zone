@@ -18,7 +18,7 @@ var SHELL = [
   './favicon-32.png',
   './favicon-16.png',
   'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js',
+  /* exceljs (~1 ميجا) بيتحمّل عند أول تصدير Excel ويتكاش وقتها — مش لازم يتنزّل مع أول فتح للتطبيق */
   'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js',
   'https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js',
   'https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js',
@@ -56,11 +56,14 @@ self.addEventListener('fetch', function (e) {
   var url;
   try { url = new URL(req.url); } catch (err) { return; }
 
+  /* طلبات فيها dznet=1 بتعدي للشبكة على طول من غير كاش (فحص الإصدار مثلًا) */
+  if (url.searchParams.has('dznet')) return;
+
   /* ١) فتح التطبيق: الشبكة الأول عشان التحديثات توصل، والكاش بديل لما مفيش نت */
   if (req.mode === 'navigate') {
     e.respondWith(
       fetch(req).then(function (r) {
-        if (r && r.ok) putCopy(new Request('./index.html', { mode: 'same-origin' }), r);
+        if (r && r.status === 200) putCopy(new Request('./index.html', { mode: 'same-origin' }), r);
         return r;
       }).catch(function () {
         return caches.match('./index.html', { ignoreSearch: true }).then(function (r) { return r || caches.match('./'); });
@@ -74,7 +77,7 @@ self.addEventListener('fetch', function (e) {
     if (/\/$/.test(url.pathname) || /\/index\.html$/.test(url.pathname)) {
       e.respondWith(fetch(req).then(function (r) {
         /* بنخزنه بمفتاح واحد ثابت مهما كانت ?cb= أو ?v=، عشان الكاش مايتضخمش */
-        if (r && r.ok) putCopy(new Request('./index.html', { mode: 'same-origin' }), r);
+        if (r && r.status === 200) putCopy(new Request('./index.html', { mode: 'same-origin' }), r);
         return r;
       }).catch(function () {
         return caches.match(req, { ignoreSearch: true }).then(function (r) { return r || caches.match('./index.html'); });
@@ -93,7 +96,7 @@ self.addEventListener('fetch', function (e) {
     e.respondWith(caches.match(req, { ignoreSearch: true }).then(function (hit) {
       if (hit) return hit;
       return fetch(req).then(function (r) {
-        if (r && (r.ok || r.type === 'opaque')) putCopy(req, r);
+        if (r && (r.status === 200 || r.type === 'opaque')) putCopy(req, r);
         return r;
       });
     }));
