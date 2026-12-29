@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="202612290150">
+  <meta name="app-build" content="202612290230">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script>
@@ -1056,6 +1056,52 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .chat-rec-dot{width:9px;height:9px;border-radius:50%;background:#ff5252;animation:chatRecPulse 1s infinite;}
 @keyframes chatRecPulse{0%,100%{opacity:1;}50%{opacity:.25;}}
 #chatMicBtn.rec{color:#ff5252;background:rgba(255,82,82,.15);}
+/* ===== تحديث الشات (٢٩ ديسمبر): تثبيت · تحويل · تعديل · ملفات · مكالمات · مؤشر كتابة ===== */
+.chat-list-wrap{position:relative;display:flex;flex-direction:column;min-height:0;}
+.chat-jump-btn{display:none;position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:5;border:none;border-radius:18px;background:#1f2c34;color:#e9edef;font-family:inherit;font-size:12px;padding:7px 14px;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.45);}
+.chat-jump-btn.on{display:block;}
+.chat-pin-bar{display:none;align-items:center;gap:8px;padding:6px 12px;background:#1f2c34;border-bottom:1px solid rgba(255,255,255,.06);color:#e9edef;font-size:12px;}
+.chat-pin-bar.open{display:flex;}
+.chat-pin-info{flex:1;min-width:0;border:none;border-right:3px solid #f0b429;background:transparent;padding:0 8px 0 0;cursor:pointer;text-align:right;font-family:inherit;color:inherit;}
+.chat-pin-info b{display:block;color:#f0b429;font-size:11px;margin-bottom:1px;}
+.chat-pin-info span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#b6c2c9;font-size:12px;}
+.chat-unread-sep{align-self:stretch;text-align:center;margin:8px 0 4px;font-size:11px;color:#00a884;position:relative;}
+.chat-unread-sep:before{content:"";position:absolute;top:50%;right:0;left:0;height:1px;background:rgba(0,168,132,.35);}
+.chat-unread-sep span{position:relative;background:#0b141a;padding:2px 10px;border-radius:8px;border:1px solid rgba(0,168,132,.35);}
+.chat-text a{color:#53bdeb;text-decoration:underline;word-break:break-all;}
+.chat-edited{font-size:10px;color:#8696a0;margin-right:4px;}
+.chat-fwd-tag{font-size:10.5px;color:#8696a0;margin-bottom:2px;}
+.chat-file{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.25);border-radius:10px;padding:8px 10px;margin-bottom:4px;text-decoration:none;color:#e9edef;max-width:250px;}
+.chat-file-ico{font-size:24px;flex:0 0 auto;}
+.chat-file-info{flex:1;min-width:0;}
+.chat-file-name{display:block;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.chat-file-meta{display:block;font-size:10.5px;color:#8696a0;margin-top:2px;}
+.chat-file-dl{flex:0 0 auto;font-size:16px;}
+.chat-call-btn.open{display:inline-flex;align-items:center;justify-content:center;}
+.chat-typing{display:none;padding:3px 14px;font-size:11.5px;color:#00a884;background:#0b141a;}
+.chat-typing.on{display:block;}
+.dz-fwd-ov{display:none;position:fixed;inset:0;z-index:9940;background:rgba(0,0,0,.78);align-items:center;justify-content:center;padding:18px;}
+.dz-fwd-ov.open{display:flex;}
+.dz-fwd-box{width:100%;max-width:380px;max-height:82vh;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;color:var(--ink);}
+.dz-fwd-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
+.dz-fwd-item{display:flex;align-items:center;gap:10px;width:100%;border:none;background:transparent;color:var(--ink);font-family:inherit;padding:9px 8px;border-radius:10px;cursor:pointer;text-align:right;font-size:13.5px;}
+.dz-fwd-item:hover,.dz-fwd-item:focus{background:rgba(0,0,0,.06);}
+.dz-call-ov{display:none;position:fixed;inset:0;z-index:9950;background:rgba(0,0,0,.85);align-items:center;justify-content:center;padding:18px;}
+.dz-call-ov.open{display:flex;}
+.dz-call-box{width:100%;max-width:360px;background:#111b21;border:1px solid var(--line);border-radius:20px;padding:20px;text-align:center;color:#e9edef;position:relative;overflow:hidden;}
+.dz-call-av{width:82px;height:82px;border-radius:50%;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:800;color:#0b141a;}
+.dz-call-name{font-size:17px;font-weight:700;}
+.dz-call-status{font-size:12.5px;color:#8696a0;margin:4px 0 16px;min-height:18px;}
+.dz-call-row{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;}
+.dz-call-btn{width:56px;height:56px;border-radius:50%;border:none;font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#fff;background:#2a3942;}
+.dz-call-btn.end{background:#e53935;}
+.dz-call-btn.accept{background:#00a884;}
+.dz-call-btn.off{background:#5c6b73;color:#c7d1d6;}
+.dz-call-videos{display:none;gap:8px;margin-bottom:10px;}
+.dz-call-videos.on{display:flex;flex-direction:column;}
+.dz-call-video{width:100%;max-height:46vh;background:#000;border-radius:12px;object-fit:cover;}
+.dz-call-local{position:absolute;top:10px;left:10px;width:90px;height:120px;background:#000;border-radius:10px;object-fit:cover;display:none;border:1px solid rgba(255,255,255,.2);z-index:2;}
+.dz-call-local.on{display:block;}
 @media (max-width:420px){ .chat-ico-btn{width:34px;height:34px;flex:0 0 34px;font-size:17px;} #chatSendBtn{width:40px;height:40px;flex:0 0 40px;} #chatInput{padding:8px 12px;} }
 </style>
 </head>
@@ -1947,6 +1993,8 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
             <div class="chat-head-title" id="chatHeadTitle">شات الفريق</div>
             <div class="chat-head-sub" id="chatHeadSub">رسايل بين فريق العيادة</div>
           </div>
+          <button type="button" class="chat-people-btn chat-call-btn" id="chatCallBtn" aria-label="مكالمة صوتية" title="مكالمة صوتية">📞</button>
+          <button type="button" class="chat-people-btn chat-call-btn" id="chatVideoBtn" aria-label="مكالمة فيديو" title="مكالمة فيديو">🎥</button>
           <button type="button" class="chat-people-btn" id="chatPrivBtn" aria-label="إخفاء نص الرسايل في الإشعارات" title="إخفاء نص الرسايل في الإشعارات">👁</button>
           <button type="button" class="chat-people-btn" id="chatPushBtn" aria-label="إشعارات والتطبيق مقفول" title="إشعارات والتطبيق مقفول">🔕</button>
           <button type="button" class="chat-people-btn" id="chatPeopleBtn" aria-label="اختيار المحادثة">👥 المحادثات</button>
@@ -1954,6 +2002,10 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
         <div class="chat-search-row">
           <input type="text" id="chatSearch" placeholder="ابحث في الرسايل…" autocomplete="off">
           <button type="button" class="chat-search-clear" id="chatSearchClear" aria-label="مسح البحث">✕</button>
+        </div>
+        <div class="chat-pin-bar" id="chatPinBar">
+          <button type="button" class="chat-pin-info" id="chatPinInfo" title="الذهاب للرسالة المثبتة"><b>📌 رسالة مثبتة</b><span id="chatPinText"></span></button>
+          <button type="button" class="chat-reply-cancel" id="chatPinClear" aria-label="فك التثبيت" title="فك التثبيت">✕</button>
         </div>
         <div class="chat-people" id="chatPeople">
           <div class="chat-people-title">اختار تحكي مع مين</div>
@@ -1968,7 +2020,11 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
           <div class="chat-people-sep">أو اكلم حد معين لوحده</div>
           <div id="chatPeopleList"></div>
         </div>
-        <div id="chatList"></div>
+        <div class="chat-list-wrap">
+          <div id="chatList"></div>
+          <button type="button" class="chat-jump-btn" id="chatJumpBtn">⬇ آخر الرسائل</button>
+        </div>
+        <div class="chat-typing" id="chatTyping"></div>
         <div id="chatErr" class="stat-sub" style="display:none;color:var(--rose);margin:8px 12px;"></div>
         <div class="chat-emoji-row" id="chatEmoji"></div>
         <div class="chat-reply-bar" id="chatReplyBar">
@@ -1985,6 +2041,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
           <div class="chat-img-menu" id="chatImgMenu" role="menu" aria-label="اختيار مصدر الصورة">
             <button type="button" id="chatImgCam" role="menuitem">📷 التصوير بالكاميرا</button>
             <button type="button" id="chatImgGal" role="menuitem">🖼 من المعرض</button>
+            <button type="button" id="chatFilePick" role="menuitem">📎 ملف أو مستند</button>
           </div>
           <button type="button" class="chat-ico-btn" id="chatImgBtn" aria-label="إرسال صورة" title="إرسال صورة" aria-haspopup="true" aria-expanded="false">📷</button>
           <button type="button" class="chat-ico-btn" id="chatEmojiBtn" aria-label="إيموجي">😊</button>
@@ -1994,6 +2051,13 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
         </div>
         <input type="file" id="chatImgFile" accept="image/*" style="display:none">
         <input type="file" id="chatCamFile" accept="image/*" capture="environment" style="display:none">
+        <input type="file" id="chatAnyFile" style="display:none">
+      </div>
+    </div>
+    <div class="dz-fwd-ov" id="chatFwdModal" role="dialog" aria-modal="true" aria-label="تحويل الرسالة">
+      <div class="dz-fwd-box">
+        <div class="dz-fwd-head"><b>↪ حوّل الرسالة لـ</b><button type="button" class="dz-quick-close" id="chatFwdClose">✕</button></div>
+        <div id="chatFwdList"></div>
       </div>
     </div>
   </div>
@@ -2040,6 +2104,23 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
     <p>أخصائي مكافحة العدوى وإدارة المستشفيات</p>
   </div>
 
+</div>
+
+<div class="dz-call-ov" id="dzCallOv" role="dialog" aria-modal="true" aria-label="مكالمة">
+  <div class="dz-call-box">
+    <video class="dz-call-local" id="dzCallLocal" autoplay playsinline muted></video>
+    <div class="dz-call-videos" id="dzCallVideos"><video class="dz-call-video" id="dzCallRemoteVideo" autoplay playsinline></video></div>
+    <div class="dz-call-av" id="dzCallAv">?</div>
+    <div class="dz-call-name" id="dzCallName">—</div>
+    <div class="dz-call-status" id="dzCallStatus"></div>
+    <audio id="dzCallRemoteAudio" autoplay></audio>
+    <div class="dz-call-row">
+      <button type="button" class="dz-call-btn accept" id="dzCallAccept" style="display:none" aria-label="رد" title="رد">📞</button>
+      <button type="button" class="dz-call-btn" id="dzCallMute" aria-label="كتم الميكروفون" title="كتم الميكروفون">🎙</button>
+      <button type="button" class="dz-call-btn" id="dzCallCam" aria-label="إيقاف الكاميرا" title="إيقاف الكاميرا">🎥</button>
+      <button type="button" class="dz-call-btn end" id="dzCallEnd" aria-label="إنهاء المكالمة" title="إنهاء المكالمة">📵</button>
+    </div>
+  </div>
 </div>
 
 <!-- APP LOCK -->
@@ -11720,7 +11801,7 @@ window.__firestoreClinicId = '';
     if(!dzPresenceActive()) return;
     try{
       const uid = currentUser.uid || currentUser.id;
-      await clinicRef().collection('presence').doc(uid).set({ uid, name: currentUser.name || '', role: currentUser.role || '', ts: Date.now(), at: new Date().toISOString() });
+      await clinicRef().collection('presence').doc(uid).set(Object.assign({ uid, name: currentUser.name || '', role: currentUser.role || '', ts: Date.now(), at: new Date().toISOString() }, dzTypingSnapshot()));
     }catch(e){ /* ممكن القواعد لسه ما اتحدثتش */ }
   }
   function renderPresenceBar(){
@@ -11742,6 +11823,7 @@ window.__firestoreClinicId = '';
         dzOnlineUsers = dzPresenceAll.filter(u=> u.ts && (now - Number(u.ts) < 130000));
         renderPresenceBar();
         try{ renderChatPeople(); }catch(e){}
+        try{ renderChatTyping(); }catch(e){}
       }, err=>{ console.warn('presence', err); });
     }catch(e){ console.warn('presence start', e); }
   }
@@ -11749,8 +11831,13 @@ window.__firestoreClinicId = '';
     if(dzPresenceTimer){ clearInterval(dzPresenceTimer); dzPresenceTimer = null; }
     if(dzPresenceUnsub){ try{ dzPresenceUnsub(); }catch(e){} dzPresenceUnsub = null; }
     if(dzPresenceActive()){
-      try{ const uid = currentUser.uid || currentUser.id; clinicRef().collection('presence').doc(uid).delete().catch(()=>{}); }catch(e){}
+      try{
+        const uid = currentUser.uid || currentUser.id;
+        clinicRef().collection('presence').doc(uid).set({ uid, name: currentUser.name || '', role: currentUser.role || '', ts: 0, lastSeen: Date.now(), at: new Date().toISOString() }).catch(()=>{});
+      }catch(e){}
     }
+    dzTyping = null;
+    if(dzTypingWriteTimer){ clearTimeout(dzTypingWriteTimer); dzTypingWriteTimer = null; }
     dzOnlineUsers = [];
     dzPresenceAll = [];
     renderPresenceBar();
@@ -11799,6 +11886,73 @@ window.__firestoreClinicId = '';
   let dzChatUnsub = null;
   let dzChatBound = false;
   let chatMigrated = {};
+  let chatEditId = null, chatFwdMsg = null, chatUnreadAnchor = null;
+  let dzTyping = null, dzTypingWriteTimer = null;
+  function dzTypingSnapshot(){
+    if(dzTyping && dzTyping.to && (Date.now() - dzTyping.ts) < 5500) return { typingTo: dzTyping.to, typingTs: dzTyping.ts };
+    return {};
+  }
+  function dzTypingPing(){
+    if(!dzPresenceActive() || !currentUser) return;
+    dzTyping = { to: chatDm ? chatDm.uid : 'team', ts: Date.now() };
+    if(dzTypingWriteTimer) return;
+    dzTypingWriteTimer = setTimeout(()=>{ dzTypingWriteTimer = null; if(dzTyping && (Date.now() - dzTyping.ts) < 5500) dzPresenceBeat(); }, 1200);
+  }
+  function dzTypingStop(){
+    if(!dzTyping) return;
+    dzTyping = null;
+    if(dzTypingWriteTimer){ clearTimeout(dzTypingWriteTimer); dzTypingWriteTimer = null; }
+    dzPresenceBeat();
+  }
+  function renderChatTyping(){
+    const el = document.getElementById('chatTyping');
+    if(!el) return;
+    clearTimeout(renderChatTyping._t);
+    if(!currentUser || !chatCanUse() || activeViewName() !== 'chat'){ el.classList.remove('on'); el.textContent = ''; return; }
+    const me = chatMeUid(), target = chatDm ? chatDm.uid : 'team', now = Date.now();
+    const names = (dzPresenceAll || []).filter(u=> u && u.uid && u.uid !== me && u.typingTo === target && u.typingTs && (now - Number(u.typingTs) < 5500)).map(u=> u.name || '—');
+    if(!names.length){ el.classList.remove('on'); el.textContent = ''; return; }
+    el.textContent = '✎ ' + names.slice(0, 2).join(' و ') + (names.length > 2 ? ' وغيرهم' : '') + ' بيكتب' + (names.length > 1 ? 'وا' : '') + ' الآن…';
+    el.classList.add('on');
+    renderChatTyping._t = setTimeout(()=>{ try{ renderChatTyping(); }catch(e){} }, 2000);
+  }
+  function dzFmtLastSeen(ts){
+    ts = Number(ts) || 0;
+    if(!ts) return '';
+    const d = new Date(ts), now = new Date();
+    const hm = String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+    const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((day(now) - day(d)) / 86400000);
+    if(diff === 0) return 'آخر ظهور اليوم ' + hm;
+    if(diff === 1) return 'آخر ظهور أمس ' + hm;
+    try{ return 'آخر ظهور ' + d.toLocaleDateString('ar-EG', { day:'numeric', month:'short' }); }catch(e){ return 'آخر ظهور ' + hm; }
+  }
+  function chatLinkify(t){
+    const esc = escapeHtml(String(t || ''));
+    return esc.replace(/(https?:\/\/[^\s<]+|www\.[^\s<]+)/g, u=>{
+      let href = u;
+      if(href.indexOf('http') !== 0) href = 'https://' + href;
+      return '<a href="' + href + '" target="_blank" rel="noopener noreferrer">' + u + '</a>';
+    });
+  }
+  function chatFileIcon(f){
+    const ty = String((f && f.type) || ''), nm = String((f && f.name) || '').toLowerCase();
+    const ext = (nm.split('.').pop() || '');
+    if(ty.indexOf('image/') === 0) return '🖼';
+    if(ty === 'application/pdf' || ext === 'pdf') return '📄';
+    if(/sheet|excel|csv/.test(ty) || /^(xlsx?|csv)$/.test(ext)) return '📊';
+    if(/word|document/.test(ty) || /^(docx?|rtf)$/.test(ext)) return '📝';
+    if(/zip|rar|compressed/.test(ty) || /^(zip|rar|7z)$/.test(ext)) return '🗜';
+    if(ty.indexOf('audio/') === 0 || /^(mp3|wav|m4a|ogg)$/.test(ext)) return '🎵';
+    if(ty.indexOf('video/') === 0 || /^(mp4|mov|mkv)$/.test(ext)) return '🎬';
+    return '📎';
+  }
+  function chatFmtSize(n){
+    n = Number(n) || 0;
+    if(n < 1024) return n + ' بايت';
+    if(n < 1048576) return (n / 1024).toFixed(0) + ' ك.ب';
+    return (n / 1048576).toFixed(1) + ' م.ب';
+  }
   function chatMeUid(){ return currentUser ? (currentUser.uid || currentUser.id) : ''; }
   function chatIsDm(m){ return !!(m && m.to); }
   // مجموعة الرسالة: chat للفريق و dm للخاصة
@@ -11821,8 +11975,15 @@ window.__firestoreClinicId = '';
     return Number(v) || 0;
   }
   function chatSeenAt(){ return chatSeenAtFor(null); }
-  function chatMarkSeen(){
-    try{ localStorage.setItem(chatSeenKeyFor(chatDm), String(Date.now())); }catch(e){}
+  function chatMarkSeen(fromOpen){
+    try{
+      if(fromOpen){
+        const seen = chatSeenAtFor(chatDm), me = chatMeUid();
+        const un = chatVisibleMsgs().filter(m=> m && m.uid !== me && (Number(m.ts) || 0) > seen);
+        chatUnreadAnchor = un.length ? Math.min.apply(null, un.map(m=> Number(m.ts) || 0)) : null;
+      }
+      localStorage.setItem(chatSeenKeyFor(chatDm), String(Date.now()));
+    }catch(e){}
     renderChatBadge(); renderChatPeople();
     try{ chatMarkReads(); }catch(e){}
   }
@@ -11918,11 +12079,14 @@ window.__firestoreClinicId = '';
       const n = chatUnreadDm(p.uid);
       const active = !!(chatDm && chatDm.uid === p.uid);
       const roleTxt = (ROLE_LABEL[p.role] || '');
+      const pres = (dzPresenceAll || []).find(u=> u && u.uid === p.uid);
+      const seenTxt = (!p.online && pres && pres.lastSeen) ? dzFmtLastSeen(pres.lastSeen) : '';
+      const subTxt = p.online ? (roleTxt ? (roleTxt + ' · متصل دلوقتي') : 'متصل دلوقتي') : (roleTxt + (seenTxt ? ((roleTxt ? ' · ' : '') + seenTxt) : ''));
       return `<button type="button" class="chat-person ${active ? 'active' : ''}" data-uid="${escapeHtml(p.uid)}">
         <span class="chat-person-av" style="background:${chatColorFor(p.name)}">${escapeHtml(String(p.name).trim().charAt(0) || '?')}</span>
         <span class="chat-person-info">
           <span class="chat-person-name">${escapeHtml(p.name)}${p.online ? '<span class="chat-online-dot" title="متصل دلوقتي"></span>' : ''}</span>
-          <span class="chat-person-role">${escapeHtml(roleTxt)}${p.online ? ((roleTxt ? ' · ' : '') + 'متصل دلوقتي') : ''}</span>
+          <span class="chat-person-role">${escapeHtml(subTxt)}</span>
         </span>
         ${n ? `<span class="chat-person-unread">${n > 99 ? '99+' : n}</span>` : ''}
       </button>`;
@@ -11936,28 +12100,37 @@ window.__firestoreClinicId = '';
     if(p) p.classList.toggle('open', chatPeopleOpen);
     if(chatPeopleOpen){ renderChatPeople(); if(p){ try{ p.scrollTop = 0; }catch(e){} } }
   }
+  function chatScrollToUnread(){
+    const box = document.getElementById('chatList');
+    if(!box) return;
+    const div = box.querySelector('.chat-unread-sep');
+    if(div){ try{ div.scrollIntoView({ block:'center' }); }catch(e){} }
+    else box.scrollTop = box.scrollHeight;
+  }
   function chatOpenTeam(){
     chatDm = null;
+    chatUnreadAnchor = null;
     try{ chatClearReply(); }catch(e){}
     chatClosePeople();
+    chatMarkSeen(true);
     renderChat();
-    chatMarkSeen();
-    const box = document.getElementById('chatList'); if(box) box.scrollTop = box.scrollHeight;
+    chatScrollToUnread();
   }
   function chatOpenDm(uid){
     const p = chatPeopleList().find(x=> x.uid === uid);
     if(!p) return;
     chatDm = { uid: p.uid, name: p.name, role: p.role };
+    chatUnreadAnchor = null;
     try{ chatClearReply(); }catch(e){}
     chatClosePeople();
+    chatMarkSeen(true);
     renderChat();
-    chatMarkSeen();
-    const box = document.getElementById('chatList'); if(box) box.scrollTop = box.scrollHeight;
+    chatScrollToUnread();
     const inp = document.getElementById('chatInput'); if(inp) inp.focus();
   }
   function chatApplyPendingDm(){
     const p = dzPendingDm; dzPendingDm = null;
-    if(p && !chatDm) chatDm = { uid: p.uid, name: p.name || '—', role: '' };
+    if(p && !chatDm){ chatDm = { uid: p.uid, name: p.name || '—', role: '' }; chatUnreadAnchor = null; try{ chatMarkSeen(true); }catch(e){} }
   }
   const CHAT_COLORS = ['#e57373','#f06292','#ba68c8','#9575cd','#7986cb','#64b5f6','#4fc3f7','#4dd0e1','#4db6ac','#81c784','#dce775','#ffd54f','#ffb74d','#ff8a65'];
   function chatColorFor(name){
@@ -11981,12 +12154,94 @@ window.__firestoreClinicId = '';
   function renderReplyBar(){
     const bar = document.getElementById('chatReplyBar');
     if(!bar) return;
-    if(!chatReplyTo){ bar.classList.remove('open'); return; }
     const nm = document.getElementById('chatReplyName');
     const tx = document.getElementById('chatReplyText');
+    if(chatEditId){
+      const em = chatMsgs.find(x=> x.id === chatEditId);
+      if(nm) nm.textContent = 'تعديل الرسالة';
+      if(tx) tx.textContent = em ? chatSnippet(em.text || '', 120) : '';
+      bar.classList.add('open');
+      return;
+    }
+    if(!chatReplyTo){ bar.classList.remove('open'); return; }
     if(nm) nm.textContent = 'رد على ' + (chatReplyTo.name || '—');
     if(tx) tx.textContent = chatSnippet(chatReplyTo.text, 120);
     bar.classList.add('open');
+  }
+  function chatStartEdit(id){
+    const m = chatMsgs.find(x=> x.id === id);
+    if(!m || !currentUser || m.uid !== chatMeUid() || !m.text){ return; }
+    chatEditId = id;
+    chatReplyTo = null; chatReactTarget = null;
+    chatCloseEmojiRow();
+    renderReplyBar();
+    const inp = document.getElementById('chatInput');
+    if(inp){ inp.value = m.text; chatAutoGrow(inp); inp.focus(); try{ inp.setSelectionRange(inp.value.length, inp.value.length); }catch(e){} }
+  }
+  async function chatCopy(id){
+    const m = chatMsgs.find(x=> x.id === id);
+    if(!m || !m.text) return;
+    try{
+      if(navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(m.text); toast('تم نسخ الرسالة ✅'); return; }
+    }catch(e){}
+    try{
+      const ta = document.createElement('textarea');
+      ta.value = m.text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand && document.execCommand('copy');
+      document.body.removeChild(ta);
+      toast(ok ? 'تم نسخ الرسالة ✅' : 'تعذر النسخ');
+    }catch(e){ toast('تعذر النسخ'); }
+  }
+  async function chatPinToggle(id){
+    const m = chatMsgs.find(x=> x.id === id);
+    if(!m || !currentUser || !chatCanUse()) return;
+    const on = !(m.pinned && m.pinned.byUid);
+    const old = m.pinned;
+    if(on) m.pinned = { by: currentUser.name || '', byUid: chatMeUid(), ts: Date.now() };
+    else delete m.pinned;
+    renderChat();
+    try{
+      await clinicRef().collection(chatColFor(m)).doc(id).set({ pinned: on ? m.pinned : null }, { merge: true });
+      toast(on ? 'اتثبتت الرسالة 📌' : 'اتفك تثبيت الرسالة');
+    }catch(e){
+      console.warn('pin', e);
+      if(old) m.pinned = old; else delete m.pinned;
+      renderChat();
+      toast('التثبيت ما اتحفظش — راجع النت أو قواعد الأمان');
+    }
+  }
+  function chatForwardClose(){ chatFwdMsg = null; const box = document.getElementById('chatFwdModal'); if(box) box.classList.remove('open'); }
+  function chatForwardOpen(id){
+    const m = chatMsgs.find(x=> x.id === id);
+    if(!m || !chatCanUse()) return;
+    if(!m.text && !m.img && !m.audio && !(m.file && m.file.url)){ toast('مفيش حاجة تتحوّل'); return; }
+    chatFwdMsg = m;
+    const box = document.getElementById('chatFwdModal');
+    const listEl = document.getElementById('chatFwdList');
+    if(!box || !listEl) return;
+    const people = chatPeopleList();
+    listEl.innerHTML = `<button type="button" class="dz-fwd-item" data-uid=""><span class="chat-person-av" style="background:#00a884;color:#fff">👥</span><span>شات الفريق</span></button>` +
+      people.map(p=>`<button type="button" class="dz-fwd-item" data-uid="${escapeHtml(p.uid)}"><span class="chat-person-av" style="background:${chatColorFor(p.name)}">${escapeHtml(String(p.name).trim().charAt(0) || '?')}</span><span>${escapeHtml(p.name)}</span></button>`).join('');
+    listEl.querySelectorAll('.dz-fwd-item').forEach(b=> b.addEventListener('click', ()=> chatForwardTo(b.dataset.uid || null)));
+    box.classList.add('open');
+  }
+  async function chatForwardTo(toUid){
+    const m = chatFwdMsg;
+    if(!m || !currentUser){ chatForwardClose(); return; }
+    const uid = chatMeUid();
+    const target = toUid ? chatPeopleList().find(p=> p.uid === toUid) : null;
+    const rec = { id: genId(), uid, name: currentUser.name || '', role: currentUser.role || '', text: String(m.text || '').slice(0, 1000), ts: Date.now(), at: new Date().toISOString(), fwd: '1' };
+    if(target){ rec.to = target.uid; rec.toName = target.name || ''; rec.members = [uid, target.uid]; }
+    if(m.img) rec.img = m.img;
+    if(m.audio){ rec.audio = m.audio; rec.audioDur = Number(m.audioDur) || 0; if(m.audioMime) rec.audioMime = m.audioMime; }
+    if(m.file && m.file.url) rec.file = m.file;
+    chatForwardClose();
+    try{
+      await clinicRef().collection(target ? 'dm' : 'chat').doc(rec.id).set(rec);
+      toast(target ? ('اتحوّلت لـ ' + (target.name || '—')) : 'اتحوّلت لشات الفريق');
+      try{ dzPushChat(rec); }catch(e){}
+    }catch(e){ console.warn('fwd', e); toast('التحويل ما اتبعتش — راجع النت أو قواعد الأمان'); }
   }
   function chatCloseEmojiRow(){
     const row = document.getElementById('chatEmoji');
@@ -12005,6 +12260,7 @@ window.__firestoreClinicId = '';
   }
   function chatClearReply(){
     chatReplyTo = null;
+    chatEditId = null;
     chatReactTarget = null;
     chatCloseEmojiRow();
     renderReplyBar();
@@ -12048,6 +12304,22 @@ window.__firestoreClinicId = '';
     try{ await clinicRef().collection(chatColFor(m)).doc(id).set({ reactions: cur }, { merge: true }); }
     catch(e){ console.error('chat react', e); toast('الريأكشن ما اتسجلش — راجع النت أو قواعد الأمان'); }
   }
+  function chatPinnedMsg(){
+    const list = chatVisibleMsgs().filter(m=> m && m.pinned && typeof m.pinned === 'object' && m.pinned.byUid && m.pinned.ts);
+    if(!list.length) return null;
+    return list.reduce((a,b)=> (Number(b.pinned.ts) || 0) > (Number(a.pinned.ts) || 0) ? b : a);
+  }
+  function renderChatPin(){
+    const bar = document.getElementById('chatPinBar');
+    if(!bar) return;
+    const pin = chatPinnedMsg();
+    bar.classList.toggle('open', !!pin);
+    if(!pin) return;
+    const info = document.getElementById('chatPinInfo');
+    const txt = document.getElementById('chatPinText');
+    if(txt) txt.textContent = chatSnippet(pin.text || (pin.file ? ('📎 ' + (pin.file.name || 'ملف')) : pin.img ? '📷 صورة' : pin.audio ? '🎙 رسالة صوتية' : '—'), 120);
+    if(info) info.dataset.id = pin.id;
+  }
   function renderChat(){
     const box = document.getElementById('chatList');
     if(!box) return;
@@ -12063,36 +12335,46 @@ window.__firestoreClinicId = '';
     const sub = document.getElementById('chatHeadSub');
     const av = document.getElementById('chatHeadAv');
     const back = document.getElementById('chatBackBtn');
+    const callA = document.getElementById('chatCallBtn');
+    const callV = document.getElementById('chatVideoBtn');
     if(title) title.textContent = dm ? (dm.name || '—') : 'شات الفريق';
     if(av){
       if(dm){ av.style.display = 'flex'; av.style.background = chatColorFor(dm.name || dm.uid); av.textContent = String(dm.name || '?').trim().charAt(0) || '?'; }
       else { av.style.display = 'none'; av.textContent = ''; }
     }
     if(back) back.classList.toggle('open', !!dm);
+    if(callA) callA.classList.toggle('open', !!dm);
+    if(callV) callV.classList.toggle('open', !!dm);
     if(sub){
       if(dm){
+        const pres = (dzPresenceAll || []).find(u=> u && u.uid === dm.uid);
         const online = (dzOnlineUsers || []).some(u=> u && u.uid === dm.uid);
-        sub.textContent = 'رسالة خاصة' + (online ? ' · متصل دلوقتي' : '') + (list.length ? (' · ' + list.length + ' رسالة') : '');
+        const seenTxt = (!online && pres && pres.lastSeen) ? (' · ' + dzFmtLastSeen(pres.lastSeen)) : '';
+        sub.textContent = 'رسالة خاصة' + (online ? ' · متصل دلوقتي' : seenTxt) + (list.length ? (' · ' + list.length + ' رسالة') : '');
       } else {
         sub.textContent = list.length ? (list.length + ' رسالة · رسايل بين فريق العيادة') : 'مفيش رسائل لسه';
       }
     }
+    renderChatPin();
     renderChatPeople();
     renderChatBadge();
+    try{ renderChatTyping(); }catch(e){}
     if(!list.length){
       box.innerHTML = sq
         ? '<div class="empty-note">مفيش نتايج للبحث ده</div>'
         : (dm
           ? `<div class="empty-note">مفيش رسايل بينك وبين ${escapeHtml(dm.name || '—')} لسه — اكتب أول رسالة</div>`
           : '<div class="empty-note">مفيش رسايل لسه — اكتب أول رسالة لفريق العيادة</div>');
+      const jb0 = document.getElementById('chatJumpBtn'); if(jb0) jb0.classList.remove('on');
       return;
     }
     const nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 90;
-    let html = '', lastDay = '', prev = null;
+    let html = '', lastDay = '', prev = null, unreadShown = false;
     list.forEach(m=>{
       const ts = Number(m.ts) || Date.parse(m.at) || Date.now();
       const day = chatDayLabel(ts);
       if(day !== lastDay){ html += `<div class="chat-day">${escapeHtml(day)}</div>`; lastDay = day; prev = null; }
+      if(chatUnreadAnchor && !sq && !unreadShown && ts >= chatUnreadAnchor){ html += '<div class="chat-unread-sep"><span>رسايل غير مقروءة</span></div>'; unreadShown = true; }
       const mine = m.uid === uid;
       const canDel = mine || (isMgr && !chatIsDm(m));
       const cont = !!(prev && prev.uid === m.uid && (ts - prev.ts) < 180000);
@@ -12108,22 +12390,29 @@ window.__firestoreClinicId = '';
         return `<button type="button" class="chat-react-chip ${uids.includes(uid) ? 'me' : ''}" data-id="${escapeHtml(m.id)}" data-emoji="${escapeHtml(e)}" title="اضغط لو عايز تشيل أو تضيف الريأكشن">${escapeHtml(e)}${uids.length > 1 ? ('<span>' + uids.length + '</span>') : ''}</button>`;
       }).join('')}</div>` : '';
       const rt = (m.replyTo && m.replyTo.text) ? `<button type="button" class="chat-quote" data-goto="${escapeHtml(m.replyTo.id || '')}" title="اضغط للرجوع للرسالة الأصلية"><b style="color:${chatColorFor(m.replyTo.name || '')}">${escapeHtml(m.replyTo.name || '—')}</b><span>${escapeHtml(chatSnippet(m.replyTo.text, 160))}</span></button>` : '';
-      const mediaHtml = (m.img || m.audio) ? `<div class="chat-media">${m.img ? `<img class="chat-img" src="${escapeHtml(m.img)}" alt="صورة" data-mid="${escapeHtml(m.id)}">` : ''}${m.audio ? `<audio class="chat-audio" controls preload="metadata" src="${escapeHtml(m.audio)}"></audio>${m.audioDur ? `<span class="chat-audio-dur">🎙 ${chatFmtDur(m.audioDur)}</span>` : ''}` : ''}</div>` : '';
+      const fileHtml = (m.file && m.file.url) ? `<a class="chat-file" href="${escapeHtml(m.file.url)}" target="_blank" rel="noopener" download="${escapeHtml(m.file.name || 'file')}"><span class="chat-file-ico">${chatFileIcon(m.file)}</span><span class="chat-file-info"><span class="chat-file-name">${escapeHtml(m.file.name || 'ملف')}</span><span class="chat-file-meta">${escapeHtml(chatFmtSize(m.file.size || 0))}${m.file.type ? (' · ' + escapeHtml(String(m.file.type).split('/').pop())) : ''}</span></span><span class="chat-file-dl">⬇</span></a>` : '';
+      const mediaHtml = (m.img || m.audio || fileHtml) ? `<div class="chat-media">${m.img ? `<img class="chat-img" src="${escapeHtml(m.img)}" alt="صورة" data-mid="${escapeHtml(m.id)}">` : ''}${fileHtml}${m.audio ? `<audio class="chat-audio" controls preload="metadata" src="${escapeHtml(m.audio)}"></audio>${m.audioDur ? `<span class="chat-audio-dur">🎙 ${chatFmtDur(m.audioDur)}</span>` : ''}` : ''}</div>` : '';
       const readByOther = (m.readBy && typeof m.readBy === 'object') ? Object.keys(m.readBy).filter(k=> k && k !== m.uid) : [];
       const tickHtml = mine ? (readByOther.length ? '<span class="chat-tick read" title="اتقرت">✓✓</span>' : '<span class="chat-tick" title="اتبعتت">✓</span>') : '';
+      const pinned = !!(m.pinned && m.pinned.byUid);
       html += `<div class="chat-row ${mine ? 'mine' : ''} ${cont ? 'cont' : ''}" data-id="${escapeHtml(m.id)}">
         ${mine ? '' : `<div class="chat-av" style="background:${col}">${escapeHtml(String(nm).trim().charAt(0) || '?')}</div>`}
         <div class="chat-bubble ${emojis.length ? 'has-reacts' : ''}">
           ${(!mine && !cont) ? `<div class="chat-sender" style="color:${col}">${escapeHtml(nm)}${roleTxt}</div>` : ''}
           ${rt}
+          ${m.fwd ? '<div class="chat-fwd-tag">↪ محوّلة</div>' : ''}
           ${mediaHtml}
-          ${m.text ? `<div class="chat-text">${escapeHtml(m.text || '')}</div>` : ''}
+          ${m.text ? `<div class="chat-text">${chatLinkify(m.text || '')}</div>` : ''}
           ${rhtml}
-          <span class="chat-foot">${escapeHtml(hhmm)}${tickHtml}</span>
+          <span class="chat-foot">${pinned ? '<span title="رسالة مثبتة">📌</span>' : ''}${m.editedAt ? '<span class="chat-edited">معدّلة</span>' : ''}${escapeHtml(hhmm)}${tickHtml}</span>
           <span class="chat-acts">
+            ${m.text ? `<button type="button" class="chat-act copy" data-id="${escapeHtml(m.id)}" aria-label="نسخ" title="نسخ">⧉</button>` : ''}
             <button type="button" class="chat-act react" data-id="${escapeHtml(m.id)}" aria-label="ريأكشن" title="ريأكشن">😊</button>
             <button type="button" class="chat-act reply" data-id="${escapeHtml(m.id)}" aria-label="رد" title="رد">↩</button>
-            ${canDel ? `<button type="button" class="chat-act del chat-del" data-id="${escapeHtml(m.id)}" aria-label="مسح الرسالة" title="مسح">✕</button>` : ''}
+            <button type="button" class="chat-act fwd" data-id="${escapeHtml(m.id)}" aria-label="تحويل" title="تحويل">⤴</button>
+            <button type="button" class="chat-act pin" data-id="${escapeHtml(m.id)}" aria-label="${pinned ? 'فك التثبيت' : 'تثبيت'}" title="${pinned ? 'فك التثبيت' : 'تثبيت'}">📌</button>
+            ${(mine && m.text) ? `<button type="button" class="chat-act edit" data-id="${escapeHtml(m.id)}" aria-label="تعديل" title="تعديل">✎</button>` : ''}
+            ${canDel ? `<button type="button" class="chat-act del chat-del" data-id="${escapeHtml(m.id)}" aria-label="مسح الرسالة" title="مسح للجميع">✕</button>` : ''}
           </span>
         </div>
       </div>`;
@@ -12133,6 +12422,10 @@ window.__firestoreClinicId = '';
     box.querySelectorAll('.chat-del').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatDelete(b.dataset.id); }));
     box.querySelectorAll('.chat-act.react').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatPickReact(b.dataset.id); }));
     box.querySelectorAll('.chat-act.reply').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatSetReply(b.dataset.id); }));
+    box.querySelectorAll('.chat-act.edit').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatStartEdit(b.dataset.id); }));
+    box.querySelectorAll('.chat-act.fwd').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatForwardOpen(b.dataset.id); }));
+    box.querySelectorAll('.chat-act.pin').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatPinToggle(b.dataset.id); }));
+    box.querySelectorAll('.chat-act.copy').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatCopy(b.dataset.id); }));
     box.querySelectorAll('.chat-react-chip').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatReact(b.dataset.id, b.dataset.emoji); }));
     box.querySelectorAll('.chat-quote').forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); chatScrollToMsg(b.dataset.goto); }));
     box.querySelectorAll('.chat-img').forEach(im=> im.addEventListener('click', (e)=>{
@@ -12145,6 +12438,8 @@ window.__firestoreClinicId = '';
       chatReact(r.dataset.id, '❤️');
     }));
     if(nearBottom) box.scrollTop = box.scrollHeight;
+    const jb = document.getElementById('chatJumpBtn');
+    if(jb) jb.classList.toggle('on', (box.scrollHeight - box.scrollTop - box.clientHeight) > 260);
   }
   function dzStartChat(){
     dzStopChat();
@@ -12213,12 +12508,16 @@ window.__firestoreClinicId = '';
       }
       dzChatUnsub = ()=>{ unsubs.forEach(u=>{ try{ u(); }catch(e){} }); };
     }catch(e){ console.warn('chat start', e); }
+    try{ dzStartCallListen(); }catch(e){}
   }
   function dzStopChat(){
     if(dzChatUnsub){ try{ dzChatUnsub(); }catch(e){} dzChatUnsub = null; }
+    try{ dzStopCallListen(); }catch(e){}
+    try{ if(dzCall) dzCallEnd('', 'ended'); }catch(e){}
     chatMsgs = [];
     chatMigrated = {};
     chatDm = null;
+    chatUnreadAnchor = null;
     try{ chatClosePeople(); }catch(e){}
     try{ chatClearReply(); }catch(e){}
     try{ renderChat(); renderChatBadge(); }catch(e){}
@@ -12228,22 +12527,38 @@ window.__firestoreClinicId = '';
     if(!inp || !currentUser) return;
     const text = (inp.value || '').trim();
     const ex = (extra && typeof extra === 'object') ? extra : {};
-    if(!text && !ex.img && !ex.audio) return;
+    if(!text && !ex.img && !ex.audio && !ex.file) return;
     if(!chatCanUse()){ toast('الشات مش متاح لدورك'); return; }
     const blk = govWriteBlocked('chat'); if(blk){ toast(blk); return; }
     const uid = currentUser.uid || currentUser.id;
+    // وضع التعديل: تحديث نص رسالة أنا صاحبها
+    if(chatEditId && !ex.img && !ex.audio && !ex.file){
+      const em = chatMsgs.find(x=> x.id === chatEditId);
+      chatEditId = null;
+      if(!em){ try{ renderReplyBar(); }catch(e){} return; }
+      if(!text){ toast('اكتب نص الرسالة'); try{ renderReplyBar(); }catch(e){} return; }
+      const nt = text.slice(0, 1000), oldText = em.text || '', hadEdited = em.editedAt || 0;
+      em.text = nt; em.editedAt = Date.now();
+      inp.value = ''; inp.style.height = '';
+      try{ await clinicRef().collection(chatColFor(em)).doc(em.id).set({ text: nt, editedAt: em.editedAt }, { merge: true }); renderReplyBar(); }
+      catch(e){ em.text = oldText; if(hadEdited) em.editedAt = hadEdited; else delete em.editedAt; inp.value = text; renderReplyBar(); toast('التعديل ما اتحفظش — راجع النت أو قواعد الأمان'); }
+      try{ renderChat(); }catch(e){}
+      try{ dzTypingStop(); }catch(e){}
+      return;
+    }
     const id = genId();
     const rt = chatReplyTo;
     const target = chatDm;
     const rec = { id, uid, name: currentUser.name || '', role: currentUser.role || '', text: text.slice(0, 1000), ts: Date.now(), at: new Date().toISOString() };
     if(ex.img) rec.img = ex.img;
     if(ex.audio){ rec.audio = ex.audio; rec.audioDur = Number(ex.audioDur) || 0; if(ex.audioMime) rec.audioMime = String(ex.audioMime).slice(0, 60); }
+    if(ex.file && ex.file.url){ rec.file = { name: String(ex.file.name || 'ملف').slice(0, 120), url: String(ex.file.url).slice(0, 600), type: String(ex.file.type || 'application/octet-stream').slice(0, 100), size: Number(ex.file.size) || 0 }; }
     if(target){ rec.to = target.uid; rec.toName = target.name || ''; rec.members = [uid, target.uid]; }
     if(rt) rec.replyTo = { id: rt.id, name: rt.name, text: chatSnippet(rt.text, 200) };
     inp.value = '';
     inp.style.height = '';
     const col = target ? 'dm' : 'chat';
-    try{ await clinicRef().collection(col).doc(id).set(rec); if(rt) chatClearReply(); try{ dzPushChat(rec); }catch(e){} }
+    try{ await clinicRef().collection(col).doc(id).set(rec); if(rt) chatClearReply(); try{ dzTypingStop(); }catch(e){} try{ dzPushChat(rec); }catch(e){} }
     catch(e){ console.error('chat send', e); inp.value = text; toast('الرسالة ما اتبعتتش — راجع النت أو قواعد الأمان'); }
   }
   function chatFmtDur(s){ s = Math.max(0, Math.round(Number(s) || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
@@ -12350,12 +12665,31 @@ window.__firestoreClinicId = '';
       toast(e && e.name === 'NotAllowedError' ? 'لازم تسمح بالميكروفون' : 'تعذر الوصول للميكروفون');
     });
   }
+  async function chatFileUpload(file){
+    if(!file) return;
+    const max = 8 * 1024 * 1024;
+    if(file.size > max){ toast('الملف كبير — أقصى حجم 8 ميجا'); return; }
+    const base = dzPushWorkerBase();
+    if(!base){ toast('إرسال الملفات محتاج سيرفر الإشعارات — شوف docs/push-worker-setup.md'); return; }
+    const name = String(file.name || 'file').slice(0, 120);
+    toast('جاري رفع الملف…');
+    try{
+      const dataUrl = await chatBlobToDataUrl(file);
+      const data = String(dataUrl).split(',')[1] || '';
+      if(!data) throw new Error('empty');
+      const res = await fetch(base + '/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name, type: file.type || 'application/octet-stream', data: data }) });
+      const j = await res.json().catch(()=> null);
+      if(!res.ok || !j || !j.ok || !j.url) throw new Error((j && j.error) || ('http ' + res.status));
+      await chatSend({ file: { name: j.name || name, url: j.url, type: j.type || file.type || 'application/octet-stream', size: Number(j.size) || file.size || 0 } });
+      toast('تم إرسال الملف ✅');
+    }catch(e){ console.warn('file upload', e); toast('الملف ما اترفعش — جرّب تاني أو ملف أصغر'); }
+  }
   async function chatDelete(id){
     const m = chatMsgs.find(x=> x.id === id);
     if(!m || !currentUser) return;
     const uid = currentUser.uid || currentUser.id;
     if(m.uid !== uid && (chatIsDm(m) || currentUser.role !== 'manager')){ toast('تقدر تمسح رسايلك بس'); return; }
-    if(!confirm('مسح الرسالة دي؟')) return;
+    if(!confirm('مسح الرسالة دي للجميع؟')) return;
     try{ await clinicRef().collection(chatColFor(m)).doc(id).delete(); }
     catch(e){ toast('تعذر مسح الرسالة'); }
   }
@@ -12376,7 +12710,7 @@ window.__firestoreClinicId = '';
       inp.addEventListener('keydown', e=>{
         if(e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); chatSend(); }
       });
-      inp.addEventListener('input', ()=> chatAutoGrow(inp));
+      inp.addEventListener('input', ()=>{ chatAutoGrow(inp); try{ if((inp.value || '').trim()) dzTypingPing(); else dzTypingStop(); }catch(e){} });
     }
     if(emojiRow && !emojiRow.dataset.ready){
       emojiRow.dataset.ready = '1';
@@ -12402,7 +12736,7 @@ window.__firestoreClinicId = '';
       });
     }
     const replyCancel = document.getElementById('chatReplyCancel');
-    if(replyCancel) replyCancel.addEventListener('click', ()=>{ chatClearReply(); const i2 = document.getElementById('chatInput'); if(i2) i2.focus(); });
+    if(replyCancel) replyCancel.addEventListener('click', ()=>{ const wasEdit = !!chatEditId; chatClearReply(); const i2 = document.getElementById('chatInput'); if(i2){ if(wasEdit){ i2.value = ''; chatAutoGrow(i2); } i2.focus(); } });
     const sInp = document.getElementById('chatSearch');
     const sClr = document.getElementById('chatSearchClear');
     if(sInp) sInp.addEventListener('input', ()=>{ if(sClr) sClr.classList.toggle('on', !!sInp.value); renderChat(); });
@@ -12453,10 +12787,344 @@ window.__firestoreClinicId = '';
     if(backBtn) backBtn.addEventListener('click', ()=> chatOpenTeam());
     const teamRow = document.getElementById('chatTeamRow');
     if(teamRow) teamRow.addEventListener('click', ()=> chatOpenTeam());
+    const jumpBtn = document.getElementById('chatJumpBtn');
+    const listBox = document.getElementById('chatList');
+    if(listBox && jumpBtn){
+      listBox.addEventListener('scroll', ()=>{ jumpBtn.classList.toggle('on', (listBox.scrollHeight - listBox.scrollTop - listBox.clientHeight) > 260); });
+      jumpBtn.addEventListener('click', ()=>{ try{ listBox.scrollTo({ top: listBox.scrollHeight, behavior:'smooth' }); }catch(e){ listBox.scrollTop = listBox.scrollHeight; } });
+    }
+    const pinInfo = document.getElementById('chatPinInfo');
+    if(pinInfo) pinInfo.addEventListener('click', ()=>{ const p = chatPinnedMsg(); if(p) chatScrollToMsg(p.id); });
+    const pinClear = document.getElementById('chatPinClear');
+    if(pinClear) pinClear.addEventListener('click', ()=>{ const p = chatPinnedMsg(); if(p) chatPinToggle(p.id); });
+    const fwdClose = document.getElementById('chatFwdClose');
+    if(fwdClose) fwdClose.addEventListener('click', chatForwardClose);
+    const fwdModal = document.getElementById('chatFwdModal');
+    if(fwdModal) fwdModal.addEventListener('click', e=>{ if(e.target === fwdModal) chatForwardClose(); });
+    const filePick = document.getElementById('chatFilePick');
+    const anyFile = document.getElementById('chatAnyFile');
+    if(filePick && anyFile && imgMenu) filePick.addEventListener('click', ()=>{ chatImgMenuToggle(false); anyFile.click(); });
+    if(anyFile) anyFile.addEventListener('change', ()=>{ const f = anyFile.files && anyFile.files[0]; anyFile.value = ''; if(f) chatFileUpload(f); });
+    const callBtn = document.getElementById('chatCallBtn');
+    if(callBtn) callBtn.addEventListener('click', ()=> dzCallStart('audio'));
+    const videoBtn = document.getElementById('chatVideoBtn');
+    if(videoBtn) videoBtn.addEventListener('click', ()=> dzCallStart('video'));
+    const cAcc = document.getElementById('dzCallAccept');
+    if(cAcc) cAcc.addEventListener('click', ()=> dzCallAccept());
+    const cEnd = document.getElementById('dzCallEnd');
+    if(cEnd) cEnd.addEventListener('click', ()=>{ if(dzCall) dzCallEnd('تم إنهاء المكالمة', 'ended'); else dzCallDecline(); });
+    const cMute = document.getElementById('dzCallMute');
+    if(cMute) cMute.addEventListener('click', ()=> dzCallToggleMute());
+    const cCam = document.getElementById('dzCallCam');
+    if(cCam) cCam.addEventListener('click', ()=> dzCallToggleCam());
     document.addEventListener('visibilitychange', ()=>{
       if(document.visibilityState === 'visible' && currentUser && activeViewName() === 'chat') chatMarkSeen();
       if(document.visibilityState === 'visible' && currentUser){ try{ dzSyncTomorrowPlan(); }catch(e){} try{ dzCloudBackupAuto(); }catch(e){} }
     });
+  }
+  // ---------- مكالمات صوتية/فيديو (WebRTC) — الإشارات في مجموعة calls ----------
+  let dzCall = null;
+  let dzCallIncoming = null;
+  let dzCallIncomingUnsub = null;
+  let dzRingTimer = null, dzRingCtx = null;
+  const DZ_CALL_ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
+  function dzCallSetStatus(t){ const el = document.getElementById('dzCallStatus'); if(el) el.textContent = t || ''; }
+  function dzCallAvSet(name){
+    const av = document.getElementById('dzCallAv');
+    if(av){ av.style.background = chatColorFor(name || '—'); av.textContent = String(name || '?').trim().charAt(0) || '?'; }
+    const n = document.getElementById('dzCallName'); if(n) n.textContent = name || '—';
+  }
+  function dzCallShow(name, mode, kind){
+    const ov = document.getElementById('dzCallOv'); if(!ov) return;
+    dzCallAvSet(name);
+    ov.classList.add('open');
+    const acc = document.getElementById('dzCallAccept'); if(acc) acc.style.display = mode === 'incoming' ? 'flex' : 'none';
+    const mute = document.getElementById('dzCallMute'); if(mute) mute.style.display = mode === 'incoming' ? 'none' : 'flex';
+    const cam = document.getElementById('dzCallCam'); if(cam) cam.style.display = (mode === 'incoming' || kind !== 'video') ? 'none' : 'flex';
+    const end = document.getElementById('dzCallEnd'); if(end) end.style.display = 'flex';
+    const vids = document.getElementById('dzCallVideos'); if(vids) vids.classList.remove('on');
+    const loc = document.getElementById('dzCallLocal'); if(loc) loc.classList.remove('on');
+    dzCallSetStatus(mode === 'incoming' ? ((kind === 'video' ? 'مكالمة فيديو واردة' : 'مكالمة صوتية واردة') + '…') : 'جاري الاتصال…');
+  }
+  function dzCallHide(){
+    const ov = document.getElementById('dzCallOv'); if(ov) ov.classList.remove('open');
+    try{
+      const ra = document.getElementById('dzCallRemoteAudio'); if(ra){ if(ra.pause) ra.pause(); ra.srcObject = null; }
+      const rv = document.getElementById('dzCallRemoteVideo'); if(rv) rv.srcObject = null;
+      const lv = document.getElementById('dzCallLocal'); if(lv){ lv.srcObject = null; lv.classList.remove('on'); }
+      const vids = document.getElementById('dzCallVideos'); if(vids) vids.classList.remove('on');
+    }catch(e){}
+    dzCallSetStatus('');
+  }
+  function dzRingStart(){
+    dzRingStop();
+    try{
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if(AC){
+        dzRingCtx = new AC();
+        try{ if(dzRingCtx.state === 'suspended' && dzRingCtx.resume) dzRingCtx.resume().catch(()=>{}); }catch(e){}
+        const beep = ()=>{
+          try{
+            if(!dzRingCtx) return;
+            const o = dzRingCtx.createOscillator(), g = dzRingCtx.createGain();
+            o.type = 'sine'; o.frequency.value = 880; g.gain.value = 0.12;
+            o.connect(g); g.connect(dzRingCtx.destination); o.start(); o.stop(dzRingCtx.currentTime + 0.35);
+          }catch(e){}
+        };
+        beep();
+        dzRingTimer = setInterval(beep, 1500);
+      }
+      try{ if(navigator.vibrate) navigator.vibrate([300, 150, 300]); }catch(e){}
+    }catch(e){}
+  }
+  function dzRingStop(){
+    if(dzRingTimer){ clearInterval(dzRingTimer); dzRingTimer = null; }
+    try{ if(navigator.vibrate) navigator.vibrate(0); }catch(e){}
+    try{ if(dzRingCtx && dzRingCtx.close) dzRingCtx.close(); }catch(e){}
+    dzRingCtx = null;
+  }
+  function dzCallPrepareMedia(st){
+    const pc = st.pc;
+    pc.ontrack = e=>{
+      try{
+        const remote = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
+        if(st.kind === 'video' && e.track && e.track.kind === 'video'){
+          const rv = document.getElementById('dzCallRemoteVideo');
+          if(rv){ rv.srcObject = remote; const vids = document.getElementById('dzCallVideos'); if(vids) vids.classList.add('on'); const p = rv.play && rv.play(); if(p && p.catch) p.catch(()=>{}); }
+        }
+        const ra = document.getElementById('dzCallRemoteAudio');
+        if(ra){ ra.srcObject = remote; const p = ra.play && ra.play(); if(p && p.catch) p.catch(()=>{}); }
+      }catch(err){ console.warn('call track', err); }
+    };
+    if(st.kind === 'video'){
+      const lv = document.getElementById('dzCallLocal');
+      if(lv){ lv.srcObject = st.localStream; lv.muted = true; lv.classList.add('on'); const p = lv.play && lv.play(); if(p && p.catch) p.catch(()=>{}); }
+    }
+  }
+  function dzCallPushIce(st){
+    if(!st) return;
+    try{
+      const key = st.role === 'caller' ? 'callerIce' : 'calleeIce';
+      clinicRef().collection('calls').doc(st.callId).set({ [key]: st.iceBuf[key] }, { merge: true }).catch(()=>{});
+    }catch(e){}
+  }
+  async function dzCallAddIce(st, arr, key){
+    if(!st || !Array.isArray(arr) || !st.pc || !st.pc.remoteDescription) return;
+    if(!st.iceDone) st.iceDone = { callerIce: 0, calleeIce: 0 };
+    for(let i = st.iceDone[key] || 0; i < arr.length; i++){
+      try{ await st.pc.addIceCandidate(arr[i]); }catch(e){ console.warn('ice add', e); }
+      st.iceDone[key] = i + 1;
+    }
+  }
+  function dzCallSetConnected(st){
+    if(!st) return;
+    const acc = document.getElementById('dzCallAccept'); if(acc) acc.style.display = 'none';
+    if(st.startedAt) return;
+    st.startedAt = Date.now();
+    if(st.ringTimer){ clearTimeout(st.ringTimer); st.ringTimer = null; }
+    dzCallSetStatus(st.muted ? 'متصل · الميكروفون مكتوم' : 'متصل');
+    st.timer = setInterval(()=>{
+      if(!dzCall || dzCall !== st){ clearInterval(st.timer); return; }
+      if(st.muted) return;
+      dzCallSetStatus('متصل · ' + chatFmtDur(Math.round((Date.now() - st.startedAt) / 1000)));
+    }, 1000);
+  }
+  function dzStartCallListen(){
+    dzStopCallListen();
+    if(!currentUser || currentUser.supervisorView || currentUser.role === 'lab') return;
+    if(!chatCanUse()) return;
+    const me = chatMeUid();
+    try{
+      dzCallIncomingUnsub = clinicRef().collection('calls').where('to', '==', me).where('status', '==', 'ringing').onSnapshot(snap=>{
+        const now = Date.now();
+        let inv = null;
+        snap.docs.forEach(d=>{
+          const c = Object.assign({ id: d.id }, d.data());
+          if(!inv && c && c.from && c.from !== me && c.offer && (now - Number(c.createdAt || 0)) < 45000) inv = c;
+        });
+        if(inv){
+          if(!dzCall && !dzCallIncoming){ dzCallIncoming = inv; dzShowIncoming(inv); }
+        } else if(!dzCall && dzCallIncoming){
+          dzHideIncoming();
+        }
+      }, err=>{ console.warn('calls listen', err); });
+    }catch(e){ console.warn('start call listen', e); }
+  }
+  function dzStopCallListen(){
+    if(dzCallIncomingUnsub){ try{ dzCallIncomingUnsub(); }catch(e){} dzCallIncomingUnsub = null; }
+    dzRingStop();
+    dzCallIncoming = null;
+  }
+  function dzShowIncoming(c){
+    if(!c || !c.id) return;
+    dzCallShow(c.fromName || '—', 'incoming', c.kind === 'video' ? 'video' : 'audio');
+    dzRingStart();
+  }
+  function dzHideIncoming(){
+    dzRingStop();
+    dzCallIncoming = null;
+    if(!dzCall) dzCallHide();
+  }
+  async function dzCallPush(fromUid, fromName, toUid, kind){
+    try{
+      if(!dzPushWorkerBase() || !toUid) return;
+      const subs = await dzPushRecipients(fromUid || chatMeUid(), toUid);
+      if(!subs.length) return;
+      const hide = dzPushHideText();
+      const url = './?open=chat&dm=' + encodeURIComponent(fromUid || chatMeUid()) + '&dmName=' + encodeURIComponent(fromName || '');
+      const kTxt = kind === 'video' ? 'فيديو' : 'صوتية';
+      await dzPushSend({ title: hide ? '📞 Dental Zone — مكالمة واردة' : ('📞 مكالمة ' + kTxt + ' من ' + (fromName || '—')), body: hide ? 'افتح التطبيق عشان ترد' : 'اضغط للرد على المكالمة', tag: 'dz-call', url: url, call: true, subs: subs });
+    }catch(e){ console.warn('call push', e); }
+  }
+  async function dzCallStart(kind){
+    kind = kind === 'video' ? 'video' : 'audio';
+    if(!chatDm){ toast('المكالمات للرسايل الخاصة بس'); return; }
+    if(dzCall || dzCallIncoming){ toast('فيه مكالمة شغالة'); return; }
+    if(!chatCanUse()){ toast('الشات مش متاح لدورك'); return; }
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof RTCPeerConnection === 'undefined'){ toast('المتصفح ده مش بيدعم المكالمات'); return; }
+    const peer = chatDm;
+    let st = null;
+    try{
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === 'video' ? { facingMode: 'user' } : false });
+      const pc = new RTCPeerConnection({ iceServers: DZ_CALL_ICE });
+      const callId = genId();
+      st = { pc: pc, localStream: stream, callId: callId, kind: kind, peer: peer, role: 'caller', muted: false, camOff: false, startedAt: 0, timer: null, ringTimer: null, unsub: null, iceBuf: { callerIce: [], calleeIce: [] }, iceDone: { callerIce: 0, calleeIce: 0 } };
+      dzCall = st;
+      stream.getTracks().forEach(t=> pc.addTrack(t, stream));
+      dzCallPrepareMedia(st);
+      pc.onicecandidate = e=>{
+        if(!e || !e.candidate || !dzCall || dzCall.callId !== callId) return;
+        const cd = e.candidate.toJSON ? e.candidate.toJSON() : e.candidate;
+        st.iceBuf.callerIce.push(cd);
+        dzCallPushIce(st);
+      };
+      pc.onconnectionstatechange = ()=>{
+        if(!dzCall || dzCall.callId !== callId) return;
+        if(pc.connectionState === 'connected') dzCallSetConnected(dzCall);
+        else if(pc.connectionState === 'failed') dzCallEnd('تعذر الاتصال بالمكالمة', 'ended');
+      };
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      dzCallShow(peer.name || '—', 'caller', kind);
+      await clinicRef().collection('calls').doc(callId).set({
+        id: callId, from: chatMeUid(), fromName: currentUser.name || '', to: peer.uid, toName: peer.name || '',
+        members: [chatMeUid(), peer.uid], kind: kind, status: 'ringing', offer: { type: offer.type, sdp: offer.sdp }, createdAt: Date.now()
+      });
+      dzCallPush(chatMeUid(), currentUser.name || '', peer.uid, kind);
+      st.unsub = clinicRef().collection('calls').doc(callId).onSnapshot(async snap=>{
+        if(!dzCall || dzCall.callId !== callId) return;
+        if(!snap.exists){ dzCallEnd('انتهت المكالمة', 'ended'); return; }
+        const c = Object.assign({ id: snap.id }, snap.data());
+        if(c.status === 'declined'){ dzCallEnd((c.toName || 'الطرف التاني') + ' رفض المكالمة', 'ended'); return; }
+        if(c.status === 'ended' || c.status === 'missed'){ dzCallEnd(c.status === 'missed' ? 'محدش رد على المكالمة' : 'انتهت المكالمة', 'ended'); return; }
+        try{
+          if(c.answer && pc.signalingState === 'have-local-offer'){ await pc.setRemoteDescription(c.answer); }
+        }catch(e){ console.warn('setRemote', e); }
+        dzCallAddIce(st, c.calleeIce || [], 'calleeIce');
+        if(c.status === 'accepted') dzCallSetConnected(st);
+      }, err=>{ console.warn('call doc', err); });
+      st.ringTimer = setTimeout(()=>{
+        if(dzCall && dzCall.callId === callId && !st.startedAt) dzCallEnd('محدش رد على المكالمة', 'missed');
+      }, 45000);
+    }catch(e){
+      console.warn('call start', e);
+      if(st && dzCall === st) dzCallEnd('', 'ended');
+      else { try{ if(st && st.localStream) st.localStream.getTracks().forEach(t=> t.stop()); }catch(err){} try{ if(st && st.pc) st.pc.close(); }catch(err){} }
+      dzRingStop(); dzCallHide();
+      toast(e && e.name === 'NotAllowedError' ? ('لازم تسمح بالميكروفون' + (kind === 'video' ? ' والكاميرا' : '')) : 'تعذر بدء المكالمة');
+    }
+  }
+  async function dzCallAccept(){
+    const inc = dzCallIncoming;
+    if(!inc || dzCall) return;
+    dzRingStop();
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof RTCPeerConnection === 'undefined'){ toast('المتصفح ده مش بيدعم المكالمات'); return; }
+    let st = null;
+    try{
+      const kind = inc.kind === 'video' ? 'video' : 'audio';
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === 'video' ? { facingMode: 'user' } : false });
+      const callId = inc.id;
+      const pc = new RTCPeerConnection({ iceServers: DZ_CALL_ICE });
+      st = { pc: pc, localStream: stream, callId: callId, kind: kind, peer: { uid: inc.from, name: inc.fromName || '—' }, role: 'callee', muted: false, camOff: false, startedAt: 0, timer: null, ringTimer: null, unsub: null, iceBuf: { callerIce: [], calleeIce: [] }, iceDone: { callerIce: 0, calleeIce: 0 } };
+      dzCall = st; dzCallIncoming = null;
+      stream.getTracks().forEach(t=> pc.addTrack(t, stream));
+      dzCallPrepareMedia(st);
+      pc.onicecandidate = e=>{
+        if(!e || !e.candidate || !dzCall || dzCall.callId !== callId) return;
+        const cd = e.candidate.toJSON ? e.candidate.toJSON() : e.candidate;
+        st.iceBuf.calleeIce.push(cd);
+        dzCallPushIce(st);
+      };
+      pc.onconnectionstatechange = ()=>{
+        if(!dzCall || dzCall.callId !== callId) return;
+        if(pc.connectionState === 'connected') dzCallSetConnected(dzCall);
+        else if(pc.connectionState === 'failed') dzCallEnd('تعذر الاتصال بالمكالمة', 'ended');
+      };
+      dzCallShow(inc.fromName || '—', 'active', kind);
+      await pc.setRemoteDescription(inc.offer);
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await clinicRef().collection('calls').doc(callId).set({ answer: { type: answer.type, sdp: answer.sdp }, status: 'accepted' }, { merge: true });
+      await dzCallAddIce(st, inc.callerIce || [], 'callerIce');
+      st.unsub = clinicRef().collection('calls').doc(callId).onSnapshot(snap=>{
+        if(!dzCall || dzCall.callId !== callId) return;
+        if(!snap.exists){ dzCallEnd('انتهت المكالمة', 'ended'); return; }
+        const c = Object.assign({ id: snap.id }, snap.data());
+        if(c.status === 'ended' || c.status === 'missed' || c.status === 'declined'){ dzCallEnd('انتهت المكالمة', 'ended'); return; }
+        dzCallAddIce(st, c.callerIce || [], 'callerIce');
+        if(c.status === 'accepted' && pc.connectionState === 'connected') dzCallSetConnected(st);
+      }, err=>{ console.warn('call doc', err); });
+      setTimeout(()=>{ try{ if(dzCall === st && !st.startedAt && pc.connectionState === 'connected') dzCallSetConnected(st); }catch(e){} }, 1500);
+    }catch(e){
+      console.warn('call accept', e);
+      if(st && dzCall === st) dzCallEnd('تعذر الرد على المكالمة', 'ended');
+      else { try{ if(st && st.localStream) st.localStream.getTracks().forEach(t=> t.stop()); }catch(err){} try{ if(st && st.pc) st.pc.close(); }catch(err){} dzCallHide(); }
+      try{ await clinicRef().collection('calls').doc(inc.id).set({ status: 'declined' }, { merge: true }); }catch(err){}
+      toast(e && e.name === 'NotAllowedError' ? ('لازم تسمح بالميكروفون' + (inc.kind === 'video' ? ' والكاميرا' : '')) : 'تعذر الرد على المكالمة');
+    }
+  }
+  async function dzCallDecline(){
+    const inc = dzCallIncoming;
+    dzRingStop();
+    dzCallIncoming = null;
+    dzCallHide();
+    if(inc && inc.id){
+      try{ await clinicRef().collection('calls').doc(inc.id).set({ status: 'declined', endedAt: Date.now(), endedBy: chatMeUid() }, { merge: true }); }catch(e){}
+    }
+  }
+  function dzCallEnd(msg, status){
+    const st = dzCall;
+    dzCall = null;
+    dzRingStop();
+    if(!st){ if(!dzCallIncoming) dzCallHide(); if(msg) toast(msg); return; }
+    if(st.timer){ clearInterval(st.timer); st.timer = null; }
+    if(st.ringTimer){ clearTimeout(st.ringTimer); st.ringTimer = null; }
+    if(st.unsub){ try{ st.unsub(); }catch(e){} }
+    try{ st.localStream.getTracks().forEach(t=> t.stop()); }catch(e){}
+    try{ if(st.pc){ st.pc.onicecandidate = null; st.pc.ontrack = null; st.pc.close(); } }catch(e){}
+    dzCallHide();
+    if(st.callId && status){
+      try{ clinicRef().collection('calls').doc(st.callId).set({ status: status, endedAt: Date.now(), endedBy: chatMeUid() }, { merge: true }).catch(()=>{}); }catch(e){}
+    }
+    if(msg) toast(msg);
+  }
+  function dzCallToggleMute(){
+    const st = dzCall; if(!st) return;
+    st.muted = !st.muted;
+    try{ st.localStream.getAudioTracks().forEach(t=>{ t.enabled = !st.muted; }); }catch(e){}
+    const b = document.getElementById('dzCallMute');
+    if(b){ b.classList.toggle('off', st.muted); b.textContent = st.muted ? '🔇' : '🎙'; }
+    if(st.muted) dzCallSetStatus('الميكروفون مكتوم');
+    else dzCallSetStatus(st.startedAt ? ('متصل · ' + chatFmtDur(Math.round((Date.now() - st.startedAt) / 1000))) : 'جاري الاتصال…');
+  }
+  function dzCallToggleCam(){
+    const st = dzCall; if(!st || st.kind !== 'video') return;
+    st.camOff = !st.camOff;
+    try{ st.localStream.getVideoTracks().forEach(t=>{ t.enabled = !st.camOff; }); }catch(e){}
+    const b = document.getElementById('dzCallCam');
+    if(b){ b.classList.toggle('off', st.camOff); b.textContent = st.camOff ? '🚫' : '🎥'; }
+    const lv = document.getElementById('dzCallLocal');
+    if(lv) lv.classList.toggle('on', !st.camOff);
   }
   function dzCollabAfterPerms(){
     if(!currentUser) return;
@@ -12660,6 +13328,7 @@ window.__firestoreClinicId = '';
     if(payload.reply && typeof payload.reply === 'object'){
       msg.reply = { col: payload.reply.col === 'dm' ? 'dm' : 'chat', to: String(payload.reply.to || '').slice(0, 80), toName: String(payload.reply.toName || '').slice(0, 80) };
     }
+    if(payload.call) msg.call = true;
     let okAny = false;
     await Promise.all(payload.subs.map(s=>{
       try{
@@ -12679,7 +13348,7 @@ window.__firestoreClinicId = '';
       const hide = dzPushHideText();
       const url = target ? ('./?open=chat&dm=' + encodeURIComponent(rec.uid || '') + '&dmName=' + encodeURIComponent(nm)) : './?open=chat';
       const tag = target ? ('dz-dm-' + (rec.uid || '')) : 'dz-team';
-      const bodyTxt = chatSnippet(rec.text || (rec.img ? '📷 صورة' : rec.audio ? '🎙 رسالة صوتية' : ''), 140);
+      const bodyTxt = chatSnippet(rec.text || (rec.img ? '📷 صورة' : rec.audio ? '🎙 رسالة صوتية' : (rec.file && rec.file.name ? ('📎 ' + rec.file.name) : '')), 140);
       const payload = hide
         ? { title: target ? '💬 Dental Zone — رسالة خاصة' : '💬 Dental Zone — رسالة جديدة', body: 'افتح التطبيق عشان تقرا الرسالة', tag: tag, url: url }
         : (target

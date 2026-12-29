@@ -26,10 +26,12 @@
      POST /plan     → حفظ خطة تذكير مستقبلي: { key, when, subs, title, body, tag, url }
      POST /plan مع { key, cancel:true } → إلغاء الخطة
      POST /ocr      → قراءة صورة إيصال بالذكاء الاصطناعي: { image: dataURL }
+     POST /upload   → رفع ملف للشات: { name, type, data(base64) } → { ok, url }
+     GET  /file/<id> → تنزيل الملف المرفوع (الكود العشوائي هو الإذن)
    ============================================================ */
 
 /* رقم إصدار كود الـ Worker — زيده مع أي تعديل جديد على الكود */
-const WORKER_VERSION = '20261229-2';
+const WORKER_VERSION = '20261229-3';
 const te = new TextEncoder();
 
 function json(data, status, headers) {
@@ -347,6 +349,48 @@ export async function geminiOcr(env, img) {
   return { fields: sanitizeOcrFields(fields) };
 }
 
+/* ---------- ملفات الشات (مستندات وصور وأي حاجة) عبر KV ----------
+   حد الملف ~6 ميجا، والرابط فيه كود عشوائي طويل (مش متخمّن) وصلاحيته 60 يوم. */
+const FILE_MIME_ALLOWED = [
+  'application/pdf', 'text/plain', 'text/csv',
+  'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/zip', 'application/x-rar-compressed', 'application/vnd.rar', 'application/octet-stream',
+  'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+  'audio/mpeg', 'audio/mp4', 'audio/webm', 'audio/ogg', 'video/mp4'
+];
+
+function normalizeUpload(body) {
+  if (!body || typeof body !== 'object') return null;
+  let name = String(body.name || 'file').replace(/[\\\r\n\t]/g, ' ').trim().slice(0, 120) || 'file';
+  let type = String(body.type || 'application/octet-stream').toLowerCase().trim();
+  if (FILE_MIME_ALLOWED.indexOf(type) < 0) type = 'application/octet-stream';
+  let data = typeof body.data === 'string' ? body.data : '';
+  const m = data.match(/^data:([^;,]+);base64,/i);
+  if (m) data = data.slice(m[0].length);
+  data = data.replace(/\s+/g, '');
+  if (!data || data.length > 8000000) return null;
+  if (!/^[A-Za-z0-9+/]+=*$/.test(data)) return null;
+  const size = Math.floor((data.length * 3) / 4) - (data.endsWith('==') ? 2 : (data.endsWith('=') ? 1 : 0));
+  return { name: name, type: type, data: data, size: Math.max(0, size) };
+}
+
+function randomFileId() {
+  const b = crypto.getRandomValues(new Uint8Array(12));
+  let s = '';
+  for (let i = 0; i < b.length; i++) s += b[i].toString(16).padStart(2, '0');
+  return s;
+}
+
+function rawBase64ToBytes(s) {
+  s = String(s || '').replace(/\s+/g, '');
+  const raw = atob(s);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
 function corsHeaders(env, origin) {
   let allow = '*';
   if (env && env.ALLOWED_ORIGIN) {
@@ -377,7 +421,29 @@ export default {
 
     if (request.method === 'GET' && url.pathname === '/version') {
       if (!cors) return json({ error: 'origin not allowed' }, 403, {});
-      return json({ ok: true, version: WORKER_VERSION, routes: ['/vapid', '/send', '/plan', '/ocr', '/version'] }, 200, cors);
+      return json({ ok: true, version: WORKER_VERSION, routes: ['/vapid', '/send', '/plan', '/ocr', '/upload', '/file', '/version'] }, 200, cors);
+    }
+
+    /* تنزيل ملف من الشات — الكود العشوائي هو الإذن، عشان كده مش محتاج Origin */
+    if (request.method === 'GET' && url.pathname.indexOf('/file/') === 0) {
+      const id = url.pathname.slice(6).replace(/[^a-f0-9]/g, '');
+      if (!id || !env.DZ_KV) return new Response('not found', { status: 404, headers: { 'Access-Control-Allow-Origin': '*' } });
+      let raw = null;
+      try { raw = await env.DZ_KV.get('file:' + id); } catch (e) { raw = null; }
+      if (!raw) return new Response('not found', { status: 404, headers: { 'Access-Control-Allow-Origin': '*' } });
+      let f = null;
+      try { f = JSON.parse(raw); } catch (e) { f = null; }
+      if (!f || !f.data) return new Response('not found', { status: 404, headers: { 'Access-Control-Allow-Origin': '*' } });
+      let bytes;
+      try { bytes = rawBase64ToBytes(f.data); } catch (e) { return new Response('not found', { status: 404, headers: { 'Access-Control-Allow-Origin': '*' } }); }
+      const headers = {
+        'Content-Type': f.type || 'application/octet-stream',
+        'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(f.name || 'file'),
+        'Cache-Control': 'private, max-age=604800',
+        'X-Content-Type-Options': 'nosniff',
+        'Access-Control-Allow-Origin': '*'
+      };
+      return new Response(bytes, { status: 200, headers: headers });
     }
 
     if (request.method === 'GET' && url.pathname === '/vapid') {
@@ -419,6 +485,20 @@ export default {
       return json({ ok: true, at: plan.when }, 200, cors);
     }
 
+    /* رفع ملف للشات */
+    if (url.pathname === '/upload') {
+      if (!env.DZ_KV) return json({ error: 'kv not configured' }, 500, cors);
+      const f = normalizeUpload(body);
+      if (!f) return json({ error: 'bad file' }, 400, cors);
+      const id = randomFileId();
+      try {
+        await env.DZ_KV.put('file:' + id, JSON.stringify({ name: f.name, type: f.type, size: f.size, data: f.data, ts: Date.now() }), { expirationTtl: 60 * 86400 });
+      } catch (e) {
+        return json({ error: 'kv write failed' }, 500, cors);
+      }
+      return json({ ok: true, id: id, url: url.origin + '/file/' + id, name: f.name, type: f.type, size: f.size }, 200, cors);
+    }
+
     /* قراءة صورة إيصال بالذكاء الاصطناعي (Gemini) */
     if (url.pathname === '/ocr') {
       if (!env.GEMINI_API_KEY) return json({ error: 'ocr not configured' }, 503, cors);
@@ -441,6 +521,7 @@ export default {
 
     const payloadObj = { title: title || 'Dental Zone', body: text, tag: tag, url: link };
     if (reply) payloadObj.reply = reply;
+    if (body && body.call) payloadObj.call = true;
     const payloadText = JSON.stringify(payloadObj);
     const subs = [];
     rawSubs.forEach(function (raw) { const s = normalizeSub(raw); subs.push(s); });
