@@ -7,13 +7,18 @@
 | المسار | الوظيفة |
 | --- | --- |
 | `index.html` | الصفحة (HTML فقط) |
-| `css/` | `base.css` · `responsive.css` · `perf.css` · `ui.css` |
-| `js/app.js` | التطبيق كله (ملف واحد، IIFE) |
+| `css/*.css` | مصادر الستايل (`base` · `responsive` · `perf` · `ui`) |
+| `css/app.min.css` | النسخة المدموجة المصغرة اللي الصفحة بتستخدمها |
+| `js/app.js` | نواة التطبيق (IIFE) |
+| `js/app-realtime.js` | وحدة الحضور والشات والمكالمات والإشعارات (بتتحمّل بعد الدخول) |
+| `js/app-ocr.js` | وحدة قراءة الإيصال وصور الإيصال والعارض (بتتحمّل عند الحاجة) |
+| `js/app.min.js` · `js/app-realtime.min.js` · `js/app-ocr.min.js` | النسخ المصغرة اللي الصفحة بتستخدمها |
 | `js/firebase-setup.js` | تهيئة Firebase والتخزين المحلي |
 | `js/zoom-lock.js` · `install.js` · `sw-register.js` · `gov-bind.js` | سكربتات صغيرة |
 | `sw.js` | Service Worker (كاش أوفلاين + إشعارات Push) |
 | `push-worker/worker.js` | Cloudflare Worker: إشعارات، TURN، OCR، رفع ملفات، خطط تذكير |
 | `tools/check.mjs` | فحص المشروع |
+| `tools/build.mjs` | بناء الملفات المصغرة (محتاج esbuild) |
 | `docs/` | القواعد والملاحظات وسجل التغييرات (`CHANGELOG.md`) |
 
 ## تشغيل محلي
@@ -22,7 +27,18 @@
 python3 -m http.server 3000
 ```
 
-أو أي سيرفر ثابت تاني. التطبيق ملفات ثابتة، مفيش build.
+أو أي سيرفر ثابت تاني. التطبيق ملفات ثابتة.
+
+## بناء النسخ المصغرة
+
+بعد أي تعديل على `css/*.css` أو `js/app.js` أو `js/app-realtime.js` أو `js/app-ocr.js`:
+
+```bash
+npm i esbuild
+node tools/build.mjs
+```
+
+بيكتب `css/app.min.css` و`js/app*.min.js` — ودي الملفات اللي `index.html` و`sw.js` بيستخدموها.
 
 ## فحص قبل أي رفع
 

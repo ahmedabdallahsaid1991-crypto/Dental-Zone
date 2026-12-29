@@ -10,15 +10,12 @@ var CACHE = 'dz-' + VERSION;
 var SHELL = [
   './',
   './index.html',
-  './css/base.css',
-  './css/responsive.css',
-  './css/perf.css',
-  './css/ui.css',
+  './css/app.min.css',
   './js/zoom-lock.js',
   './js/install.js',
   './js/sw-register.js',
   './js/firebase-setup.js',
-  './js/app.js',
+  './js/app.min.js',
   './js/gov-bind.js',
   './site.webmanifest',
   './icon-192.png',
@@ -27,8 +24,7 @@ var SHELL = [
   './apple-touch-icon-180.png',
   './favicon-32.png',
   './favicon-16.png',
-  'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
-  /* exceljs (~1 ميجا) و Chart.js (~200 كيلو) بيتحمّلوا عند أول استخدام ويتكاشوا وقتها — مش لازم يتنزّلوا مع أول فتح للتطبيق */
+  /* xlsx (~900 كيلو) وexceljs (~1 ميجا) وChart.js (~200 كيلو) بيتحمّلوا عند أول استخدام ويتكاشوا وقتها — مش لازم يتنزّلوا مع أول فتح للتطبيق */
   'https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js',
   'https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js',
   'https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js'

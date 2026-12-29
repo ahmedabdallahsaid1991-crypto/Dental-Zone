@@ -26,10 +26,17 @@ const __persistenceReady = (function(){
 })();
 window.__dzPersistence = __persistenceReady;
 const __auth = firebase.auth();
-// تطبيق ثانوي منفصل يُستخدم بس لما المدير يعمل حساب لموظف جديد،
+// تطبيق ثانوي منفصل يُستخدم بس لما المدير يعمل حساب لموظف جديد أو المشرف ينشئ عيادة،
 // عشان إنشاء الحساب الجديد ميسجّلش خروج المدير من حسابه الحالي.
-const __secondaryApp = firebase.initializeApp(firebaseConfig, 'Secondary');
-const __secondaryAuth = __secondaryApp.auth();
+// بيتنشأ وقت الحاجة بس (مش مع أول فتح للتطبيق) لتقليل تحميل Firebase الإضافي.
+let __dzSecondaryAuthRef = null;
+window.__dzSecondaryAuth = function(){
+  if(!__dzSecondaryAuthRef){
+    const app = (firebase.apps || []).find(function(a){ return a.name === 'Secondary'; }) || firebase.initializeApp(firebaseConfig, 'Secondary');
+    __dzSecondaryAuthRef = app.auth();
+  }
+  return __dzSecondaryAuthRef;
+};
 
 /* ------------------------------------------------------------
    Storage shim: يخلي التطبيق (اللي بنى أصلاً على window.storage
