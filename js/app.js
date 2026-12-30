@@ -127,6 +127,8 @@
       if(!tabs.includes('approvals')) tabs.push('approvals');
       if(!tabs.includes('clinics')) tabs.push('clinics');
     }
+    // بوابة المعمل لحساب المعمل بس — مش للمدير ولا باقي الأدوار
+    if(currentUser.role!=='lab'){ const li = tabs.indexOf('labportal'); if(li>=0) tabs.splice(li,1); }
     return tabs;
   }
 
@@ -215,23 +217,23 @@
     return ny + '-' + String(nm).padStart(2,'0');
   }
   function entriesInPeriod(key){
-    if(key==='all') return entries;
+    if(!key || key==='all') return entries;
     if(key.startsWith('year:')){ const y=key.slice(5); return entries.filter(e=>periodKeyForDate(e.date).startsWith(y+'-')); }
     return entries.filter(e => periodKeyForDate(e.date) === key);
   }
   function labWorkInPeriod(key){
     const counted = labsData.work.filter(isCountedWork);
-    if(key==='all') return counted;
+    if(!key || key==='all') return counted;
     if(key.startsWith('year:')){ const y=key.slice(5); return counted.filter(w=>periodKeyForDate(w.date).startsWith(y+'-')); }
     return counted.filter(w => periodKeyForDate(w.date) === key);
   }
   function adjustmentsInPeriod(key){
-    if(key==='all') return adjustments;
+    if(!key || key==='all') return adjustments;
     if(key.startsWith('year:')){ const y=key.slice(5); return adjustments.filter(a=>periodKeyForDate(a.date).startsWith(y+'-')); }
     return adjustments.filter(a => periodKeyForDate(a.date) === key);
   }
   function expensesInPeriod(key){
-    if(key==='all') return expenses;
+    if(!key || key==='all') return expenses;
     if(key.startsWith('year:')){ const y=key.slice(5); return expenses.filter(x=>periodKeyForDate(x.date).startsWith(y+'-')); }
     return expenses.filter(x => periodKeyForDate(x.date) === key);
   }
@@ -624,31 +626,34 @@
       let labDocs = [];
       if(isLab){ const d = await labsCol().doc(currentUser.labId).get(); labDocs = d.exists ? [d] : []; }
       else labDocs = (await labsCol().get()).docs;
-      for(const d of labDocs){
+      // نجيب أعمال/مدفوعات/فواتير/مرفقات كل معمل بالتوازي بدل واحد ورا التاني
+      const perLab = await Promise.all(labDocs.map(async d=>{
         const ld = d.data();
-        const lab = { id:d.id, name:ld.name||'', doctorList: ld.doctorList||[], lastActivityAt: ld.lastActivityAt||'', attachments:[] };
-        (ld.items||[]).forEach(i=>data.items.push({ id:i.id, labId:d.id, name:i.name, price:i.price }));
-        if(isMgr){
-          for(const a of (ld.attachments||[])){
+        const atts = isMgr ? (ld.attachments||[]) : [];
+        const [ws, ps, is, attList] = await Promise.all([
+          d.ref.collection('work').get(),
+          isMgr ? d.ref.collection('payments').get() : Promise.resolve(null),
+          isMgr ? d.ref.collection('invoices').get() : Promise.resolve(null),
+          Promise.all(atts.map(async a=>{
             let dataUrl = attCache[a.id];
             if(!dataUrl){
-              let s = '';
-              for(let i=0;i<(a.parts||1);i++){
-                const pd = await d.ref.collection('files').doc(a.id+'__'+i).get();
-                s += pd.exists ? (pd.data().part||'') : '';
-              }
-              dataUrl = s; attCache[a.id] = s;
+              const parts = await Promise.all(Array.from({ length:(a.parts||1) }, (_,i)=> d.ref.collection('files').doc(a.id+'__'+i).get()));
+              dataUrl = parts.map(pd=> pd.exists ? (pd.data().part||'') : '').join('');
+              attCache[a.id] = dataUrl;
             }
-            lab.attachments.push({ id:a.id, name:a.name, mime:a.mime, size:a.size, uploadedAt:a.uploadedAt, dataUrl });
-          }
-        }
+            return { id:a.id, name:a.name, mime:a.mime, size:a.size, uploadedAt:a.uploadedAt, dataUrl };
+          }))
+        ]);
+        return { d, ld, ws, ps, is, attList };
+      }));
+      for(const { d, ld, ws, ps, is, attList } of perLab){
+        const lab = { id:d.id, name:ld.name||'', doctorList: ld.doctorList||[], lastActivityAt: ld.lastActivityAt||'', attachments: [] };
+        (ld.items||[]).forEach(i=>data.items.push({ id:i.id, labId:d.id, name:i.name, price:i.price }));
+        attList.forEach(a=>lab.attachments.push(a));
         data.labs.push(lab);
-        const ws = await d.ref.collection('work').get();
         ws.docs.forEach(x=>data.work.push(Object.assign({ id:x.id, labId:d.id }, x.data())));
         if(isMgr){
-          const ps = await d.ref.collection('payments').get();
           ps.docs.forEach(x=>data.payments.push(Object.assign({ id:x.id, labId:d.id }, x.data())));
-          const is = await d.ref.collection('invoices').get();
           is.docs.forEach(x=>data.invoices.push(Object.assign({ id:x.id, labId:d.id }, x.data())));
         }
       }
@@ -1198,39 +1203,48 @@
       return;
     }
     if(opts.kv===false){ if(opts.labs!==false) await loadLabsData(); return; }
-    if(!docMode){ try{ const r = await window.storage.get(K.entries, SHARED); entries = r ? JSON.parse(r.value) : []; }catch(e){ entries = []; } }
-    try{
-      const r = await window.storage.get(K.doctors, SHARED);
-      const raw = r ? JSON.parse(r.value) : [];
-      doctors = raw.map(d => {
-        if(typeof d === 'string') return { name: d, splits: defaultSplits() };
-        if(d.splits) return { name: d.name, splits: d.splits };
-        // migrate old flat "pct" commission field
-        const oldPct = Number(d.pct)||0;
-        return { name: d.name, splits: {
-          checkup: { doctor: oldPct, me: 0, hospital: 100-oldPct },
-          crown: { doctor: oldPct, me: 0, hospital: 100-oldPct }
-        }};
-      });
-    }catch(e){ doctors = []; }
-    if(!docMode){ try{ const r = await window.storage.get(K.patients, SHARED); patients = r ? JSON.parse(r.value) : []; }catch(e){ patients = []; } }
-    try{ const r = await window.storage.get(K.settings, SHARED); settings = r ? JSON.parse(r.value) : { me:'' }; }catch(e){ settings = { me:'' }; }
-    if(!servicesInDocs){ try{ const r = await window.storage.get(K.services, SHARED); services = r ? JSON.parse(r.value) : []; }catch(e){ services = []; } }
-    try{ const r = await window.storage.get(K.adjustments, SHARED); adjustments = r ? JSON.parse(r.value) : []; }catch(e){ adjustments = []; }
-    if(!docMode){ try{ const r = await window.storage.get(K.audit, SHARED); auditLog = r ? JSON.parse(r.value) : []; }catch(e){ auditLog = []; } }
-    if(!docMode){ try{ const r = await window.storage.get(K.notifications, SHARED); notifications = r ? JSON.parse(r.value) : []; }catch(e){ notifications = []; } }
-    if(!docMode){ try{ const r = await window.storage.get(K.expenses, SHARED); expenses = r ? JSON.parse(r.value) : []; }catch(e){ expenses = []; } }
-    if(!docMode){ try{ const r = await window.storage.get(K.inventoryItems, SHARED); inventoryItems = r ? JSON.parse(r.value) : []; }catch(e){ inventoryItems = []; } }
-    if(!docMode){ try{ const r = await window.storage.get(K.inventoryTx, SHARED); inventoryTx = r ? JSON.parse(r.value) : []; }catch(e){ inventoryTx = []; } }
-    if(!docMode){ try{ const r = await window.storage.get(K.treatmentPlans, SHARED); treatmentPlans = r ? JSON.parse(r.value) : []; }catch(e){ treatmentPlans = []; } }
-    if(!docMode){ try{ const r = await window.storage.get(K.priceHistory, SHARED); priceHistory = r ? JSON.parse(r.value) : []; }catch(e){ priceHistory = []; } }
-    if(!docMode){ try{ const r = await window.storage.get(K.visits, SHARED); visits = r ? JSON.parse(r.value) : []; }catch(e){ visits = []; } }
-    if(!docMode){ try{ const r = await window.storage.get(K.queue, SHARED); queue = r ? JSON.parse(r.value) : []; }catch(e){ queue = []; } }
-    if(!docMode){ try{ const r = await window.storage.get(K.packages, SHARED); pkgList = r ? JSON.parse(r.value) : []; }catch(e){ pkgList = []; } }
-    if(!docMode){ try{ const r = await window.storage.get(K.instructions, SHARED); instructions = r ? JSON.parse(r.value) : []; }catch(e){ instructions = []; } }
-    if(!docMode){ try{ const r = await window.storage.get(K.approvalReqs, SHARED); approvalReqs = r ? JSON.parse(r.value) : []; }catch(e){ approvalReqs = []; } }
-    if(docMode && !docsAttached) await attachAllDocs();
-    if(opts.labs!==false) await loadLabsData();
+    // نجيب كل مستندات الـ kv المطلوبة بالتوازي بدل واحد ورا التاني (أسرع في الدخول)
+    const want = { doctors:K.doctors, settings:K.settings, adjustments:K.adjustments };
+    if(!servicesInDocs) want.services = K.services;
+    if(!docMode) Object.assign(want, {
+      entries:K.entries, patients:K.patients, audit:K.audit, notifications:K.notifications,
+      expenses:K.expenses, inventoryItems:K.inventoryItems, inventoryTx:K.inventoryTx,
+      treatmentPlans:K.treatmentPlans, priceHistory:K.priceHistory, visits:K.visits,
+      queue:K.queue, packages:K.packages, instructions:K.instructions, approvalReqs:K.approvalReqs
+    });
+    const got = {};
+    const docsP = Promise.all(Object.keys(want).map(async name=>{
+      try{ const r = await window.storage.get(want[name], SHARED); got[name] = r ? JSON.parse(r.value) : null; }
+      catch(e){ got[name] = null; }
+    }));
+    // المعامل والمستندات المنفصلة مش مستنيين الـ kv — نبدأ فيهم بالتوازي
+    const extraP = Promise.all([
+      (docMode && !docsAttached) ? attachAllDocs() : null,
+      (opts.labs!==false) ? loadLabsData() : null
+    ]);
+    await docsP;
+    const arrOf = name => Array.isArray(got[name]) ? got[name] : [];
+    if(!docMode) entries = arrOf('entries');
+    doctors = arrOf('doctors').map(d => {
+      if(typeof d === 'string') return { name: d, splits: defaultSplits() };
+      if(d.splits) return { name: d.name, splits: d.splits };
+      // migrate old flat "pct" commission field
+      const oldPct = Number(d.pct)||0;
+      return { name: d.name, splits: {
+        checkup: { doctor: oldPct, me: 0, hospital: 100-oldPct },
+        crown: { doctor: oldPct, me: 0, hospital: 100-oldPct }
+      }};
+    });
+    settings = (got.settings && typeof got.settings==='object') ? got.settings : { me:'' };
+    if(!servicesInDocs) services = arrOf('services');
+    adjustments = arrOf('adjustments');
+    if(!docMode){
+      patients = arrOf('patients'); auditLog = arrOf('audit'); notifications = arrOf('notifications');
+      expenses = arrOf('expenses'); inventoryItems = arrOf('inventoryItems'); inventoryTx = arrOf('inventoryTx');
+      treatmentPlans = arrOf('treatmentPlans'); priceHistory = arrOf('priceHistory'); visits = arrOf('visits');
+      queue = arrOf('queue'); pkgList = arrOf('packages'); instructions = arrOf('instructions'); approvalReqs = arrOf('approvalReqs');
+    }
+    await extraP;
   }
 
   async function loadAll(){
@@ -6506,11 +6520,13 @@
   async function establishMembership(fbUser){
     detachDocs(); docMode = false; servicesInDocs = false;
     labsSnap = {}; membersSnap = {};
+    // نجيب مستند العضو ومستند العيادة مع بعض (أسرع) — فشل قراءة مستند العيادة بيتجاهل بهدوء
+    const rootP = clinicRef().get().catch(()=>null);
     const me = await readMemberDoc(fbUser.uid);
     if(me){
       // لو الترحيل اتسجّل إنه ما خلصش (محاولة قديمة ناقصة) نكمل بالنظام القديم بدل ما نعرض بيانات ناقصة
       let incomplete = false, docsFlag = false, svcFlag = false;
-      try{ const r = await clinicRef().get(); if(r.exists){ if(r.data().labsMigrated===false) incomplete = true; docsFlag = r.data().docsMigrated===true; svcFlag = r.data().servicesDocs===true; } }catch(e){}
+      try{ const r = await rootP; if(r && r.exists){ if(r.data().labsMigrated===false) incomplete = true; docsFlag = r.data().docsMigrated===true; svcFlag = r.data().servicesDocs===true; } }catch(e){}
       if(!incomplete){ memberMode = true; docMode = docsFlag; servicesInDocs = docsFlag && svcFlag; return me; }
       const legacyUsers = await fetchLegacyUsers();
       const legacyMe = legacyUsers.find(u=>u.uid===fbUser.uid);
@@ -6525,7 +6541,7 @@
     // المشرف العام يقدر يفتح أي عيادة موجودة في وضع المتابعة (قراءة فقط)
     if(isSupEmail(fbUser.email)){
       let root = null;
-      try{ const r = await clinicRef().get(); if(r.exists) root = r.data(); }catch(e){}
+      try{ const r = await rootP; if(r && r.exists) root = r.data(); }catch(e){}
       if(root && root.labsMigrated !== false){
         memberMode = true;
         docMode = root.docsMigrated === true;
@@ -6538,11 +6554,13 @@
   }
 
   async function finishLogin(me, logMsg){
-    try{ await dzLoadRealtime(); }catch(e){ console.error('realtime module', e); }
+    // تحميل وحدة الشات/المكالمات في الخلفية — مش لازم يستنى دخول التطبيق
+    try{ dzLoadRealtime().catch(e=>console.error('realtime module', e)); }catch(e){}
     currentUser = me;
     try{ dzSessionAccept(me); }catch(e){}
     appLockAfterLogin();
-    if(memberMode) users = await fetchUsersFor();
+    // المستخدمون يتحمّلوا بالتوازي مع باقي البيانات
+    const usersP = memberMode ? fetchUsersFor().then(list=>{ users = list; }).catch(()=>{}) : null;
     document.getElementById('authScreen').style.display = 'none';
     document.getElementById('setupScreen').style.display = 'none';
     setAuthScreensInert(false);
@@ -6550,6 +6568,7 @@
     document.getElementById('splashScreen').classList.remove('hide');
     try{ await window.storage.set(PERSONAL_KEY, clinicCode, false); }catch(e){}
     await loadAll();
+    if(usersP) await usersP;
     applyRolePermissions();
     resetInactivityTimer();
     if(!memberMode && me.role==='manager'){
