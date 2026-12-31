@@ -1108,45 +1108,8 @@
   let dzCallListenWarned = false;
   let dzRingTimer = null, dzRingCtx = null;
   const DZ_CALL_ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
-  /* TURN: الـ Worker (dz-push) بيجيب صلاحيات مؤقتة لسيرفر Cloudflare TURN لو المفتاحين متظبطين عليه.
-     من غير TURN المكالمات تشتغل على نفس الشبكة/واي فاي كتير، لكن ممكن تفشل على شبكات موبايل مقفولة. */
-  let dzTurnFetching = null;
-  function dzTurnReadCache(){
-    try{
-      const c = JSON.parse(localStorage.getItem('dz_turn_cache') || 'null');
-      if(c && Array.isArray(c.servers) && c.exp > Date.now()) return c;
-    }catch(e){}
-    return null;
-  }
-  function dzCallIceServers(){
-    const c = dzTurnReadCache();
-    return c ? DZ_CALL_ICE.concat(c.servers) : DZ_CALL_ICE.slice();
-  }
-  function dzTurnRefresh(force){
-    const base = dzPushWorkerBase();
-    if(!base) return Promise.resolve([]);
-    const c = dzTurnReadCache();
-    if(!force && c && c.exp > Date.now() + 3600000) return Promise.resolve(c.servers);
-    if(dzTurnFetching) return dzTurnFetching;
-    dzTurnFetching = (async ()=>{
-      try{
-        const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-        const tm = ctl ? setTimeout(()=>{ try{ ctl.abort(); }catch(e){} }, 3500) : null;
-        const res = await fetch(base + '/turn', ctl ? { signal: ctl.signal } : undefined);
-        if(tm) clearTimeout(tm);
-        if(!res.ok) return [];
-        const data = await res.json();
-        const arr = (Array.isArray(data && data.iceServers) ? data.iceServers : []).filter(s=> s && (typeof s.urls === 'string' || Array.isArray(s.urls) || typeof s.url === 'string')).slice(0, 8);
-        if(arr.length){
-          const ttl = Math.max(600, Number(data.ttl) || 86400);
-          try{ localStorage.setItem('dz_turn_cache', JSON.stringify({ exp: Date.now() + ttl * 1000, servers: arr })); }catch(e){}
-        }
-        return arr;
-      }catch(e){ return []; }
-      finally{ dzTurnFetching = null; }
-    })();
-    return dzTurnFetching;
-  }
+  /* STUN بس (بدون TURN): المكالمات تشتغل على نفس الشبكة/واي فاي كتير، وممكن تفشل على شبكات موبايل مقفولة. */
+  function dzCallIceServers(){ return DZ_CALL_ICE.slice(); }
   function dzCallSetStatus(t){ const el = document.getElementById('dzCallStatus'); if(el) el.textContent = t || ''; }
   function dzCallAvSet(name){
     const av = document.getElementById('dzCallAv');
@@ -1263,7 +1226,6 @@
     if(!currentUser || currentUser.supervisorView || currentUser.role === 'lab') return;
     if(!chatCanUse()) return;
     const me = chatMeUid();
-    try{ dzTurnRefresh(); }catch(e){}
     try{
       // لازم الاستعلام يكون متوافق مع قواعد الأمان (العضو لازم يكون في members)،
       // فبنسأل بـ array-contains على members ونفلتر على to/status في الكود.
@@ -1330,7 +1292,6 @@
     let st = null;
     try{
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === 'video' ? { facingMode: 'user' } : false });
-      try{ await Promise.race([dzTurnRefresh(), new Promise(r=> setTimeout(r, 1500))]); }catch(e){}
       const pc = new RTCPeerConnection({ iceServers: dzCallIceServers() });
       const callId = genId();
       st = { pc: pc, localStream: stream, callId: callId, kind: kind, peer: peer, role: 'caller', muted: false, camOff: false, startedAt: 0, timer: null, ringTimer: null, connTimer: null, unsub: null, docReady: false, iceBuf: { callerIce: [], calleeIce: [] }, iceDone: { callerIce: 0, calleeIce: 0 } };
@@ -1400,7 +1361,6 @@
       const kind = inc.kind === 'video' ? 'video' : 'audio';
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === 'video' ? { facingMode: 'user' } : false });
       const callId = inc.id;
-      try{ await Promise.race([dzTurnRefresh(), new Promise(r=> setTimeout(r, 1200))]); }catch(e){}
       const pc = new RTCPeerConnection({ iceServers: dzCallIceServers() });
       st = { pc: pc, localStream: stream, callId: callId, kind: kind, peer: { uid: inc.from, name: inc.fromName || '—' }, role: 'callee', muted: false, camOff: false, startedAt: 0, timer: null, ringTimer: null, connTimer: null, unsub: null, docReady: false, iceBuf: { callerIce: [], calleeIce: [] }, iceDone: { callerIce: 0, calleeIce: 0 } };
       dzCall = st; dzCallIncoming = null;

@@ -15,8 +15,6 @@
      Cron Trigger: كل ٥ دقايق      = يفحص خطط التذكير المستحقة
      Secret  GEMINI_API_KEY     = مفتاح Google AI Studio (لقراءة الإيصال بالصور)
      Var     GEMINI_MODEL       = gemini-3.8-flash (اختياري — اسم الموديل)
-     Secret  TURN_KEY_ID        = مفتاح Cloudflare TURN (للمكالمات على شبكات مقفولة)
-     Secret  TURN_KEY_API_TOKEN = توكن Cloudflare TURN API
 
    إصدار الكود: WORKER_VERSION تحت — يظهر في GET /version.
 
@@ -24,7 +22,6 @@
      GET  /         → رسالة OK
      GET  /version  → إصدار الكود والمسارات المدعومة (للتأكد إن النسخة الجديدة اننشرت)
      GET  /vapid    → المفتاح العام
-     GET  /turn     → صلاحيات مؤقتة لسيرفر Cloudflare TURN (لو المفاتيح متظبطة)
      POST /send     → إرسال إشعار فوري (شات / رسالة خاصة / تعليمات / مخزن)
      POST /plan     → حفظ خطة تذكير مستقبلي: { key, when, subs, title, body, tag, url }
      POST /plan مع { key, cancel:true } → إلغاء الخطة
@@ -34,7 +31,7 @@
    ============================================================ */
 
 /* رقم إصدار كود الـ Worker — زيده مع أي تعديل جديد على الكود */
-const WORKER_VERSION = '20261229-5';
+const WORKER_VERSION = '20261231-1';
 const te = new TextEncoder();
 
 function json(data, status, headers) {
@@ -409,60 +406,6 @@ function corsHeaders(env, origin) {
   };
 }
 
-/* ---------- صلاحيات مؤقتة لسيرفر Cloudflare TURN (للمكالمات على شبكات مقفولة) ----------
-   الإعداد: Secret TURN_KEY_ID + Secret TURN_KEY_API_TOKEN (Cloudflare Dashboard → Realtime → TURN keys).
-   الـ Worker هو اللي بيولّد الصلاحيات، فالمفتاح الدائم مش بيوصل للمتصفح. */
-const TURN_TTL = 86400;
-let turnCache = { exp: 0, iceServers: [] };
-
-/* حد بسيط لعدد طلبات /turn من نفس الجهاز: 20 طلب في الدقيقة (عشان المفتاح ما يتسحبش) */
-async function turnRateOk(env, request) {
-  if (!env.DZ_KV) return true;
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  const minute = Math.floor(Date.now() / 60000);
-  const key = 'rl:turn:' + minute + ':' + ip;
-  let n = 0;
-  try { n = Number(await env.DZ_KV.get(key)) || 0; } catch (e) { return true; }
-  if (n >= 20) return false;
-  try { await env.DZ_KV.put(key, String(n + 1), { expirationTtl: 120 }); } catch (e) {}
-  return true;
-}
-
-async function cloudflareTurn(env) {
-  const id = String((env && env.TURN_KEY_ID) || '').trim();
-  const tok = String((env && env.TURN_KEY_API_TOKEN) || '').trim();
-  if (!id || !tok) return { error: 'turn not configured', status: 503 };
-  if (turnCache.exp > Date.now() + 1800000 && turnCache.iceServers.length) return { iceServers: turnCache.iceServers, ttl: TURN_TTL, cached: true };
-  let res;
-  try {
-    res = await fetch('https://rtc.live.cloudflare.com/v1/turn/keys/' + encodeURIComponent(id) + '/credentials/generate-ice-servers', {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ttl: TURN_TTL })
-    });
-  } catch (e) { return { error: 'turn request failed', status: 502 }; }
-  if (!res.ok) return { error: 'turn http ' + res.status, status: 502 };
-  let data;
-  try { data = await res.json(); } catch (e) { return { error: 'turn bad response', status: 502 }; }
-  const raw = (data && Array.isArray(data.iceServers)) ? data.iceServers : [];
-  const iceServers = [];
-  raw.slice(0, 8).forEach(function (s) {
-    if (!s || typeof s !== 'object') return;
-    let urls = s.urls;
-    if (typeof urls === 'string') urls = [urls];
-    if (!Array.isArray(urls)) urls = [];
-    urls = urls.filter(function (u) { return typeof u === 'string' && u.length <= 200; }).slice(0, 10);
-    if (!urls.length) return;
-    const o = { urls: urls };
-    if (typeof s.username === 'string') o.username = s.username;
-    if (typeof s.credential === 'string') o.credential = s.credential;
-    iceServers.push(o);
-  });
-  if (!iceServers.length) return { error: 'turn empty', status: 502 };
-  turnCache = { exp: Date.now() + TURN_TTL * 1000, iceServers: iceServers };
-  return { iceServers: iceServers, ttl: TURN_TTL };
-}
-
 export default {
   async fetch(request, env) {
     env = env || {};
@@ -478,7 +421,7 @@ export default {
 
     if (request.method === 'GET' && url.pathname === '/version') {
       if (!cors) return json({ error: 'origin not allowed' }, 403, {});
-      return json({ ok: true, version: WORKER_VERSION, routes: ['/vapid', '/turn', '/send', '/plan', '/ocr', '/upload', '/file', '/version'] }, 200, cors);
+      return json({ ok: true, version: WORKER_VERSION, routes: ['/vapid', '/send', '/plan', '/ocr', '/upload', '/file', '/version'] }, 200, cors);
     }
 
     /* تنزيل ملف من الشات — الكود العشوائي هو الإذن، عشان كده مش محتاج Origin */
@@ -509,17 +452,6 @@ export default {
       const pub = vapidPublic(env, jwk);
       if (!pub) return json({ error: 'vapid not configured' }, 500, cors);
       return json({ key: pub }, 200, cors);
-    }
-
-    if (request.method === 'GET' && url.pathname === '/turn') {
-      if (!cors) return json({ error: 'origin not allowed' }, 403, {});
-      let okRate = true;
-      try { okRate = await turnRateOk(env, request); } catch (e) { okRate = true; }
-      if (!okRate) return json({ error: 'too many requests' }, 429, Object.assign({ 'Retry-After': '60' }, cors));
-      let r;
-      try { r = await cloudflareTurn(env); } catch (e) { r = { error: 'turn failed', status: 502 }; }
-      if (r.error) return json({ error: r.error }, r.status || 502, cors);
-      return json({ ok: true, ttl: r.ttl, iceServers: r.iceServers }, 200, cors);
     }
 
     if (request.method === 'GET') {

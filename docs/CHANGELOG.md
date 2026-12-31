@@ -1,5 +1,10 @@
 # سجل التغييرات
 
+## 2026-12-31 — إزالة TURN (المكالمات على STUN بس) (build 202612311030)
+
+- التطبيق بقى ما بيطلبش `/turn` من الـ Worker خالص — كان بيرجع 503 ويظهر خطأ في الكونسول. المكالمات بقت على STUN بس (`stun.l.google.com`).
+- الـ Worker `dz-push` (نسخة `20261231-1`): اتشال منه مسار `/turn` ودوال TURN ومتغيرات `TURN_KEY_ID` / `TURN_KEY_API_TOKEN`.
+
 ## 2026-12-30 — إصلاح خطأ الرئيسية + إخفاء بوابة المعمل + تسريع الدخول (build 202612300735)
 
 - إصلاح خطأ `Cannot read properties of null (reading 'startsWith')` في `entriesInPeriod` (وكذلك `labWorkInPeriod` و`adjustmentsInPeriod` و`expensesInPeriod`): لو الفترة لسه `null` (قبل ما تتحمّل بيانات الدخول) بترجع كل البيانات بدل ما ترمي خطأ.

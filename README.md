@@ -72,7 +72,7 @@ curl -s -X PUT "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUN
 
 - `CLOUDFLARE_API_TOKEN` · `CLOUDFLARE_ACCOUNT_ID`
 - `GITHUB_TOKEN`
-- على الـ Worker: `GEMINI_API_KEY` · `VAPID_PRIVATE_KEY` · `TURN_KEY_ID` · `TURN_KEY_API_TOKEN`
+- على الـ Worker: `GEMINI_API_KEY` · `VAPID_PRIVATE_KEY`
 
 ## تحديث الكاش
 
