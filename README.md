@@ -1,6 +1,6 @@
 # Dental Zone
 
-تطبيق PWA لإدارة حسابات عيادات الأسنان. بيشتغل على GitHub Pages، والبيانات على Firebase Firestore، والإشعارات والمكالمات عبر Cloudflare Worker `dz-push`.
+تطبيق PWA لإدارة حسابات عيادات الأسنان. بيشتغل على GitHub Pages، والبيانات على Firebase Firestore، والإشعارات ورفع الملفات وسجل الأخطاء عبر Cloudflare Worker `dz-push`.
 
 ## الملفات
 
@@ -10,13 +10,13 @@
 | `css/*.css` | مصادر الستايل (`base` · `responsive` · `perf` · `ui`) |
 | `css/app.min.css` | النسخة المدموجة المصغرة اللي الصفحة بتستخدمها |
 | `js/app.js` | نواة التطبيق (IIFE) |
-| `js/app-realtime.js` | وحدة الحضور والشات والمكالمات والإشعارات (بتتحمّل بعد الدخول) |
+| `js/app-realtime.js` | وحدة الحضور والشات والإشعارات (بتتحمّل بعد الدخول) |
 | `js/app-ocr.js` | وحدة قراءة الإيصال وصور الإيصال والعارض (بتتحمّل عند الحاجة) |
 | `js/app.min.js` · `js/app-realtime.min.js` · `js/app-ocr.min.js` | النسخ المصغرة اللي الصفحة بتستخدمها |
 | `js/firebase-setup.js` | تهيئة Firebase والتخزين المحلي |
-| `js/zoom-lock.js` · `install.js` · `sw-register.js` · `gov-bind.js` | سكربتات صغيرة |
+| `js/zoom-lock.js` · `dz-errors.js` · `install.js` · `sw-register.js` · `gov-bind.js` | سكربتات صغيرة (`dz-errors.js`: تسجيل أخطاء الواجهة) |
 | `sw.js` | Service Worker (كاش أوفلاين + إشعارات Push) |
-| `push-worker/worker.js` | Cloudflare Worker: إشعارات، TURN، OCR، رفع ملفات، خطط تذكير |
+| `push-worker/worker.js` | Cloudflare Worker: إشعارات، OCR، رفع ملفات، سجل أخطاء، خطط تذكير |
 | `tools/check.mjs` | فحص المشروع |
 | `tools/build.mjs` | بناء الملفات المصغرة (محتاج esbuild) |
 | `docs/` | القواعد والملاحظات وسجل التغييرات (`CHANGELOG.md`) |
@@ -72,7 +72,14 @@ curl -s -X PUT "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUN
 
 - `CLOUDFLARE_API_TOKEN` · `CLOUDFLARE_ACCOUNT_ID`
 - `GITHUB_TOKEN`
-- على الـ Worker: `GEMINI_API_KEY` · `VAPID_PRIVATE_KEY`
+- على الـ Worker: `GEMINI_API_KEY` · `VAPID_PRIVATE_KEY` · `LOG_KEY` (مفتاح قراءة سجل الأخطاء)
+
+## مراقبة الأخطاء
+
+`js/dz-errors.js` بيلتقط أخطاء JavaScript وأخطاء الوعود، يحتفظ بآخر 50 خطأ في `localStorage` على الجهاز (`dz_err_log`)، وبيبعتهم لـ `POST <worker>/log` (الـ Worker بيخزنهم في KV لمدة 14 يوم).
+
+- **قراءة السجل:** افتح `<worker>/errors?key=<LOG_KEY>` في المتصفح (صفحة HTML)، أو `?key=<LOG_KEY>&format=json`.
+- `LOG_KEY` لازم يتضبط كـ Secret على الـ Worker، ومن غيره `/errors` بيرجع 403.
 
 ## تحديث الكاش
 

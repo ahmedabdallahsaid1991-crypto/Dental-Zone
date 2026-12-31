@@ -15,6 +15,7 @@
      Cron Trigger: كل ٥ دقايق      = يفحص خطط التذكير المستحقة
      Secret  GEMINI_API_KEY     = مفتاح Google AI Studio (لقراءة الإيصال بالصور)
      Var     GEMINI_MODEL       = gemini-3.8-flash (اختياري — اسم الموديل)
+     Secret  LOG_KEY            = مفتاح قراءة سجل الأخطاء (/errors?key=...) — من غيره القراءة مرفوضة
 
    إصدار الكود: WORKER_VERSION تحت — يظهر في GET /version.
 
@@ -28,10 +29,12 @@
      POST /ocr      → قراءة صورة إيصال بالذكاء الاصطناعي: { image: dataURL }
      POST /upload   → رفع ملف للشات: { name, type, data(base64) } → { ok, url }
      GET  /file/<id> → تنزيل الملف المرفوع (الكود العشوائي هو الإذن)
+     POST /log      → تسجيل أخطاء التطبيق: { events: [{ k, m, s, l, c, st, p, b, t }] }
+     GET  /errors   → قراءة آخر الأخطاء المسجّلة (محتاج ?key=LOG_KEY) — HTML أو ?format=json
    ============================================================ */
 
 /* رقم إصدار كود الـ Worker — زيده مع أي تعديل جديد على الكود */
-const WORKER_VERSION = '20261231-9';
+const WORKER_VERSION = '20261231-10';
 const te = new TextEncoder();
 
 function json(data, status, headers) {
@@ -492,61 +495,59 @@ function corsHeaders(env, origin) {
   };
 }
 
-/* ---------- TURN للمكالمات: بيانات دخول مؤقتة من المزوّد (Cloudflare Realtime TURN أو Metered) ---------- */
-const TURN_STUN = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
-
-function turnIceList(v) {
-  if (!v) return [];
-  const arr = Array.isArray(v) ? v : [v];
+/* ---------- سجل أخطاء التطبيق (مراقبة الأخطاء) ----------
+   التطبيق بيبعت batches صغيرة لـ POST /log → تتخزن في KV لمدة 14 يوم.
+   القراءة من GET /errors?key=LOG_KEY (HTML) أو ?key=...&format=json. */
+const ERR_KINDS = ['error', 'promise', 'manual'];
+function cleanErrText(v, n) {
+  return String(v === null || v === undefined ? '' : v).replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+}
+function normalizeErrEvents(body) {
+  const arr = Array.isArray(body && body.events) ? body.events.slice(0, 5) : [];
+  const now = Date.now();
   const out = [];
   arr.forEach(function (e) {
-    if (!e) return;
-    if (Array.isArray(e.urls)) {
-      const urls = e.urls.filter(function (u) { return typeof u === 'string' && /^turns?:/i.test(u); });
-      if (urls.length) out.push({ urls: urls, username: String(e.username || ''), credential: String(e.credential || '') });
-    } else if (typeof e.urls === 'string' && /^turns?:/i.test(e.urls)) {
-      out.push({ urls: e.urls, username: String(e.username || ''), credential: String(e.credential || '') });
-    }
+    if (!e || typeof e !== 'object') return;
+    const m = cleanErrText(e.m, 300);
+    if (!m) return;
+    let t = Number(e.t) || now;
+    if (!isFinite(t) || t <= 0 || t > now + 86400000 || t < now - 31 * 86400000) t = now;
+    out.push({
+      k: ERR_KINDS.indexOf(e.k) >= 0 ? e.k : 'error',
+      m: m,
+      s: cleanErrText(e.s, 160),
+      l: parseInt(e.l, 10) || 0,
+      c: parseInt(e.c, 10) || 0,
+      st: cleanErrText(e.st, 700),
+      p: cleanErrText(e.p, 120),
+      b: cleanErrText(e.b, 30),
+      t: t
+    });
   });
   return out;
 }
-
-export async function turnIceServers(env) {
-  const servers = TURN_STUN.slice();
-  let provider = 'stun';
-  /* Cloudflare Realtime TURN */
-  if (env && env.CF_TURN_KEY_ID && env.CF_TURN_KEY_TOKEN) {
-    try {
-      const res = await fetch('https://rtc.live.cloudflare.com/v1/turn/keys/' + encodeURIComponent(env.CF_TURN_KEY_ID) + '/credentials/generate-ice-servers', {
-        method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + env.CF_TURN_KEY_TOKEN, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ttl: 21600 })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const list = turnIceList(data && data.iceServers);
-        if (list.length) { list.forEach(function (x) { servers.push(x); }); provider = 'cloudflare'; }
-      }
-    } catch (e) { /* fallback */ }
-  }
-  /* Metered TURN */
-  if (provider === 'stun' && env && env.METERED_APP && env.METERED_API_KEY) {
-    try {
-      const app = String(env.METERED_APP).replace(/[^a-zA-Z0-9-]/g, '');
-      const res = await fetch('https://' + app + '.metered.live/api/v1/turn/credentials?apiKey=' + encodeURIComponent(env.METERED_API_KEY));
-      if (res.ok) {
-        const data = await res.json();
-        const list = turnIceList(Array.isArray(data) ? data : (data && data.iceServers));
-        if (list.length) { list.forEach(function (x) { servers.push(x); }); provider = 'metered'; }
-      }
-    } catch (e) { /* fallback */ }
-  }
-  /* TURN ثابت (أي مزوّد): TURN_URLS + TURN_USER + TURN_PASS */
-  if (provider === 'stun' && env && env.TURN_URLS) {
-    const urls = String(env.TURN_URLS).split(',').map(function (u) { return u.trim(); }).filter(function (u) { return /^turns?:/i.test(u); });
-    if (urls.length) { servers.push({ urls: urls, username: String(env.TURN_USER || ''), credential: String(env.TURN_PASS || '') }); provider = 'static'; }
-  }
-  return { provider: provider, iceServers: servers };
+function escHtml(v) {
+  return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (ch) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+  });
+}
+function errorsHtmlPage(items, key) {
+  const rows = items.map(function (e) {
+    const d = new Date(Number(e.t) || 0);
+    const when = isNaN(d.getTime()) ? '' : d.toISOString().replace('T', ' ').slice(0, 19);
+    const src = [e.s, e.l ? ':' + e.l + (e.c ? ':' + e.c : '') : ''].filter(Boolean).join('');
+    return '<tr><td>' + escHtml(when) + '</td><td>' + escHtml(e.k || '') + '</td><td>' + escHtml(e.m || '') +
+      '</td><td>' + escHtml(src) + '</td><td>' + escHtml(e.b || '') + '</td><td>' + escHtml(e.p || '') + '</td>' +
+      '<td><details><summary>stack</summary><pre>' + escHtml(e.st || '') + '</pre></details></td></tr>';
+  }).join('');
+  return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<title>أخطاء Dental Zone</title><style>body{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:16px;font-size:13px}' +
+    'table{border-collapse:collapse;width:100%}td,th{border:1px solid #333;padding:6px;vertical-align:top;text-align:right}' +
+    'th{background:#222}pre{white-space:pre-wrap;word-break:break-word;margin:4px 0;max-width:420px;font-size:11px;color:#bbb}</style></head><body>' +
+    '<h2>آخر أخطاء التطبيق (' + items.length + ')</h2>' +
+    '<p><a style="color:#e6c46b" href="?key=' + encodeURIComponent(key || '') + '&format=json">JSON</a> — آخر 100 خطأ من 14 يوم.</p>' +
+    (items.length ? '<table><tr><th>الوقت (UTC)</th><th>النوع</th><th>الخطأ</th><th>المصدر</th><th>البناء</th><th>الصفحة</th><th>التفاصيل</th></tr>' + rows + '</table>' : '<p>مفيش أخطاء مسجّلة.</p>') +
+    '</body></html>';
 }
 
 export default {
@@ -564,7 +565,30 @@ export default {
 
     if (request.method === 'GET' && url.pathname === '/version') {
       if (!cors) return json({ error: 'origin not allowed' }, 403, {});
-      return json({ ok: true, version: WORKER_VERSION, routes: ['/vapid', '/send', '/plan', '/ocr', '/upload', '/file', '/turn', '/version'] }, 200, cors);
+      return json({ ok: true, version: WORKER_VERSION, routes: ['/vapid', '/send', '/plan', '/ocr', '/upload', '/file', '/log', '/errors', '/version'] }, 200, cors);
+    }
+
+    /* قراءة سجل الأخطاء — محمي بمفتاح LOG_KEY (مش محتاج Origin) */
+    if (request.method === 'GET' && url.pathname === '/errors') {
+      const want = String(env.LOG_KEY || '');
+      const key = String(url.searchParams.get('key') || '');
+      if (!want || key !== want) return json({ error: 'forbidden' }, 403, {});
+      if (!env.DZ_KV) return json({ error: 'kv not configured' }, 500, {});
+      let names = [];
+      try {
+        const ls = await env.DZ_KV.list({ prefix: 'err:', limit: 1000 });
+        names = (ls && ls.keys) || [];
+      } catch (e) { names = []; }
+      names.sort(function (a, b) { return String(b.name).localeCompare(String(a.name)); });
+      const items = [];
+      for (const n of names.slice(0, 100)) {
+        try {
+          const raw = await env.DZ_KV.get(n.name);
+          if (raw) items.push(JSON.parse(raw));
+        } catch (e) {}
+      }
+      if (url.searchParams.get('format') === 'json') return json({ ok: true, count: items.length, errors: items }, 200, {});
+      return new Response(errorsHtmlPage(items, key), { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
     }
 
     /* تنزيل ملف من الشات — الكود العشوائي هو الإذن، عشان كده مش محتاج Origin */
@@ -588,13 +612,6 @@ export default {
         'Access-Control-Allow-Origin': '*'
       };
       return new Response(bytes, { status: 200, headers: headers });
-    }
-
-    if (request.method === 'GET' && url.pathname === '/turn') {
-      if (!cors) return json({ error: 'origin not allowed' }, 403, {});
-      let r;
-      try { r = await turnIceServers(env); } catch (e) { r = { provider: 'stun', iceServers: TURN_STUN.slice() }; }
-      return json({ ok: true, provider: r.provider, iceServers: r.iceServers }, 200, cors);
     }
 
     if (request.method === 'GET' && url.pathname === '/vapid') {
@@ -649,6 +666,21 @@ export default {
         return json({ error: 'kv write failed' }, 500, cors);
       }
       return json({ ok: true, id: id, url: url.origin + '/file/' + id, name: f.name, type: f.type, size: f.size }, 200, cors);
+    }
+
+    /* تسجيل أخطاء التطبيق (مراقبة الأخطاء) */
+    if (url.pathname === '/log') {
+      const evs = normalizeErrEvents(body);
+      if (!env.DZ_KV) return json({ ok: true, stored: 0 }, 200, cors);
+      let stored = 0;
+      for (const e of evs) {
+        const id = String(e.t).padStart(14, '0') + '-' + randomFileId().slice(0, 8);
+        try {
+          await env.DZ_KV.put('err:' + id, JSON.stringify(e), { expirationTtl: 14 * 86400 });
+          stored++;
+        } catch (err) {}
+      }
+      return json({ ok: true, stored: stored }, 200, cors);
     }
 
     /* قراءة صورة إيصال بالذكاء الاصطناعي (Gemini) */

@@ -12,6 +12,7 @@ var SHELL = [
   './index.html',
   './css/app.min.css',
   './js/zoom-lock.js',
+  './js/dz-errors.js',
   './js/install.js',
   './js/sw-register.js',
   './js/firebase-setup.js',

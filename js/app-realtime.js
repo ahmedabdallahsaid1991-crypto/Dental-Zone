@@ -1,4 +1,4 @@
-/* Dental Zone — وحدة الحضور والشات والمكالمات والإشعارات (realtime)
+/* Dental Zone — وحدة الحضور والشات والإشعارات (realtime)
    تُحمَّل بعد تسجيل الدخول من js/app.min.js عبر dzLoadRealtime().
    بتشارك الحالة والدوال مع النواة من خلال خصائص window اللي بتتعرّف في app.js. */
 (function(){
