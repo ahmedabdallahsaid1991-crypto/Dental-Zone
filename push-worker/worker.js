@@ -31,7 +31,7 @@
    ============================================================ */
 
 /* رقم إصدار كود الـ Worker — زيده مع أي تعديل جديد على الكود */
-const WORKER_VERSION = '20261231-8';
+const WORKER_VERSION = '20261231-9';
 const te = new TextEncoder();
 
 function json(data, status, headers) {
@@ -579,9 +579,10 @@ export default {
       if (!f || !f.data) return new Response('not found', { status: 404, headers: { 'Access-Control-Allow-Origin': '*' } });
       let bytes;
       try { bytes = rawBase64ToBytes(f.data); } catch (e) { return new Response('not found', { status: 404, headers: { 'Access-Control-Allow-Origin': '*' } }); }
+      const inline = /^(image|audio|video)\//.test(String(f.type || ''));
       const headers = {
         'Content-Type': f.type || 'application/octet-stream',
-        'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(f.name || 'file'),
+        'Content-Disposition': (inline ? 'inline' : 'attachment') + "; filename*=UTF-8''" + encodeURIComponent(f.name || 'file'),
         'Cache-Control': 'private, max-age=604800',
         'X-Content-Type-Options': 'nosniff',
         'Access-Control-Allow-Origin': '*'

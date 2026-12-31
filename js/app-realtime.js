@@ -1187,25 +1187,37 @@
         if(chatRec === st) chatRec = null;
         chatRecSetUi(false, 0);
         if(st.cancel) return;
-        const dur = Math.min(60, Math.round((Date.now() - st.startedAt) / 1000));
+        const dur = Math.min(300, Math.round((Date.now() - st.startedAt) / 1000));
         if(!st.chunks.length){ toast('التسجيل فاضي'); return; }
         const fullType = rec.mimeType || mime || 'audio/webm';
         const baseType = fullType.split(';')[0] || 'audio/webm';
         const blob = new Blob(st.chunks, { type: baseType });
-        if(blob.size > 460000){ toast('التسجيل طويل — خليه أقصر'); return; }
+        if(!blob.size){ toast('التسجيل فاضي'); return; }
         if(dur < 1){ toast('التسجيل قصير جدًا'); return; }
+        if(blob.size > 5.5 * 1024 * 1024){ toast('التسجيل طويل جدًا — خليه أقصر'); return; }
         try{
-          const dataUrl = await chatBlobToDataUrl(blob);
-          if(dataUrl.length > 640000){ toast('التسجيل طويل — خليه أقصر'); return; }
-          await chatSend({ audio: dataUrl, audioDur: dur, audioMime: baseType });
-        }catch(e){ console.warn('audio send', e); toast('تعذر إرسال التسجيل'); }
+          let src = '';
+          if(dzPushWorkerBase()){
+            try{
+              toast('جاري رفع التسجيل…');
+              const up = await chatUploadBlob(blob, 'voice-' + Date.now() + (baseType === 'audio/mp4' ? '.m4a' : '.webm'), baseType);
+              src = up.url;
+            }catch(e){ console.warn('voice upload', e); src = ''; }
+          }
+          if(!src){
+            const dataUrl = await chatBlobToDataUrl(blob);
+            if(dataUrl.length > 640000) throw new Error('too-big');
+            src = dataUrl;
+          }
+          await chatSend({ audio: src, audioDur: dur, audioMime: baseType });
+        }catch(e){ console.warn('audio send', e); toast(e && e.message === 'too-big' ? 'التسجيل طويل — خليه أقصر' : 'تعذر إرسال التسجيل'); }
       };
       try{ rec.start(); }catch(e){ try{ st.stream.getTracks().forEach(t=>t.stop()); }catch(e2){} chatRec = null; toast('تعذر بدء التسجيل'); return; }
       chatRecSetUi(true, 0);
       st.timer = setInterval(()=>{
         const secs = Math.round((Date.now() - st.startedAt) / 1000);
         chatRecSetUi(true, secs);
-        if(secs >= 60) chatRecStop(false);
+        if(secs >= 300) chatRecStop(false);
       }, 500);
     }).catch(e=>{
       console.warn('mic', e);
