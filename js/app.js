@@ -1508,6 +1508,8 @@
       if(p.medNum && !medNumInput.value.trim() && !editingId){
         medNumInput.value = p.medNum;
       }
+      const phoneInput = document.getElementById('fPhone');
+      if(p.phone && phoneInput && !phoneInput.value.trim() && !editingId) phoneInput.value = p.phone;
       showOutstandingForPatient(p);
     } else {
       el.className = 'patient-status new';
@@ -1786,7 +1788,9 @@
     if(!doctors.length){ toast('أضف طبيبًا من تبويب "الأطباء" أولاً'); return; }
     const patientName = document.getElementById('fPatient').value.trim();
     const medNum = document.getElementById('fMedNum').value.trim();
+    const phoneVal = document.getElementById('fPhone').value.trim();
     if(!patientName){ toast('اكتب اسم المريض'); return; }
+    if(phoneVal && !/^[0-9+\-\s()]{5,20}$/.test(phoneVal)){ toast('رقم الهاتف غير صحيح'); return; }
     if(ocrState.active && !(document.getElementById('ocrConfirm')||{}).checked){ toast('لازم تأكد إنك راجعت البيانات المقروءة من الإيصال الأول'); return; }
     if(!checkReceiptDuplicate()){ toast('رقم الايصال مكرر، عدّله'); return; }
     const medCheck = checkMedNumConflict(patientName, medNum);
@@ -1881,8 +1885,9 @@
       toast('الإيصال ما اتسجلش — تعذر الحفظ. راجع الاتصال وحاول تاني');
       return;
     }
-    if(ocrState.active && ocrState.phone && p && !p.phone){
-      p.phone = ocrState.phone;
+    const newPhone = phoneVal || ((ocrState.active && ocrState.phone) ? ocrState.phone : '');
+    if(p && newPhone && p.phone !== newPhone){
+      p.phone = newPhone;
       p.profileUpdatedBy = currentUser ? currentUser.name : '—';
       p.profileUpdatedAt = new Date().toISOString();
     }
@@ -1922,6 +1927,8 @@
     document.getElementById('fQty').value = 1;
     document.getElementById('fPatient').value = en.patient;
     document.getElementById('fMedNum').value = en.medNum||'';
+    const enPat = patients.find(x=> x.id===en.patientId || norm(x.name)===norm(en.patient||''));
+    document.getElementById('fPhone').value = (enPat && enPat.phone) || '';
     document.getElementById('fReceipt').value = en.receipt||'';
     document.getElementById('fDate').value = en.date;
     document.getElementById('fDoctor').value = en.doctor;

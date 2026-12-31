@@ -338,6 +338,7 @@
     if(P.doctor) set('fDoctor', P.doctor); else if(P.doctorText) notes.push(`الطبيب المقروء "${P.doctorText}" مش مطابق لأي طبيب مسجّل — اختاره بإيدك`);
     if(P.type) set('fType', P.type);
     if(P.receipt) set('fReceipt', P.receipt);
+    if(P.phone) set('fPhone', P.phone);
     const paid = (P.amount!==null && !isNaN(P.amount)) ? P.amount : null;
     const p = owner || patients.find(x=>normName(x.name)===normName(document.getElementById('fPatient').value));
     if(P.continuation && P.items.length){
@@ -365,11 +366,11 @@
     ocrState.active = true; ocrState.phone = P.phone || '';
     const box = document.getElementById('ocrReview'); box.style.display = 'block';
     box.innerHTML = `
-      <div style="font-weight:900;color:var(--gold);margin-bottom:6px;">${P.ai ? '📷 الأرقام اتقرت بالذكاء الاصطناعي (Gemini) — راجعها وكمّل الباقي بإيدك' : '📷 البيانات اتقرت من الإيصال — راجعها قبل الحفظ'}</div>
-      <div class="stat-sub">${P.aiNumbers ? 'القراءة الذكية تقرا الأرقام بس (رقم الإيصال · الرقم الطبي · هاتف المريض). كمّل التاريخ والطبيب والخدمات والمدفوع بإيدك.' : 'الخانات الملوّنة بالأصفر اتملت من الصورة. عدّل أي خطأ، وبعدها أكّد المراجعة.'}</div>
+      <div style="font-weight:900;color:var(--gold);margin-bottom:6px;">${P.ai ? '📷 البيانات اتقرت بالذكاء الاصطناعي (Gemini) — راجعها وكمّل الباقي بإيدك' : '📷 البيانات اتقرت من الإيصال — راجعها قبل الحفظ'}</div>
+      <div class="stat-sub">${P.aiNumbers ? 'القراءة الذكية تقرا الأرقام واسم المريض بس (رقم الإيصال · الرقم الطبي · اسم المريض · هاتف المريض). كمّل التاريخ والطبيب والخدمات والمدفوع بإيدك.' : 'الخانات الملوّنة بالأصفر اتملت من الصورة. عدّل أي خطأ، وبعدها أكّد المراجعة.'}</div>
       ${[...P.warnings, ...notes].map(w=>`<div class="stat-sub" style="color:var(--rose);margin-top:4px;">⚠️ ${escapeHtml(w)}</div>`).join('')}
       ${(P.items||[]).some(i=>i.suggested) ? '<div class="stat-sub" style="margin-top:4px;">💡 البنود اتقترحت من قائمة الأسعار بالمبلغ — اتأكد إنها الإجراءات الفعلية.</div>' : ''}
-      ${P.phone ? `<div class="stat-sub" style="margin-top:4px;">رقم هاتف المريض المقروء: ${escapeHtml(P.phone)} (هيتسجّل في ملفه لو مفيش رقم)</div>` : ''}
+      ${P.phone ? `<div class="stat-sub" style="margin-top:4px;">رقم هاتف المريض المقروء: ${escapeHtml(P.phone)} (اتحط في خانة الهاتف — عدّله لو غلط)</div>` : ''}
       <label style="display:flex;gap:8px;align-items:center;margin:10px 0 4px;font-weight:700;"><input type="checkbox" id="ocrConfirm"> راجعت البيانات وهي مطابقة للإيصال</label>
       <details style="margin-top:6px;"><summary class="stat-sub" style="cursor:pointer;">النص الخام اللي اتقرا من الصورة</summary><pre style="white-space:pre-wrap;font-size:11px;direction:rtl;">${escapeHtml(rawText||'')}</pre></details>
       <button type="button" class="btn-mini" id="ocrDiscardBtn" style="margin-top:8px;">إلغاء القراءة ومسح النموذج</button>`;
@@ -440,6 +441,7 @@
     out.medNum = str(F.medNum).replace(/[^\d]/g,'').slice(0,7);
     const ph = str(F.phone).replace(/[^\d]/g,'');
     if(/^01[0125]\d{8}$/.test(ph)) out.phone = ph;
+    out.patientName = str(F.name).replace(/[\d]/g,'').replace(/[-–—ـ_.]/g,' ').replace(/[^\u0600-\u06FF\s]/g,'').replace(/\s+/g,' ').trim().slice(0,80);
     return ocrAddWarnings(out);
   }
   async function runReceiptOcr(file){
@@ -458,7 +460,8 @@
           if(F){
             ocrSetProgress('');
             const P = aiFieldsToParsed(F, {});
-            applyOcrToForm(P, typeof F.text === 'string' ? F.text : '');
+            const rawShow = [typeof F.name === 'string' && F.name.trim() ? ('اسم المريض: ' + F.name.trim()) : '', typeof F.text === 'string' ? F.text : ''].filter(Boolean).join('\n');
+            applyOcrToForm(P, rawShow);
             if(photoState.dataUrl) showPhotoPreview(photoState.dataUrl, 'الصورة هتتحفظ مع العملية');
             return;
           }

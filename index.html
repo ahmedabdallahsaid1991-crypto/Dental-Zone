@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="202612311620">
+  <meta name="app-build" content="202612311800">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script src="js/zoom-lock.js"></script>
@@ -234,11 +234,11 @@
     <h2 class="section-title">إضافة عملية</h2>
     <div class="import-step" id="photoBox" style="margin-bottom:12px;">
       <h3>📷 قراءة الإيصال (OCR)</h3>
-      <div class="stat-sub" style="margin-bottom:8px;">صوّر الإيصال أو اختار صورته، والقراءة الذكية تقرا الأرقام بس: رقم الإيصال · الرقم الطبي · رقم هاتف المريض. لو الرقم الطبي اتقر ومالقينا المريض، الاسم يتملا لوحده. باقي البيانات (الاسم · التاريخ · الطبيب · الخدمات · المدفوع) إدخال يدوي. قبل القراءة تقدر تقص الصورة أو تدوّرها أو تقلبها. الصورة بتتحفظ مع العملية.</div>
+      <div class="stat-sub" style="margin-bottom:8px;">صوّر الإيصال أو اختار صورته، والقراءة الذكية تقرا: رقم الإيصال · الرقم الطبي · اسم المريض · رقم هاتف المريض. لو الرقم الطبي اتقر ومالقينا المريض، الاسم يتملا لوحده. باقي البيانات (التاريخ · الطبيب · الخدمات · المدفوع) إدخال يدوي. قبل القراءة تقدر تقص الصورة أو تدوّرها أو تقلبها. الصورة بتتحفظ مع العملية.</div>
       <input type="file" id="ocrFile" accept="image/*" style="display:none;">
       <button type="button" class="btn-mini gold" id="ocrPickBtn" style="width:100%;">📷 اختيار صورة من الجهاز</button>
       <button type="button" class="btn-mini" id="ocrCamBtn" style="width:100%;margin-top:8px;">📷 فتح الكاميرا</button>
-      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:12px;line-height:1.6;cursor:pointer;"><input type="checkbox" id="ocrAiConsent" style="margin-top:4px;flex:0 0 auto;"><span>موافق على قراءة الإيصال بالذكاء الاصطناعي (Google Gemini): صورة الإيصال بتتبعت لخدمة Google عن طريق سيرفر الإشعارات وقت القراءة بس، والقراءة تستخرج الأرقام فقط (رقم الإيصال والرقم الطبي وهاتف المريض) — مش بتعتمد على قراءة العربي. من غير الموافقة، القراءة تفضل على الجهاز.</span></label>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:12px;line-height:1.6;cursor:pointer;"><input type="checkbox" id="ocrAiConsent" style="margin-top:4px;flex:0 0 auto;"><span>موافق على قراءة الإيصال بالذكاء الاصطناعي (Google Gemini): صورة الإيصال بتتبعت لخدمة Google عن طريق سيرفر الإشعارات وقت القراءة بس، والقراءة تستخرج الأرقام واسم المريض فقط (رقم الإيصال والرقم الطبي واسم المريض وهاتف المريض) — مش بتعتمد على قراءة العربي. من غير الموافقة، القراءة تفضل على الجهاز.</span></label>
       <div id="ocrProgress" style="display:none;margin-top:10px;padding:10px;border-radius:10px;background:var(--card-2);border:1px solid var(--line);"></div>
       <div id="photoPreview" style="display:none;margin-top:10px;padding:10px;border:1px dashed var(--gold);border-radius:10px;"></div>
       <div id="ocrReview" style="display:none;margin-top:10px;padding:10px;border:1px dashed var(--gold);border-radius:10px;"></div>
@@ -256,6 +256,10 @@
         <div id="govCreditWarn"></div>
         <div id="similarList"></div>
         <div id="outstandingList"></div>
+      </div>
+      <div class="field">
+        <label>رقم هاتف المريض (اختياري)</label>
+        <input type="tel" id="fPhone" maxlength="20" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="off">
       </div>
       <div class="edit-banner" id="continuePaymentBanner">
         <span id="continuePaymentInfo"></span>
