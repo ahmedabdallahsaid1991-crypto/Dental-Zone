@@ -31,7 +31,7 @@
    ============================================================ */
 
 /* رقم إصدار كود الـ Worker — زيده مع أي تعديل جديد على الكود */
-const WORKER_VERSION = '20261231-6';
+const WORKER_VERSION = '20261231-7';
 const te = new TextEncoder();
 
 function json(data, status, headers) {
@@ -289,27 +289,61 @@ const OCR_SCHEMA = {
     name: { type: 'string' },
     phone: { type: 'string' },
     service: { type: 'string' },
+    date: { type: 'string' },
+    paid: { type: 'string' },
+    total: { type: 'string' },
     text: { type: 'string' }
   },
-  required: ['receipt', 'medNum', 'name', 'phone', 'service', 'text']
+  required: ['receipt', 'medNum', 'name', 'phone', 'service', 'date', 'paid', 'total', 'text']
 };
 
 const OCR_PROMPT = [
-  'اقرأ الأرقام واسم المريض واسم الخدمة فقط من صورة إيصال استلام نقدي من عيادة أسنان (طباعة حرارية، عربي وأرقام). لغة الصورة عربية. لا تخترع أي رقم أو اسم مش موجود في الصورة، ومتترجمش أي كلمة عربية.',
+  'اقرأ الأرقام واسم المريض واسم الخدمة والتاريخ والمبالغ فقط من صورة إيصال استلام نقدي من عيادة أسنان (طباعة حرارية، عربي وأرقام). لغة الصورة عربية. لا تخترع أي رقم أو اسم مش موجود في الصورة، ومتترجمش أي كلمة عربية.',
   'قواعد الحقول:',
   '- receipt: رقم الإيصال اللي بعد كلمة «رقم» في عنوان الإيصال (مثال: «رقم 12345» ← «12345»). أرقام لاتينية فقط بدون أي حروف.',
   '- medNum: الرقم الطبي للمريض: أول رقم في سطر المريض بعد «وصلنا من:» (مثال: «22205 - محمد أحمد» ← «22205»). لو فيه سطر «الرقم الطبي» خد الرقم اللي جنبه.',
   '- name: اسم المريض زي ما هو مكتوب بالعربي في سطر المريض بعد الرقم (مثال: «22205 - محمد أحمد» ← «محمد أحمد»). من غير الرقم ومن غير أي كلمة زيادة. لو الاسم مش مقروء بوضوح سيبه فاضي.',
   '- phone: تليفون المريض فقط (11 رقم يبدأ بـ 01) لو مكتوب في سطر بيانات المريض. متاخدش تليفونات العيادة أو الإدارة اللي في أول الإيصال.',
   '- service: اسم الخدمة أو الإجراء من جدول حركة الإيصال تحت عمود «الخدمة» (مثال: «كشف»، «حشو عصب»). اكتب الاسم بس بالعربي من غير رقم الحركة ومن غير كلمة «إضافة» ومن غير أي سعر. لو الجدول فيه أكتر من سطر خدمة، اكتبهم بفاصلة «، ». لو مش مقروء بوضوح سيبه فاضي.',
+  '- date: تاريخ الإيصال اللي جنب كلمة «التاريخ:» (مثال: «٢٠٢٦/١٢/٣١» ← «2026-12-31»). حوّل الأرقام العربية للاتينية واكتبها بصيغة YYYY-MM-DD. لو مش مقروء بوضوح سيبه فاضي.',
+  '- paid: المبلغ المدفوع من سطر «إجمالي المدفوع:» أو «المدفوع:» (مثال: «٧٥٠,٠٠» ← «750.00»). أرقام لاتينية فقط بنقطة عشرية، من غير أي كلمة أو عملة. لو مش موجود سيبه فاضي.',
+  '- total: إجمالي الإيصال من عمود «الإجمالي» في جدول الحركة أو من سطر «مبلغ وقدره:» (مثال: «٧٥٠,٠٠» ← «750.00»). أرقام لاتينية فقط بنقطة عشرية، من غير أي كلمة أو عملة. لو مش موجود سيبه فاضي.',
   '- text: الأرقام اللي لقيتها بس، كل رقم في سطر مع كلمة قصيرة تشرح مكانه (مثال: «رقم الإيصال: 12345»). من غير أسماء مرضى ومن غير أي نص عربي طويل.',
   '- أي حقل مش موجود: string فاضي. لو الرقم مش مقروء بوضوح سيبه فاضي — متخمّنش.'
 ].join('\n');
 
-function sanitizeOcrFields(f) {
+function toLatinDigits(v) {
+  const ar = '٠١٢٣٤٥٦٧٨٩', fa = '۰۱۲۳۴۵۶۷۸۹';
+  return String(v === null || v === undefined ? '' : v).replace(/[٠-٩۰-۹]/g, function (d) {
+    let i = ar.indexOf(d); if (i < 0) i = fa.indexOf(d);
+    return String(i);
+  });
+}
+
+export function sanitizeOcrFields(f) {
   f = (f && typeof f === 'object') ? f : {};
   const s = function (v, n) { return (v === null || v === undefined) ? '' : String(v).slice(0, n || 120); };
   const digits = function (v, n) { return s(v, 60).replace(/[^\d]/g, '').slice(0, n); };
+  const dateClean = function (v) {
+    const t = toLatinDigits(s(v, 30)).replace(/[^\d]+/g, '-').replace(/^-+|-+$/g, '');
+    const m = t.match(/(\d{4})-(\d{1,2})-(\d{1,2})/) || t.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+    if (!m) return '';
+    let y, mo, dd;
+    if (m[1].length === 4) { y = +m[1]; mo = +m[2]; dd = +m[3]; }
+    else { dd = +m[1]; mo = +m[2]; y = +m[3]; }
+    if (y < 2000 || y > 2100 || mo < 1 || mo > 12 || dd < 1 || dd > 31) return '';
+    return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + dd).slice(-2);
+  };
+  const moneyClean = function (v) {
+    let t = toLatinDigits(s(v, 40)).replace(/[^\d.,]/g, '');
+    t = t.replace(/,(?=\d{1,2}$)/, '.').replace(/,/g, '');
+    const first = t.indexOf('.');
+    if (first >= 0) t = t.slice(0, first + 1) + t.slice(first + 1).replace(/\./g, '');
+    if (!t || t === '.') return '';
+    const n = Number(t);
+    if (!isFinite(n) || n < 0 || n > 10000000) return '';
+    return String(Math.round(n * 100) / 100);
+  };
   const nameClean = function (v) {
     return s(v, 80).replace(/[\d]/g, '').replace(/[-–—ـ_.]/g, ' ').replace(/[^\u0600-\u06FF\s]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
   };
@@ -318,6 +352,7 @@ function sanitizeOcrFields(f) {
   };
   return {
     receipt: digits(f.receipt, 10), medNum: digits(f.medNum, 10), name: nameClean(f.name), phone: digits(f.phone, 15), service: serviceClean(f.service),
+    date: dateClean(f.date), paid: moneyClean(f.paid), total: moneyClean(f.total),
     text: s(f.text, 600)
   };
 }
@@ -457,6 +492,63 @@ function corsHeaders(env, origin) {
   };
 }
 
+/* ---------- TURN للمكالمات: بيانات دخول مؤقتة من المزوّد (Cloudflare Realtime TURN أو Metered) ---------- */
+const TURN_STUN = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
+
+function turnIceList(v) {
+  if (!v) return [];
+  const arr = Array.isArray(v) ? v : [v];
+  const out = [];
+  arr.forEach(function (e) {
+    if (!e) return;
+    if (Array.isArray(e.urls)) {
+      const urls = e.urls.filter(function (u) { return typeof u === 'string' && /^turns?:/i.test(u); });
+      if (urls.length) out.push({ urls: urls, username: String(e.username || ''), credential: String(e.credential || '') });
+    } else if (typeof e.urls === 'string' && /^turns?:/i.test(e.urls)) {
+      out.push({ urls: e.urls, username: String(e.username || ''), credential: String(e.credential || '') });
+    }
+  });
+  return out;
+}
+
+export async function turnIceServers(env) {
+  const servers = TURN_STUN.slice();
+  let provider = 'stun';
+  /* Cloudflare Realtime TURN */
+  if (env && env.CF_TURN_KEY_ID && env.CF_TURN_KEY_TOKEN) {
+    try {
+      const res = await fetch('https://rtc.live.cloudflare.com/v1/turn/keys/' + encodeURIComponent(env.CF_TURN_KEY_ID) + '/credentials/generate-ice-servers', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + env.CF_TURN_KEY_TOKEN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ttl: 21600 })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const list = turnIceList(data && data.iceServers);
+        if (list.length) { list.forEach(function (x) { servers.push(x); }); provider = 'cloudflare'; }
+      }
+    } catch (e) { /* fallback */ }
+  }
+  /* Metered TURN */
+  if (provider === 'stun' && env && env.METERED_APP && env.METERED_API_KEY) {
+    try {
+      const app = String(env.METERED_APP).replace(/[^a-zA-Z0-9-]/g, '');
+      const res = await fetch('https://' + app + '.metered.live/api/v1/turn/credentials?apiKey=' + encodeURIComponent(env.METERED_API_KEY));
+      if (res.ok) {
+        const data = await res.json();
+        const list = turnIceList(Array.isArray(data) ? data : (data && data.iceServers));
+        if (list.length) { list.forEach(function (x) { servers.push(x); }); provider = 'metered'; }
+      }
+    } catch (e) { /* fallback */ }
+  }
+  /* TURN ثابت (أي مزوّد): TURN_URLS + TURN_USER + TURN_PASS */
+  if (provider === 'stun' && env && env.TURN_URLS) {
+    const urls = String(env.TURN_URLS).split(',').map(function (u) { return u.trim(); }).filter(function (u) { return /^turns?:/i.test(u); });
+    if (urls.length) { servers.push({ urls: urls, username: String(env.TURN_USER || ''), credential: String(env.TURN_PASS || '') }); provider = 'static'; }
+  }
+  return { provider: provider, iceServers: servers };
+}
+
 export default {
   async fetch(request, env) {
     env = env || {};
@@ -472,7 +564,7 @@ export default {
 
     if (request.method === 'GET' && url.pathname === '/version') {
       if (!cors) return json({ error: 'origin not allowed' }, 403, {});
-      return json({ ok: true, version: WORKER_VERSION, routes: ['/vapid', '/send', '/plan', '/ocr', '/upload', '/file', '/version'] }, 200, cors);
+      return json({ ok: true, version: WORKER_VERSION, routes: ['/vapid', '/send', '/plan', '/ocr', '/upload', '/file', '/turn', '/version'] }, 200, cors);
     }
 
     /* تنزيل ملف من الشات — الكود العشوائي هو الإذن، عشان كده مش محتاج Origin */
@@ -495,6 +587,13 @@ export default {
         'Access-Control-Allow-Origin': '*'
       };
       return new Response(bytes, { status: 200, headers: headers });
+    }
+
+    if (request.method === 'GET' && url.pathname === '/turn') {
+      if (!cors) return json({ error: 'origin not allowed' }, 403, {});
+      let r;
+      try { r = await turnIceServers(env); } catch (e) { r = { provider: 'stun', iceServers: TURN_STUN.slice() }; }
+      return json({ ok: true, provider: r.provider, iceServers: r.iceServers }, 200, cors);
     }
 
     if (request.method === 'GET' && url.pathname === '/vapid') {

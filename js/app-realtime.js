@@ -1110,8 +1110,29 @@
   let dzCallListenWarned = false;
   let dzRingTimer = null, dzRingCtx = null;
   const DZ_CALL_ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
-  /* STUN بس (بدون TURN): المكالمات تشتغل على نفس الشبكة/واي فاي كتير، وممكن تفشل على شبكات موبايل مقفولة. */
-  function dzCallIceServers(){ return DZ_CALL_ICE.slice(); }
+  let dzCallIceCache = null, dzCallIceAt = 0;
+  /* بيجيب سيرفرات STUN + TURN من الـ Worker (/turn). لو الـ Worker مش متاح أو مفيش TURN متظبط، بيرجع STUN بس. */
+  async function dzCallIceServers(){
+    if(dzCallIceCache && (Date.now() - dzCallIceAt) < 1800000) return dzCallIceCache.slice();
+    try{
+      const base = dzPushWorkerBase();
+      if(base){
+        const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(()=>{ try{ ctrl.abort(); }catch(e){} }, 4000) : null;
+        try{
+          const res = await fetch(base + '/turn', { signal: ctrl ? ctrl.signal : undefined });
+          if(res && res.ok){
+            const j = await res.json();
+            if(j && Array.isArray(j.iceServers) && j.iceServers.length){
+              dzCallIceCache = j.iceServers; dzCallIceAt = Date.now();
+              return j.iceServers.slice();
+            }
+          }
+        } finally { if(timer) clearTimeout(timer); }
+      }
+    }catch(e){ /* fallback للـ STUN */ }
+    return DZ_CALL_ICE.slice();
+  }
   function dzCallSetStatus(t){ const el = document.getElementById('dzCallStatus'); if(el) el.textContent = t || ''; }
   function dzCallAvSet(name){
     const av = document.getElementById('dzCallAv');
@@ -1294,7 +1315,7 @@
     let st = null;
     try{
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === 'video' ? { facingMode: 'user' } : false });
-      const pc = new RTCPeerConnection({ iceServers: dzCallIceServers() });
+      const pc = new RTCPeerConnection({ iceServers: await dzCallIceServers() });
       const callId = genId();
       st = { pc: pc, localStream: stream, callId: callId, kind: kind, peer: peer, role: 'caller', muted: false, camOff: false, startedAt: 0, timer: null, ringTimer: null, connTimer: null, unsub: null, docReady: false, iceBuf: { callerIce: [], calleeIce: [] }, iceDone: { callerIce: 0, calleeIce: 0 } };
       dzCall = st;
@@ -1363,7 +1384,7 @@
       const kind = inc.kind === 'video' ? 'video' : 'audio';
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === 'video' ? { facingMode: 'user' } : false });
       const callId = inc.id;
-      const pc = new RTCPeerConnection({ iceServers: dzCallIceServers() });
+      const pc = new RTCPeerConnection({ iceServers: await dzCallIceServers() });
       st = { pc: pc, localStream: stream, callId: callId, kind: kind, peer: { uid: inc.from, name: inc.fromName || '—' }, role: 'callee', muted: false, camOff: false, startedAt: 0, timer: null, ringTimer: null, connTimer: null, unsub: null, docReady: false, iceBuf: { callerIce: [], calleeIce: [] }, iceDone: { callerIce: 0, calleeIce: 0 } };
       dzCall = st; dzCallIncoming = null;
       stream.getTracks().forEach(t=> pc.addTrack(t, stream));

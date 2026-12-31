@@ -362,13 +362,14 @@
       if(paid!==null) set('fPaid', paid);
     } else if(paid!==null){ set('fPaid', paid); }
     if(P.service && !P.items.length && !P.continuation) set('fProc', P.service);
+    if(P.total!==null && !isNaN(P.total) && !P.items.length && !P.continuation){ const fv=document.getElementById('fValue'); if(fv && (fv.value==='' || fv.value==null)) set('fValue', P.total); }
     if(typeof checkReceiptDuplicate==='function') checkReceiptDuplicate();
     if(P.receipt && entries.some(e=>String(e.receipt)===String(P.receipt))) notes.push('رقم الإيصال ' + P.receipt + ' متسجّل قبل كده — راجع احتمال التكرار');
     ocrState.active = true; ocrState.phone = P.phone || '';
     const box = document.getElementById('ocrReview'); box.style.display = 'block';
     box.innerHTML = `
       <div style="font-weight:900;color:var(--gold);margin-bottom:6px;">${P.ai ? '📷 البيانات اتقرت بالذكاء الاصطناعي (Gemini) — راجعها وكمّل الباقي بإيدك' : '📷 البيانات اتقرت من الإيصال — راجعها قبل الحفظ'}</div>
-      <div class="stat-sub">${P.aiNumbers ? 'القراءة الذكية تقرا: رقم الإيصال · الرقم الطبي · اسم المريض · هاتف المريض · الخدمة. كمّل التاريخ والطبيب والمدفوع بإيدك.' : 'الخانات الملوّنة بالأصفر اتملت من الصورة. عدّل أي خطأ، وبعدها أكّد المراجعة.'}</div>
+      <div class="stat-sub">${P.aiNumbers ? 'القراءة الذكية تقرا: رقم الإيصال · الرقم الطبي · اسم المريض · هاتف المريض · الخدمة · التاريخ · المدفوع · الإجمالي. كمّل الطبيب والباقي بإيدك.' : 'الخانات الملوّنة بالأصفر اتملت من الصورة. عدّل أي خطأ، وبعدها أكّد المراجعة.'}</div>
       ${[...P.warnings, ...notes].map(w=>`<div class="stat-sub" style="color:var(--rose);margin-top:4px;">⚠️ ${escapeHtml(w)}</div>`).join('')}
       ${(P.items||[]).some(i=>i.suggested) ? '<div class="stat-sub" style="margin-top:4px;">💡 البنود اتقترحت من قائمة الأسعار بالمبلغ — اتأكد إنها الإجراءات الفعلية.</div>' : ''}
       ${P.phone ? `<div class="stat-sub" style="margin-top:4px;">رقم هاتف المريض المقروء: ${escapeHtml(P.phone)} (اتحط في خانة الهاتف — عدّله لو غلط)</div>` : ''}
@@ -436,7 +437,7 @@
   // تحويل حقول الـ AI (أرقام فقط: رقم الإيصال، الرقم الطبي، هاتف المريض) لنفس شكل نتيجة parseReceiptText
   function aiFieldsToParsed(F, ctx){
     F = (F && typeof F === 'object') ? F : {};
-    const out = { receipt:'', date:'', medNum:'', patientName:'', phone:'', service:'', amount:null, type:'', doctorText:'', doctor:'', items:[], continuation:false, previousPaid:null, totalPaid:null, remaining:null, warnings:[], guessed:[], ai:true, aiNumbers:true };
+    const out = { receipt:'', date:'', medNum:'', patientName:'', phone:'', service:'', amount:null, total:null, type:'', doctorText:'', doctor:'', items:[], continuation:false, previousPaid:null, totalPaid:null, remaining:null, warnings:[], guessed:[], ai:true, aiNumbers:true };
     const str = v => (v===null || v===undefined) ? '' : String(v).trim();
     out.receipt = str(F.receipt).replace(/[^\d]/g,'').slice(0,8);
     out.medNum = str(F.medNum).replace(/[^\d]/g,'').slice(0,7);
@@ -444,6 +445,13 @@
     if(/^01[0125]\d{8}$/.test(ph)) out.phone = ph;
     out.patientName = str(F.name).replace(/[\d]/g,'').replace(/[-–—ـ_.]/g,' ').replace(/[^\u0600-\u06FF\s]/g,'').replace(/\s+/g,' ').trim().slice(0,80);
     out.service = str(F.service).replace(/[\d]/g,'').replace(/[-–—ـ_.،,]/g,' ').replace(/[^\u0600-\u06FF\s]/g,'').replace(/\s+/g,' ').trim().slice(0,80);
+    const dt = str(F.date).match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if(dt && +dt[1] >= 2000 && +dt[1] <= 2100 && +dt[2] >= 1 && +dt[2] <= 12 && +dt[3] >= 1 && +dt[3] <= 31){
+      out.date = dt[1] + '-' + ('0' + dt[2]).slice(-2) + '-' + ('0' + dt[3]).slice(-2);
+    }
+    const money = v => { const t = str(v).replace(/[^\d.]/g,''); if(!t) return null; const n = Number(t); return (isFinite(n) && n >= 0 && n <= 10000000) ? Math.round(n*100)/100 : null; };
+    out.amount = money(F.paid);
+    out.total = money(F.total);
     return ocrAddWarnings(out);
   }
   async function runReceiptOcr(file){
@@ -462,7 +470,7 @@
           if(F){
             ocrSetProgress('');
             const P = aiFieldsToParsed(F, {});
-            const rawShow = [typeof F.name === 'string' && F.name.trim() ? ('اسم المريض: ' + F.name.trim()) : '', typeof F.service === 'string' && F.service.trim() ? ('الخدمة: ' + F.service.trim()) : '', typeof F.text === 'string' ? F.text : ''].filter(Boolean).join('\n');
+            const rawShow = [typeof F.name === 'string' && F.name.trim() ? ('اسم المريض: ' + F.name.trim()) : '', typeof F.service === 'string' && F.service.trim() ? ('الخدمة: ' + F.service.trim()) : '', typeof F.date === 'string' && F.date.trim() ? ('التاريخ: ' + F.date.trim()) : '', typeof F.paid === 'string' && F.paid.trim() ? ('المدفوع: ' + F.paid.trim()) : '', typeof F.total === 'string' && F.total.trim() ? ('الإجمالي: ' + F.total.trim()) : '', typeof F.text === 'string' ? F.text : ''].filter(Boolean).join('\n');
             applyOcrToForm(P, rawShow);
             if(photoState.dataUrl) showPhotoPreview(photoState.dataUrl, 'الصورة هتتحفظ مع العملية');
             return;
