@@ -38,10 +38,11 @@
   function dzStopPresence(){
     if(dzPresenceTimer){ clearInterval(dzPresenceTimer); dzPresenceTimer = null; }
     if(dzPresenceUnsub){ try{ dzPresenceUnsub(); }catch(e){} dzPresenceUnsub = null; }
+    let offlineP = null;
     if(dzPresenceActive()){
       try{
         const uid = currentUser.uid || currentUser.id;
-        clinicRef().collection('presence').doc(uid).set({ uid, name: currentUser.name || '', role: currentUser.role || '', ts: 0, lastSeen: Date.now(), at: new Date().toISOString() }).catch(()=>{});
+        offlineP = clinicRef().collection('presence').doc(uid).set({ uid, name: currentUser.name || '', role: currentUser.role || '', ts: 0, lastSeen: Date.now(), at: new Date().toISOString() }).catch(()=>{});
       }catch(e){}
     }
     dzTyping = null;
@@ -50,6 +51,7 @@
     dzPresenceAll = [];
     renderPresenceBar();
     try{ renderChatPeople(); }catch(e){}
+    return offlineP;
   }
 
   // ---------- تنبيه التعليمات الجديدة للموجودين ----------
@@ -1466,10 +1468,12 @@
     try{ dzOpenFromUrlOrMessage(); }catch(e){}
   }
   function dzStopCollab(){
-    try{ dzStopPresence(); }catch(e){}
+    let offlineP = null;
+    try{ offlineP = dzStopPresence(); }catch(e){}
     try{ dzStopChat(); }catch(e){}
     try{ dzSetAppBadge(0); }catch(e){}
     if(dzNotifTimer){ clearInterval(dzNotifTimer); dzNotifTimer = null; }
+    return offlineP;
   }
 
   // ---------- إشعارات Web Push (والتطبيق مقفول) عبر Cloudflare Worker ----------

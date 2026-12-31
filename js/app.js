@@ -6761,20 +6761,35 @@
     setAppInert(false);
   });
 
-  function logout(){
-    try{ dzStopCollab(); }catch(e){}
-    try{ dzCloudBakTried = false; dzPlanLast = 0; }catch(e){}
-    try{ dzPushRemoveDoc(); }catch(e){}
-    try{ lockHide(); lockCloseModal(); }catch(e){}
-    if(currentUser) logAction('تسجيل خروج');
-    currentUser = null;
-    if(inactivityTimer) clearTimeout(inactivityTimer);
-    document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
-    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
-    stopRealtimeSync();
-    detachDocs(); docMode = false; servicesInDocs = false;
-    __auth.signOut();
-    showAuthScreen('login');
+  let logoutBusy = false;
+  async function logout(){
+    if(logoutBusy) return;
+    logoutBusy = true;
+    try{
+      // (١) نوقف الـ listeners والمؤقتات ونبدأ كتابات ما قبل الخروج (حضور أوفلاين + سجل النشاط + حذف اشتراك الإشعارات)
+      const cleanup = [];
+      try{ const p0 = dzStopCollab(); if(p0 && p0.then) cleanup.push(p0); }catch(e){}
+      try{ dzCloudBakTried = false; dzPlanLast = 0; }catch(e){}
+      try{ if(currentUser) cleanup.push(Promise.resolve(logAction('تسجيل خروج'))); }catch(e){}
+      try{ cleanup.push(Promise.resolve(dzPushRemoveDoc())); }catch(e){}
+      try{ lockHide(); lockCloseModal(); }catch(e){}
+      // (٢) نستنى الكتابات تخلص (بحد أقصى ٣ ث) قبل signOut — من غير ده توكن الدخول بيتشال والكتابات لسه
+      // في طابور Firestore المحلي فالسيرفر بيرفضها (في المحاكي بتظهر كخطأ 400 وقت الخروج)
+      await Promise.race([
+        Promise.all(cleanup.map(p=>Promise.resolve(p).catch(()=>{}))),
+        new Promise(r=>setTimeout(r, 3000))
+      ]);
+      currentUser = null;
+      if(inactivityTimer) clearTimeout(inactivityTimer);
+      document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+      stopRealtimeSync();
+      detachDocs(); docMode = false; servicesInDocs = false;
+      try{ await __auth.signOut(); }catch(e){}
+      showAuthScreen('login');
+    } finally {
+      logoutBusy = false;
+    }
   }
 
   __auth.onAuthStateChanged(async function(fbUser){
