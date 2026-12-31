@@ -31,7 +31,7 @@
    ============================================================ */
 
 /* رقم إصدار كود الـ Worker — زيده مع أي تعديل جديد على الكود */
-const WORKER_VERSION = '20261231-2';
+const WORKER_VERSION = '20261231-3';
 const te = new TextEncoder();
 
 function json(data, status, headers) {
@@ -312,34 +312,8 @@ function sanitizeOcrFields(f) {
   };
 }
 
-/* نداء Gemini: صورة + طلب JSON بمخطط ثابت */
-export async function geminiOcr(env, img) {
-  const key = env && env.GEMINI_API_KEY;
-  if (!key) return { error: 'ocr not configured' };
-  const model = String((env && env.GEMINI_MODEL) || 'gemini-3.8-flash').replace(/[^a-zA-Z0-9._-]/g, '') || 'gemini-3.8-flash';
-  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
-  const genCfg = { temperature: 0, responseMimeType: 'application/json', responseJsonSchema: OCR_SCHEMA };
-  const payload = {
-    contents: [{ role: 'user', parts: [{ inlineData: { mimeType: img.mime, data: img.data } }, { text: OCR_PROMPT }] }],
-    // إطفاء «التفكير» في الموديلات اللي بتدعمه: الرد بيبقى أسرع بكتير في قراءة الأرقام
-    generationConfig: Object.assign({ thinkingConfig: { thinkingBudget: 0 } }, genCfg)
-  };
-  const call = function (p) {
-    return fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': String(key) },
-      body: JSON.stringify(p)
-    });
-  };
-  let res = await call(payload);
-  if (res.status === 400) {
-    // الموديل مش بيدعم thinkingConfig — نعيد بدونها
-    payload.generationConfig = genCfg;
-    res = await call(payload);
-  }
-  if (!res.ok) return { error: 'gemini http ' + res.status };
-  let data;
-  try { data = await res.json(); } catch (e) { return { error: 'gemini bad response' }; }
+/* قراءة رد Gemini: JSON بمخطط ثابت → حقول الإيصال */
+function parseOcrReply(data) {
   const cand = data && data.candidates && data.candidates[0];
   const parts = (cand && cand.content && cand.content.parts) || [];
   let text = parts.map(function (p) { return (p && typeof p.text === 'string') ? p.text : ''; }).join('');
@@ -347,6 +321,67 @@ export async function geminiOcr(env, img) {
   let fields;
   try { fields = JSON.parse(text); } catch (e) { return { error: 'gemini bad json' }; }
   return { fields: sanitizeOcrFields(fields) };
+}
+
+/* نداء Gemini: صورة + طلب JSON بمخطط ثابت.
+   الموديل المجاني بيضرب 503/429/timeout كتير من عند Google، فبنعيد المحاولة
+   بانتظار قصير وبنبدّل لموديلات بديلة. أقصى ٤ محاولات (~٩٠ ث بالكتير). */
+const OCR_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+const OCR_TRY_TIMEOUT_MS = 22000;
+const OCR_MAX_ATTEMPTS = 4;
+const OCR_RETRY_WAIT_MS = [700, 1500, 2500];
+
+export async function geminiOcr(env, img) {
+  const key = env && env.GEMINI_API_KEY;
+  if (!key) return { error: 'ocr not configured' };
+  const clean = function (m) { return String(m || '').replace(/[^a-zA-Z0-9._-]/g, ''); };
+  const models = [];
+  [clean(env && env.GEMINI_MODEL)].concat(OCR_MODELS).forEach(function (m) {
+    if (m && models.indexOf(m) < 0) models.push(m);
+  });
+  const genCfg = { temperature: 0, responseMimeType: 'application/json', responseJsonSchema: OCR_SCHEMA };
+  // إطفاء «التفكير» في الموديلات اللي بتدعمه: الرد بيبقى أسرع بكتير في قراءة الأرقام
+  const payload = {
+    contents: [{ role: 'user', parts: [{ inlineData: { mimeType: img.mime, data: img.data } }, { text: OCR_PROMPT }] }],
+    generationConfig: Object.assign({ thinkingConfig: { thinkingBudget: 0 } }, genCfg)
+  };
+  const call = function (endpoint) {
+    return fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': String(key) },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(OCR_TRY_TIMEOUT_MS)
+    });
+  };
+  let lastErr = 'gemini failed';
+  let attempts = 0;
+  for (const model of models) {
+    const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
+    if (attempts >= OCR_MAX_ATTEMPTS) break;
+    for (let tryNo = 0; tryNo < 2 && attempts < OCR_MAX_ATTEMPTS; tryNo++) {
+      attempts++;
+      let res = null;
+      try { res = await call(endpoint); } catch (e) { res = null; }
+      if (res && res.status === 400 && payload.generationConfig.thinkingConfig) {
+        // الموديل مش بيدعم thinkingConfig — نعيد بدونها
+        payload.generationConfig = genCfg;
+        try { res = await call(endpoint); } catch (e) { res = null; }
+      }
+      if (res && res.ok) {
+        let data;
+        try { data = await res.json(); } catch (e) { return { error: 'gemini bad response' }; }
+        return parseOcrReply(data);
+      }
+      lastErr = res ? ('gemini http ' + res.status) : 'gemini timeout';
+      // timeout/404/401/403/400: مش هيظبط بإعادة المحاولة على نفس الموديل → نبدّل للموديل اللي بعده
+      if (!res || res.status < 500 && res.status !== 429) break;
+      if (attempts < OCR_MAX_ATTEMPTS) {
+        const wait = OCR_RETRY_WAIT_MS[Math.min(attempts - 1, OCR_RETRY_WAIT_MS.length - 1)];
+        await new Promise(function (r) { setTimeout(r, wait); });
+      }
+    }
+  }
+  return { error: lastErr };
 }
 
 /* ---------- ملفات الشات (مستندات وصور وأي حاجة) عبر KV ----------
