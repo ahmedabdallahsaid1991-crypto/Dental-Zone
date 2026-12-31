@@ -277,9 +277,7 @@
     const listEl = document.getElementById('chatPeopleList');
     if(!listEl || !currentUser) return;
     const teamRow = document.getElementById('chatTeamRow');
-    if(teamRow) teamRow.classList.toggle('active', !chatDm && !dzCallPickKind);
-    const pTitle = document.getElementById('chatPeopleTitle');
-    if(pTitle) pTitle.textContent = dzCallPickKind ? ('اختار مين تحب تكلمه ' + (dzCallPickKind === 'video' ? 'بالفيديو' : 'بالصوت')) : 'اختار تحكي مع مين';
+    if(teamRow) teamRow.classList.toggle('active', !chatDm);
     const tu = document.getElementById('chatTeamUnread');
     if(tu){ const n = chatUnreadTeam(); tu.style.display = n ? '' : 'none'; tu.textContent = n > 99 ? '99+' : n; }
     if(!chatPeopleOpen) return;   // القائمة مقفولة — مش محتاجين نرسمها
@@ -304,26 +302,9 @@
         ${n ? `<span class="chat-person-unread">${n > 99 ? '99+' : n}</span>` : ''}
       </button>`;
     }).join('');
-    listEl.querySelectorAll('.chat-person').forEach(b=> b.addEventListener('click', ()=>{
-      const uid = b.dataset.uid;
-      if(dzCallPickKind){
-        const k = dzCallPickKind;
-        dzCallPickKind = null;
-        const p = chatPeopleList().find(x=> x.uid === uid);
-        if(!p){ chatClosePeople(); return; }
-        chatDm = { uid: p.uid, name: p.name, role: p.role };
-        chatUnreadAnchor = null;
-        try{ chatClearReply(); }catch(e){}
-        chatClosePeople();
-        chatMarkSeen(true);
-        renderChat();
-        dzCallStart(k);
-        return;
-      }
-      chatOpenDm(uid);
-    }));
+    listEl.querySelectorAll('.chat-person').forEach(b=> b.addEventListener('click', ()=> chatOpenDm(b.dataset.uid)));
   }
-  function chatClosePeople(){ chatPeopleOpen = false; dzCallPickKind = null; const p = document.getElementById('chatPeople'); if(p) p.classList.remove('open'); }
+  function chatClosePeople(){ chatPeopleOpen = false; const p = document.getElementById('chatPeople'); if(p) p.classList.remove('open'); }
   function chatTogglePeople(force){
     chatPeopleOpen = (typeof force === 'boolean') ? force : !chatPeopleOpen;
     const p = document.getElementById('chatPeople');
@@ -345,7 +326,6 @@
   }
   function chatOpenTeam(){
     chatDm = null;
-    dzCallPickKind = null;
     chatUnreadAnchor = null;
     try{ chatClearReply(); }catch(e){}
     chatClosePeople();
@@ -356,7 +336,6 @@
   function chatOpenDm(uid){
     const p = chatPeopleList().find(x=> x.uid === uid);
     if(!p) return;
-    dzCallPickKind = null;
     chatDm = { uid: p.uid, name: p.name, role: p.role };
     chatUnreadAnchor = null;
     try{ chatClearReply(); }catch(e){}
@@ -379,6 +358,11 @@
   function chatSnippet(t, n){
     t = String(t || '').replace(/\s+/g, ' ').trim();
     return t.length > n ? (t.slice(0, n - 1) + '…') : t;
+  }
+  function chatEmojiOnly(t){
+    t = String(t || '').replace(/\s+/g, '');
+    if(!t || t.length > 12) return false;
+    try{ return /^(?:\p{Extended_Pictographic}|\u200d|\ufe0f|\u20e3)+$/u.test(t); }catch(e){ return false; }
   }
   function chatDayLabel(ts){
     const d = new Date(ts), now = new Date();
@@ -414,7 +398,7 @@
     chatCloseEmojiRow();
     renderReplyBar();
     const inp = document.getElementById('chatInput');
-    if(inp){ inp.value = m.text; chatAutoGrow(inp); inp.focus(); try{ inp.setSelectionRange(inp.value.length, inp.value.length); }catch(e){} }
+    if(inp){ inp.value = m.text; chatAutoGrow(inp); chatComposeSync(); inp.focus(); try{ inp.setSelectionRange(inp.value.length, inp.value.length); }catch(e){} }
   }
   async function chatCopy(id){
     const m = chatMsgs.find(x=> x.id === id);
@@ -453,7 +437,7 @@
   function chatForwardOpen(id){
     const m = chatMsgs.find(x=> x.id === id);
     if(!m || !chatCanUse()) return;
-    if(!m.text && !m.img && !m.audio && !(m.file && m.file.url)){ toast('مفيش حاجة تتحوّل'); return; }
+    if(!m.text && !m.img && !m.audio && !m.video && !(m.file && m.file.url)){ toast('مفيش حاجة تتحوّل'); return; }
     chatFwdMsg = m;
     const box = document.getElementById('chatFwdModal');
     const listEl = document.getElementById('chatFwdList');
@@ -472,6 +456,7 @@
     const rec = { id: genId(), uid, name: currentUser.name || '', role: currentUser.role || '', text: String(m.text || '').slice(0, 1000), ts: Date.now(), at: new Date().toISOString(), fwd: '1' };
     if(target){ rec.to = target.uid; rec.toName = target.name || ''; rec.members = [uid, target.uid]; }
     if(m.img) rec.img = m.img;
+    if(m.video){ rec.video = m.video; rec.videoDur = Number(m.videoDur) || 0; }
     if(m.audio){ rec.audio = m.audio; rec.audioDur = Number(m.audioDur) || 0; if(m.audioMime) rec.audioMime = m.audioMime; }
     if(m.file && m.file.url) rec.file = m.file;
     chatForwardClose();
@@ -489,7 +474,7 @@
     const m = chatMsgs.find(x=> x.id === id);
     if(!m || !currentUser) return;
     const mine = m.uid === (currentUser.uid || currentUser.id);
-    chatReplyTo = { id: m.id, name: mine ? 'إنت' : (m.name || '—'), text: m.text || (m.img ? '📷 صورة' : m.audio ? '🎙 رسالة صوتية' : '') };
+    chatReplyTo = { id: m.id, name: mine ? 'إنت' : (m.name || '—'), text: m.text || (m.img ? '📷 صورة' : m.video ? '🎬 فيديو' : m.audio ? '🎙 رسالة صوتية' : '') };
     chatReactTarget = null;
     chatCloseEmojiRow();
     renderReplyBar();
@@ -505,6 +490,7 @@
   }
   function chatPickReact(id){
     if(!chatMsgs.some(x=> x.id === id)) return;
+    chatReactBarHide();
     chatReactTarget = id;
     if(chatReplyTo){ chatReplyTo = null; renderReplyBar(); }
     const row = document.getElementById('chatEmoji');
@@ -561,9 +547,10 @@
   function chatListDelegateClick(e){
     const t = e.target;
     if(!t || !t.closest) return;
-    const act = t.closest('.chat-del, .chat-react-chip, .chat-quote, .chat-act, .chat-img');
+    const act = t.closest('.chat-del, .chat-react-chip, .chat-quote, .chat-act, .chat-img, .chat-voice-btn');
     if(!act) return;
     e.stopPropagation();
+    if(act.classList.contains('chat-voice-btn')){ chatVoiceToggle(act); return; }
     if(act.classList.contains('chat-del')){ chatDelete(act.dataset.id); return; }
     if(act.classList.contains('chat-react-chip')){ chatReact(act.dataset.id, act.dataset.emoji); return; }
     if(act.classList.contains('chat-quote')){ chatScrollToMsg(act.dataset.goto); return; }
@@ -585,6 +572,314 @@
     const r = e.target.closest('.chat-row');
     if(r && r.dataset.id) chatReact(r.dataset.id, '❤️');
   }
+  // ---------- مشغّل الرسايل الصوتية بشكل واتساب ----------
+  let chatVoiceAudio = null, chatVoiceEl = null, chatVoiceWrap = null;
+  function chatVoiceStop(){
+    if(chatVoiceAudio){ try{ chatVoiceAudio.pause(); }catch(e){} chatVoiceAudio = null; }
+    if(chatVoiceEl){ chatVoiceEl.textContent = '▶'; chatVoiceEl.classList.remove('on'); chatVoiceEl = null; }
+    if(chatVoiceWrap){ const i = chatVoiceWrap.querySelector('.chat-voice-bar i'); if(i) i.style.width = '0%'; chatVoiceWrap.classList.remove('playing'); chatVoiceWrap = null; }
+  }
+  function chatVoiceToggle(btn){
+    const wrap = btn && btn.closest ? btn.closest('.chat-voice') : null;
+    if(!wrap) return;
+    const src = wrap.dataset.src || '';
+    if(!src) return;
+    if(chatVoiceAudio && chatVoiceWrap === wrap){
+      if(chatVoiceAudio.paused){ chatVoiceAudio.play().catch(()=>{}); btn.textContent = '⏸'; btn.classList.add('on'); wrap.classList.add('playing'); }
+      else { chatVoiceAudio.pause(); btn.textContent = '▶'; btn.classList.remove('on'); wrap.classList.remove('playing'); }
+      return;
+    }
+    chatVoiceStop();
+    try{
+      chatVoiceAudio = new Audio(src);
+      chatVoiceEl = btn; chatVoiceWrap = wrap;
+      btn.textContent = '⏸'; btn.classList.add('on'); wrap.classList.add('playing');
+      const durEl = wrap.querySelector('.chat-voice-dur');
+      const bar = wrap.querySelector('.chat-voice-bar i');
+      const fmt = s=> chatFmtDur(Math.round(Number(s) || 0));
+      chatVoiceAudio.addEventListener('loadedmetadata', ()=>{ if(durEl && isFinite(chatVoiceAudio.duration) && chatVoiceAudio.duration > 0) durEl.textContent = fmt(chatVoiceAudio.duration); });
+      chatVoiceAudio.addEventListener('timeupdate', ()=>{
+        if(!chatVoiceAudio) return;
+        const d = chatVoiceAudio.duration || Number(wrap.dataset.dur) || 0;
+        if(bar && d) bar.style.width = Math.max(0, Math.min(100, (chatVoiceAudio.currentTime / d) * 100)) + '%';
+        if(durEl && d) durEl.textContent = chatVoiceAudio.currentTime > 0 ? fmt(chatVoiceAudio.currentTime) : fmt(d);
+      });
+      chatVoiceAudio.addEventListener('ended', ()=>{ chatVoiceStop(); });
+      chatVoiceAudio.play().catch(()=>{ toast('تعذر تشغيل التسجيل'); chatVoiceStop(); });
+    }catch(e){ chatVoiceStop(); toast('تعذر تشغيل التسجيل'); }
+  }
+  // ---------- شريط الريأكشن السريع (ضغط مطول) ----------
+  function chatReactBarHide(){
+    const bar = document.getElementById('chatReactBar');
+    if(bar) bar.classList.remove('open');
+  }
+  function chatReactBarShow(id, row){
+    const bar = document.getElementById('chatReactBar');
+    if(!bar || !row) return;
+    bar.dataset.id = id;
+    bar.classList.add('open');
+    try{
+      const r = row.getBoundingClientRect();
+      const bw = bar.offsetWidth || 300, bh = bar.offsetHeight || 52;
+      let left = r.left + (r.width / 2) - (bw / 2);
+      left = Math.max(8, Math.min(window.innerWidth - bw - 8, left));
+      let top = r.top - bh - 8;
+      if(top < 8) top = r.bottom + 8;
+      bar.style.left = left + 'px';
+      bar.style.top = top + 'px';
+    }catch(e){}
+  }
+  // ---------- إيماءات الرسايل: ضغط مطول = ريأكشن · سحب لليسار = رد ----------
+  let chatPressTimer = null, chatPressStart = null, chatLongFired = false;
+  function chatSwipeReset(st){
+    if(!st || !st.row) return;
+    try{ st.row.style.transform = ''; st.row.classList.remove('swiping', 'swipe-ready'); }catch(e){}
+  }
+  function chatGestureDown(e){
+    if(e.pointerType === 'mouse' && e.button !== 0) return;
+    const t = e.target;
+    if(!t || !t.closest) return;
+    if(t.closest('button, a, audio, video, input, textarea, .chat-voice')) return;
+    const row = t.closest('.chat-row');
+    if(!row || !row.dataset.id) return;
+    chatPressStart = { x: e.clientX, y: e.clientY, row: row, id: row.dataset.id, moved: false, long: false, swiping: false };
+    chatLongFired = false;
+    if(chatPressTimer) clearTimeout(chatPressTimer);
+    chatPressTimer = setTimeout(()=>{
+      chatPressTimer = null;
+      const st = chatPressStart;
+      if(!st || st.moved || st.long) return;
+      st.long = true; chatLongFired = true;
+      try{ if(navigator.vibrate) navigator.vibrate(15); }catch(err){}
+      chatReactBarShow(st.id, st.row);
+    }, 480);
+  }
+  function chatGestureMove(e){
+    const st = chatPressStart; if(!st) return;
+    const dx = e.clientX - st.x, dy = e.clientY - st.y;
+    if(Math.abs(dx) > 8 || Math.abs(dy) > 8) st.moved = true;
+    if(st.long) return;
+    if(st.moved && chatPressTimer){ clearTimeout(chatPressTimer); chatPressTimer = null; }
+    if(Math.abs(dy) > 28 && Math.abs(dx) < 14){ chatSwipeReset(st); chatPressStart = null; return; }
+    if(dx < -12 && Math.abs(dx) > Math.abs(dy)){
+      st.swiping = true;
+      const shift = Math.max(-86, dx);
+      st.row.style.transform = 'translateX(' + shift + 'px)';
+      st.row.classList.add('swiping');
+      st.row.classList.toggle('swipe-ready', dx <= -56);
+      if(e.cancelable){ try{ e.preventDefault(); }catch(err){} }
+    }
+  }
+  function chatGestureUp(e){
+    if(chatPressTimer){ clearTimeout(chatPressTimer); chatPressTimer = null; }
+    const st = chatPressStart; chatPressStart = null;
+    if(!st) return;
+    chatSwipeReset(st);
+    if(st.long) return;
+    if(st.swiping && st.moved){
+      const dx = e.clientX - st.x;
+      if(dx <= -56){ chatReactBarHide(); chatSetReply(st.id); }
+    }
+  }
+  function chatBindGestures(box){
+    if(!box || box.dataset.dzGestures) return;
+    box.dataset.dzGestures = '1';
+    box.addEventListener('pointerdown', chatGestureDown);
+    box.addEventListener('pointermove', chatGestureMove);
+    box.addEventListener('pointerup', chatGestureUp);
+    box.addEventListener('pointercancel', chatGestureUp);
+    box.addEventListener('contextmenu', e=>{
+      const t = e.target;
+      if(!t || !t.closest) return;
+      if(t.closest('button, a, audio, video, input, textarea, .chat-voice')) return;
+      const r = t.closest('.chat-row');
+      if(r && r.dataset.id){ e.preventDefault(); chatReactBarShow(r.dataset.id, r); }
+    });
+  }
+  // ---------- كاميرا الشات (صور وفيديو بإيفكتس زي ماسنجر) ----------
+  const CHAT_CAM_FX = [
+    { id:'none', label:'✨ عادي', filter:'none', items:[] },
+    { id:'crown', label:'👑', filter:'saturate(1.08)', items:[{e:'👑',x:.5,y:.14,s:.2,r:0}] },
+    { id:'sunglasses', label:'😎', filter:'contrast(1.06)', items:[{e:'😎',x:.5,y:.43,s:.17,r:0}] },
+    { id:'hearts', label:'💖', filter:'saturate(1.25) hue-rotate(-8deg)', items:[{e:'❤️',x:.1,y:.14,s:.11,r:-18},{e:'❤️',x:.9,y:.2,s:.09,r:14},{e:'😍',x:.5,y:.45,s:.17,r:0},{e:'💕',x:.2,y:.82,s:.1,r:0},{e:'💕',x:.8,y:.84,s:.1,r:8}] },
+    { id:'party', label:'🎉', filter:'saturate(1.35)', items:[{e:'🎉',x:.12,y:.15,s:.13,r:-22},{e:'🎉',x:.88,y:.18,s:.13,r:22},{e:'✨',x:.2,y:.68,s:.09,r:0},{e:'✨',x:.82,y:.66,s:.09,r:0},{e:'🥳',x:.5,y:.45,s:.17,r:0}] },
+    { id:'dog', label:'🐶', filter:'saturate(1.12)', items:[{e:'🐶',x:.5,y:.1,s:.18,r:0},{e:'🐾',x:.18,y:.82,s:.09,r:-15},{e:'🐾',x:.82,y:.86,s:.09,r:12}] },
+    { id:'cat', label:'🐱', filter:'saturate(1.1)', items:[{e:'🐱',x:.5,y:.1,s:.18,r:0},{e:'🐾',x:.2,y:.84,s:.09,r:0},{e:'🐾',x:.8,y:.82,s:.09,r:15}] },
+    { id:'angel', label:'😇', filter:'brightness(1.1) saturate(1.08)', items:[{e:'😇',x:.5,y:.45,s:.17,r:0},{e:'✨',x:.24,y:.28,s:.09,r:0},{e:'✨',x:.76,y:.28,s:.09,r:0}] },
+    { id:'clown', label:'🤡', filter:'saturate(1.45) contrast(1.05)', items:[{e:'🤡',x:.5,y:.45,s:.18,r:0},{e:'🎈',x:.16,y:.2,s:.1,r:-10},{e:'🎈',x:.86,y:.24,s:.1,r:10}] },
+    { id:'fire', label:'🔥', filter:'contrast(1.08) saturate(1.3)', items:[{e:'🔥',x:.5,y:.45,s:.18,r:0},{e:'🔥',x:.12,y:.78,s:.12,r:-12},{e:'🔥',x:.88,y:.78,s:.12,r:12}] },
+    { id:'bw', label:'🎞 أبيض وأسود', filter:'grayscale(1) contrast(1.12)', items:[] },
+    { id:'warm', label:'🌅 دافي', filter:'sepia(.35) saturate(1.3) brightness(1.04)', items:[] },
+    { id:'cool', label:'❄️ بارد', filter:'hue-rotate(190deg) saturate(1.2)', items:[{e:'❄️',x:.14,y:.16,s:.09,r:0},{e:'❄️',x:.86,y:.2,s:.09,r:0},{e:'❄️',x:.2,y:.82,s:.08,r:0},{e:'❄️',x:.8,y:.8,s:.08,r:0}] }
+  ];
+  let chatCam = null;
+  function chatCamFx(){ return CHAT_CAM_FX.find(f=> f.id === (chatCam && chatCam.fxId)) || CHAT_CAM_FX[0]; }
+  function chatCamRenderFx(){
+    if(!chatCam) return;
+    const fx = chatCamFx();
+    const v = document.getElementById('chatCamVideo');
+    const layer = document.getElementById('chatCamLayer');
+    if(v){ v.style.filter = (fx.filter && fx.filter !== 'none') ? fx.filter : ''; v.classList.toggle('mirror', chatCam.facing === 'user'); }
+    if(layer){ layer.innerHTML = (fx.items || []).map(it=>`<span style="left:${(it.x*100).toFixed(1)}%;top:${(it.y*100).toFixed(1)}%;font-size:${(it.s*100).toFixed(1)}vmin;transform:translate(-50%,-50%) rotate(${Number(it.r)||0}deg)">${escapeHtml(it.e)}</span>`).join(''); }
+    const strip = document.getElementById('chatCamEffects');
+    if(strip){ strip.querySelectorAll('button[data-fx]').forEach(b=> b.classList.toggle('on', b.dataset.fx === fx.id)); }
+  }
+  function chatCamStopTracks(){
+    if(chatCam && chatCam.raf){ try{ cancelAnimationFrame(chatCam.raf); }catch(e){} chatCam.raf = null; }
+    if(chatCam && chatCam.timer){ clearInterval(chatCam.timer); chatCam.timer = null; }
+    if(chatCam && chatCam.stream){ try{ chatCam.stream.getTracks().forEach(t=> t.stop()); }catch(e){} chatCam.stream = null; }
+  }
+  function chatCamClose(){
+    const rec = chatCam && chatCam.rec;
+    if(rec && rec.state && rec.state !== 'inactive'){ try{ rec.onstop = null; rec.stop(); }catch(e){} }
+    chatCamStopTracks();
+    chatCam = null;
+    const m = document.getElementById('chatCamModal'); if(m) m.classList.remove('open');
+    const v = document.getElementById('chatCamVideo'); if(v){ v.srcObject = null; v.style.filter = ''; }
+    const cv = document.getElementById('chatCamCanvas'); if(cv){ try{ cv.width = 0; cv.height = 0; }catch(e){} }
+    const layer = document.getElementById('chatCamLayer'); if(layer) layer.innerHTML = '';
+    const shoot = document.getElementById('chatCamShoot'); if(shoot) shoot.classList.remove('rec');
+    const tm = document.getElementById('chatCamTimer'); if(tm) tm.textContent = '';
+  }
+  async function chatCamStartStream(){
+    if(!chatCam) return;
+    if(chatCam.stream){ try{ chatCam.stream.getTracks().forEach(t=> t.stop()); }catch(e){} chatCam.stream = null; }
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ toast('المتصفح ده مش بيدعم الكاميرا'); chatCamClose(); return; }
+    const wantAudio = chatCam.mode === 'video';
+    try{
+      chatCam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: chatCam.facing === 'user' ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: wantAudio });
+    }catch(e){
+      console.warn('chat cam', e);
+      toast(e && e.name === 'NotAllowedError' ? 'لازم تسمح بالكاميرا (والميكروفون للفيديو)' : 'تعذر فتح الكاميرا');
+      chatCamClose(); return;
+    }
+    const v = document.getElementById('chatCamVideo');
+    if(v){ v.srcObject = chatCam.stream; try{ await v.play(); }catch(e){} }
+    chatCamRenderFx();
+    const shoot = document.getElementById('chatCamShoot'); if(shoot) shoot.classList.remove('rec');
+    const tm = document.getElementById('chatCamTimer'); if(tm) tm.textContent = '';
+    const modeBtn = document.getElementById('chatCamMode'); if(modeBtn) modeBtn.textContent = chatCam.mode === 'video' ? '📷 صورة' : '🎬 فيديو';
+  }
+  function chatCamOpen(mode){
+    try{ chatCloseMoreMenu(); }catch(e){}
+    try{ chatReactBarHide(); }catch(e){}
+    const m = document.getElementById('chatCamModal'); if(!m) return;
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ toast('المتصفح ده مش بيدعم الكاميرا'); return; }
+    const oldFacing = (chatCam && chatCam.facing) || 'user';
+    const strip = document.getElementById('chatCamEffects');
+    chatCam = { stream: null, facing: oldFacing, mode: mode === 'video' ? 'video' : 'photo', fxId: (strip && strip.dataset.fx) || 'none', rec: null, recActive: false, chunks: [], startedAt: 0, timer: null, raf: null };
+    if(strip && !strip.dataset.ready){
+      strip.dataset.ready = '1';
+      strip.innerHTML = CHAT_CAM_FX.map(f=>`<button type="button" data-fx="${escapeHtml(f.id)}" aria-label="${escapeHtml(f.label)}">${escapeHtml(f.label)}</button>`).join('');
+    }
+    m.classList.add('open');
+    chatCamRenderFx();
+    chatCamStartStream();
+  }
+  function chatCamDrawFrame(){
+    if(!chatCam) return false;
+    const v = document.getElementById('chatCamVideo');
+    const cv = document.getElementById('chatCamCanvas');
+    if(!v || !cv || !v.videoWidth || !v.videoHeight) return false;
+    const fx = chatCamFx();
+    const w = v.videoWidth, h = v.videoHeight;
+    const maxSide = chatCam.mode === 'video' ? 720 : 1280;
+    const scale = Math.min(1, maxSide / Math.max(w, h));
+    const cw = Math.max(2, Math.round(w * scale)), ch = Math.max(2, Math.round(h * scale));
+    if(cv.width !== cw || cv.height !== ch){ cv.width = cw; cv.height = ch; }
+    const ctx = cv.getContext('2d');
+    ctx.save();
+    ctx.clearRect(0, 0, cw, ch);
+    if(chatCam.facing === 'user'){ ctx.translate(cw, 0); ctx.scale(-1, 1); }
+    try{ ctx.filter = (fx.filter && fx.filter !== 'none') ? fx.filter : 'none'; }catch(e){}
+    ctx.drawImage(v, 0, 0, cw, ch);
+    ctx.restore();
+    try{ ctx.filter = 'none'; }catch(e){}
+    const base = Math.min(cw, ch);
+    (fx.items || []).forEach(it=>{
+      ctx.save();
+      ctx.translate(it.x * cw, it.y * ch);
+      ctx.rotate((Number(it.r) || 0) * Math.PI / 180);
+      ctx.font = Math.round(it.s * base) + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(it.e, 0, 0);
+      ctx.restore();
+    });
+    return true;
+  }
+  async function chatCamCapture(){
+    const cv = document.getElementById('chatCamCanvas');
+    if(!chatCam || !cv || !chatCamDrawFrame()){ toast('الكاميرا لسه شغالة… جرّب تاني'); return; }
+    let out = '';
+    try{ out = cv.toDataURL('image/jpeg', 0.86); }catch(e){ toast('تعذر التقاط الصورة'); return; }
+    if(out.length > 620000){ try{ out = cv.toDataURL('image/jpeg', 0.62); }catch(e){} }
+    if(out.length > 620000){ toast('الصورة كبيرة — جرّب تاني'); return; }
+    try{ if(navigator.vibrate) navigator.vibrate(10); }catch(e){}
+    try{ await chatSend({ img: out }); }catch(e){ console.warn('cam send', e); toast('الصورة ما اتبعتتش'); }
+    chatCamClose();
+  }
+  function chatCamStopRec(){
+    if(!chatCam || !chatCam.rec) return;
+    try{ if(chatCam.rec.state !== 'inactive') chatCam.rec.stop(); }catch(e){}
+  }
+  function chatCamStartRec(){
+    if(!chatCam) return;
+    const cv = document.getElementById('chatCamCanvas');
+    if(typeof MediaRecorder === 'undefined' || !cv || !cv.captureStream){ toast('المتصفح ده مش بيدعم تسجيل فيديو من الكاميرا'); return; }
+    if(!chatCamDrawFrame()){ toast('الكاميرا لسه شغالة… جرّب تاني'); return; }
+    let stream;
+    try{ stream = cv.captureStream(24); }catch(e){ stream = null; }
+    if(!stream){ toast('تعذر بدء تسجيل الفيديو'); return; }
+    try{ chatCam.stream.getAudioTracks().forEach(t=> stream.addTrack(t)); }catch(e){}
+    let mime = '';
+    try{
+      const types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm'];
+      for(let i=0;i<types.length;i++){ if(MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(types[i])){ mime = types[i]; break; } }
+    }catch(e){}
+    let rec;
+    try{ rec = mime ? new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 850000, audioBitsPerSecond: 64000 }) : new MediaRecorder(stream); }
+    catch(e){ try{ rec = new MediaRecorder(stream); }catch(err){ toast('تعذر بدء تسجيل الفيديو'); return; } }
+    chatCam.rec = rec;
+    chatCam.recActive = true;
+    chatCam.chunks = [];
+    chatCam.startedAt = Date.now();
+    rec.ondataavailable = e=>{ if(e && e.data && e.data.size && chatCam) chatCam.chunks.push(e.data); };
+    rec.onstop = async ()=>{
+      const st = chatCam;
+      if(!st) return;
+      st.recActive = false;
+      if(st.raf){ try{ cancelAnimationFrame(st.raf); }catch(e){} st.raf = null; }
+      if(st.timer){ clearInterval(st.timer); st.timer = null; }
+      const shoot = document.getElementById('chatCamShoot'); if(shoot) shoot.classList.remove('rec');
+      const tm = document.getElementById('chatCamTimer'); if(tm) tm.textContent = '';
+      const secs = Math.max(1, Math.round((Date.now() - st.startedAt) / 1000));
+      const rawType = rec.mimeType || mime || 'video/webm';
+      const baseType = rawType.split(';')[0] || 'video/webm';
+      const blob = new Blob(st.chunks || [], { type: baseType });
+      chatCamClose();
+      if(blob.size < 1000){ toast('الفيديو فاضي — جرّب تاني'); return; }
+      if(blob.size > 5600000){ toast('الفيديو طويل — خليه أقصر'); return; }
+      toast('جاري إرسال الفيديو…');
+      try{
+        const ext = baseType.indexOf('mp4') >= 0 ? '.mp4' : '.webm';
+        const up = await chatUploadBlob(blob, 'video-' + Date.now() + ext, baseType);
+        await chatSend({ video: up.url, videoDur: secs });
+      }catch(e){ console.warn('video send', e); toast(e && e.message === 'too-big' ? 'الفيديو كبير — خليه أقصر' : 'الفيديو ما اتبعتش — جرّب تاني'); }
+    };
+    try{ rec.start(1000); }catch(e){ chatCam.recActive = false; chatCam.rec = null; toast('تعذر بدء تسجيل الفيديو'); return; }
+    const shoot = document.getElementById('chatCamShoot'); if(shoot) shoot.classList.add('rec');
+    const tm = document.getElementById('chatCamTimer');
+    const tick = ()=>{
+      if(!chatCam || !chatCam.recActive) return;
+      const secs = Math.round((Date.now() - chatCam.startedAt) / 1000);
+      if(tm) tm.textContent = '● ' + chatFmtDur(secs);
+      if(secs >= 25) chatCamStopRec();
+    };
+    tick();
+    chatCam.timer = setInterval(tick, 500);
+    const loop = ()=>{ if(!chatCam || !chatCam.recActive) return; chatCamDrawFrame(); chatCam.raf = requestAnimationFrame(loop); };
+    chatCam.raf = requestAnimationFrame(loop);
+  }
   function renderChat(){
     const box = document.getElementById('chatList');
     if(!box) return;
@@ -595,7 +890,7 @@
     const allMsgs = chatVisibleMsgs();
     const sEl = document.getElementById('chatSearch');
     const sq = sEl ? norm(sEl.value || '') : '';
-    const list = sq ? allMsgs.filter(m=> norm((m.text || '') + ' ' + (m.name || '') + (m.img ? ' صورة' : '') + (m.audio ? ' صوتية' : '')).includes(sq)) : allMsgs;
+    const list = sq ? allMsgs.filter(m=> norm((m.text || '') + ' ' + (m.name || '') + (m.img ? ' صورة' : '') + (m.video ? ' فيديو' : '') + (m.audio ? ' صوتية' : '')).includes(sq)) : allMsgs;
     const title = document.getElementById('chatHeadTitle');
     const sub = document.getElementById('chatHeadSub');
     const av = document.getElementById('chatHeadAv');
@@ -652,7 +947,9 @@
       }).join('')}</div>` : '';
       const rt = (m.replyTo && m.replyTo.text) ? `<button type="button" class="chat-quote" data-goto="${escapeHtml(m.replyTo.id || '')}" title="اضغط للرجوع للرسالة الأصلية"><b style="color:${chatColorFor(m.replyTo.name || '')}">${escapeHtml(m.replyTo.name || '—')}</b><span>${escapeHtml(chatSnippet(m.replyTo.text, 160))}</span></button>` : '';
       const fileHtml = (m.file && m.file.url) ? `<a class="chat-file" href="${escapeHtml(m.file.url)}" target="_blank" rel="noopener" download="${escapeHtml(m.file.name || 'file')}"><span class="chat-file-ico">${chatFileIcon(m.file)}</span><span class="chat-file-info"><span class="chat-file-name">${escapeHtml(m.file.name || 'ملف')}</span><span class="chat-file-meta">${escapeHtml(chatFmtSize(m.file.size || 0))}${m.file.type ? (' · ' + escapeHtml(String(m.file.type).split('/').pop())) : ''}</span></span><span class="chat-file-dl">⬇</span></a>` : '';
-      const mediaHtml = (m.img || m.audio || fileHtml) ? `<div class="chat-media">${m.img ? `<img class="chat-img" src="${escapeHtml(m.img)}" alt="صورة" data-mid="${escapeHtml(m.id)}" loading="lazy" decoding="async">` : ''}${fileHtml}${m.audio ? `<audio class="chat-audio" controls preload="metadata" src="${escapeHtml(m.audio)}"></audio>${m.audioDur ? `<span class="chat-audio-dur">🎙 ${chatFmtDur(m.audioDur)}</span>` : ''}` : ''}</div>` : '';
+      const videoHtml = m.video ? `<video class="chat-video" src="${escapeHtml(m.video)}" controls playsinline preload="metadata"></video>` : '';
+      const voiceHtml = m.audio ? `<div class="chat-voice" data-src="${escapeHtml(m.audio)}" data-dur="${Number(m.audioDur) || 0}"><button type="button" class="chat-voice-btn" aria-label="تشغيل الرسالة الصوتية" title="تشغيل">▶</button><span class="chat-voice-mic">🎙</span><span class="chat-voice-main"><span class="chat-voice-bar"><i></i></span><span class="chat-voice-dur">${m.audioDur ? chatFmtDur(m.audioDur) : '0:00'}</span></span></div>` : '';
+      const mediaHtml = (m.img || m.audio || m.video || fileHtml) ? `<div class="chat-media">${m.img ? `<img class="chat-img" src="${escapeHtml(m.img)}" alt="صورة" data-mid="${escapeHtml(m.id)}" loading="lazy" decoding="async">` : ''}${videoHtml}${voiceHtml}${fileHtml}</div>` : '';
       const readByOther = (m.readBy && typeof m.readBy === 'object') ? Object.keys(m.readBy).filter(k=> k && k !== m.uid) : [];
       const tickHtml = mine ? (readByOther.length ? '<span class="chat-tick read" title="اتقرت">✓✓</span>' : '<span class="chat-tick" title="اتبعتت">✓</span>') : '';
       const pinned = !!(m.pinned && m.pinned.byUid);
@@ -663,7 +960,7 @@
           ${rt}
           ${m.fwd ? '<div class="chat-fwd-tag">↪ محوّلة</div>' : ''}
           ${mediaHtml}
-          ${m.text ? `<div class="chat-text">${chatLinkify(m.text || '')}</div>` : ''}
+          ${m.text ? `<div class="chat-text${chatEmojiOnly(m.text) ? ' emoji-only' : ''}">${chatLinkify(m.text || '')}</div>` : ''}
           ${rhtml}
           <span class="chat-foot">${pinned ? '<span title="رسالة مثبتة">📌</span>' : ''}${m.editedAt ? '<span class="chat-edited">معدّلة</span>' : ''}${escapeHtml(hhmm)}${tickHtml}</span>
           <span class="chat-acts">
@@ -686,6 +983,7 @@
       box.addEventListener('click', chatListDelegateClick);
       box.addEventListener('dblclick', chatListDelegateDbl);
     }
+    chatBindGestures(box);
     if(nearBottom) box.scrollTop = box.scrollHeight;
     const jb = document.getElementById('chatJumpBtn');
     if(jb) jb.classList.toggle('on', (box.scrollHeight - box.scrollTop - box.clientHeight) > 260);
@@ -757,12 +1055,9 @@
       }
       dzChatUnsub = ()=>{ unsubs.forEach(u=>{ try{ u(); }catch(e){} }); };
     }catch(e){ console.warn('chat start', e); }
-    try{ dzStartCallListen(); }catch(e){}
   }
   function dzStopChat(){
     if(dzChatUnsub){ try{ dzChatUnsub(); }catch(e){} dzChatUnsub = null; }
-    try{ dzStopCallListen(); }catch(e){}
-    try{ if(dzCall) dzCallEnd('', 'ended'); }catch(e){}
     chatMsgs = [];
     chatMigrated = {};
     chatDm = null;
@@ -776,12 +1071,12 @@
     if(!inp || !currentUser) return;
     const text = (inp.value || '').trim();
     const ex = (extra && typeof extra === 'object') ? extra : {};
-    if(!text && !ex.img && !ex.audio && !ex.file) return;
+    if(!text && !ex.img && !ex.audio && !ex.video && !ex.file) return;
     if(!chatCanUse()){ toast('الشات مش متاح لدورك'); return; }
     const blk = govWriteBlocked('chat'); if(blk){ toast(blk); return; }
     const uid = currentUser.uid || currentUser.id;
     // وضع التعديل: تحديث نص رسالة أنا صاحبها
-    if(chatEditId && !ex.img && !ex.audio && !ex.file){
+    if(chatEditId && !ex.img && !ex.audio && !ex.video && !ex.file){
       const em = chatMsgs.find(x=> x.id === chatEditId);
       chatEditId = null;
       if(!em){ try{ renderReplyBar(); }catch(e){} return; }
@@ -789,6 +1084,7 @@
       const nt = text.slice(0, 1000), oldText = em.text || '', hadEdited = em.editedAt || 0;
       em.text = nt; em.editedAt = Date.now();
       inp.value = ''; inp.style.height = '';
+      chatComposeSync();
       try{ await clinicRef().collection(chatColFor(em)).doc(em.id).set({ text: nt, editedAt: em.editedAt }, { merge: true }); renderReplyBar(); }
       catch(e){ em.text = oldText; if(hadEdited) em.editedAt = hadEdited; else delete em.editedAt; inp.value = text; renderReplyBar(); toast('التعديل ما اتحفظش — راجع النت أو قواعد الأمان'); }
       try{ renderChat(); }catch(e){}
@@ -800,12 +1096,14 @@
     const target = chatDm;
     const rec = { id, uid, name: currentUser.name || '', role: currentUser.role || '', text: text.slice(0, 1000), ts: Date.now(), at: new Date().toISOString() };
     if(ex.img) rec.img = ex.img;
+    if(ex.video){ rec.video = String(ex.video).slice(0, 600); rec.videoDur = Number(ex.videoDur) || 0; }
     if(ex.audio){ rec.audio = ex.audio; rec.audioDur = Number(ex.audioDur) || 0; if(ex.audioMime) rec.audioMime = String(ex.audioMime).slice(0, 60); }
     if(ex.file && ex.file.url){ rec.file = { name: String(ex.file.name || 'ملف').slice(0, 120), url: String(ex.file.url).slice(0, 600), type: String(ex.file.type || 'application/octet-stream').slice(0, 100), size: Number(ex.file.size) || 0 }; }
     if(target){ rec.to = target.uid; rec.toName = target.name || ''; rec.members = [uid, target.uid]; }
     if(rt) rec.replyTo = { id: rt.id, name: rt.name, text: chatSnippet(rt.text, 200) };
     inp.value = '';
     inp.style.height = '';
+    chatComposeSync();
     const col = target ? 'dm' : 'chat';
     try{ await clinicRef().collection(col).doc(id).set(rec); if(rt) chatClearReply(); try{ dzTypingStop(); }catch(e){} try{ dzPushChat(rec); }catch(e){} }
     catch(e){ console.error('chat send', e); inp.value = text; toast('الرسالة ما اتبعتتش — راجع النت أو قواعد الأمان'); }
@@ -914,24 +1212,43 @@
       toast(e && e.name === 'NotAllowedError' ? 'لازم تسمح بالميكروفون' : 'تعذر الوصول للميكروفون');
     });
   }
+  async function chatUploadBlob(blob, name, type){
+    const base = dzPushWorkerBase();
+    if(!base) throw new Error('no-worker');
+    const dataUrl = await chatBlobToDataUrl(blob);
+    const data = String(dataUrl).split(',')[1] || '';
+    if(!data) throw new Error('empty');
+    if(data.length > 7800000) throw new Error('too-big');
+    const res = await fetch(base + '/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name, type: type || 'application/octet-stream', data: data }) });
+    const j = await res.json().catch(()=> null);
+    if(!res.ok || !j || !j.ok || !j.url) throw new Error((j && j.error) || ('http ' + res.status));
+    return { url: j.url, name: j.name || name, type: j.type || type, size: Number(j.size) || blob.size || 0 };
+  }
   async function chatFileUpload(file){
     if(!file) return;
-    const max = 8 * 1024 * 1024;
-    if(file.size > max){ toast('الملف كبير — أقصى حجم 8 ميجا'); return; }
-    const base = dzPushWorkerBase();
-    if(!base){ toast('إرسال الملفات محتاج سيرفر الإشعارات — شوف docs/push-worker-setup.md'); return; }
+    const max = 5.5 * 1024 * 1024;
+    if(file.size > max){ toast('الملف كبير — أقصى حجم 5.5 ميجا'); return; }
+    if(!dzPushWorkerBase()){ toast('إرسال الملفات محتاج سيرفر الإشعارات — شوف docs/push-worker-setup.md'); return; }
     const name = String(file.name || 'file').slice(0, 120);
     toast('جاري رفع الملف…');
     try{
-      const dataUrl = await chatBlobToDataUrl(file);
-      const data = String(dataUrl).split(',')[1] || '';
-      if(!data) throw new Error('empty');
-      const res = await fetch(base + '/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name, type: file.type || 'application/octet-stream', data: data }) });
-      const j = await res.json().catch(()=> null);
-      if(!res.ok || !j || !j.ok || !j.url) throw new Error((j && j.error) || ('http ' + res.status));
-      await chatSend({ file: { name: j.name || name, url: j.url, type: j.type || file.type || 'application/octet-stream', size: Number(j.size) || file.size || 0 } });
+      const up = await chatUploadBlob(file, name, file.type || 'application/octet-stream');
+      await chatSend({ file: { name: up.name, url: up.url, type: up.type || file.type || 'application/octet-stream', size: up.size || file.size || 0 } });
       toast('تم إرسال الملف ✅');
-    }catch(e){ console.warn('file upload', e); toast('الملف ما اترفعش — جرّب تاني أو ملف أصغر'); }
+    }catch(e){ console.warn('file upload', e); toast(e && e.message === 'too-big' ? 'الملف كبير — أقصى حجم 5.5 ميجا' : 'الملف ما اترفعش — جرّب تاني أو ملف أصغر'); }
+  }
+  async function chatVideoUpload(file){
+    if(!file) return;
+    if(!/^video\//.test(file.type || '')){ toast('اختار ملف فيديو'); return; }
+    if(file.size > 5.5 * 1024 * 1024){ toast('الفيديو كبير — أقصى حجم 5.5 ميجا (سجّل فيديو أقصر)'); return; }
+    if(!dzPushWorkerBase()){ toast('إرسال الفيديوهات محتاج سيرفر الإشعارات — شوف docs/push-worker-setup.md'); return; }
+    toast('جاري رفع الفيديو…');
+    try{
+      const type = /^video\/(mp4|webm)/.test(file.type) ? file.type : 'video/mp4';
+      const up = await chatUploadBlob(file, String(file.name || 'video.mp4').slice(0, 120), type);
+      await chatSend({ video: up.url, videoDur: 0 });
+      toast('تم إرسال الفيديو ✅');
+    }catch(e){ console.warn('video upload', e); toast(e && e.message === 'too-big' ? 'الفيديو كبير — خليه أقصر' : 'الفيديو ما اترفعش — جرّب فيديو أقصر أو أصغر'); }
   }
   async function chatDelete(id){
     const m = chatMsgs.find(x=> x.id === id);
@@ -947,6 +1264,11 @@
     inp.style.height = 'auto';
     inp.style.height = Math.min(inp.scrollHeight || 42, 130) + 'px';
   }
+  function chatComposeSync(){
+    const comp = document.getElementById('chatCompose');
+    const inp = document.getElementById('chatInput');
+    if(comp && inp) comp.classList.toggle('has-text', !!(inp.value || '').trim());
+  }
   function bindChatUi(){
     if(dzChatBound) return;
     dzChatBound = true;
@@ -959,11 +1281,11 @@
       inp.addEventListener('keydown', e=>{
         if(e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); chatSend(); }
       });
-      inp.addEventListener('input', ()=>{ chatAutoGrow(inp); try{ if((inp.value || '').trim()) dzTypingPing(); else dzTypingStop(); }catch(e){} });
+      inp.addEventListener('input', ()=>{ chatAutoGrow(inp); chatComposeSync(); try{ if((inp.value || '').trim()) dzTypingPing(); else dzTypingStop(); }catch(e){} });
     }
     if(emojiRow && !emojiRow.dataset.ready){
       emojiRow.dataset.ready = '1';
-      ['😊','😂','👍','🙏','✅','❤️','🔥','👌','😅','🥰','🤝','👍🏻','😉','🙌'].forEach(em=>{
+      ['😀','😃','😄','😁','😆','😅','😂','🤣','😊','😇','🙂','🙃','😉','😍','🥰','😘','😋','😛','😜','🤪','🤓','😎','🥳','😏','😒','😞','😔','😟','😕','🙁','😣','😖','😫','😩','🥺','😢','😭','😤','😠','😡','🤯','😳','🥵','🥶','😱','😨','😰','😥','😓','🤗','🤔','🤭','🤫','😶','😐','😑','😬','🙄','😮','😲','🥱','😴','🤤','😵','🤢','🤮','🤧','😷','🤒','🤕','🤠','😈','👿','🤡','💩','👻','💀','👽','🤖','🙈','🙉','🙊','👍','👎','👌','✌️','🤞','🤟','🤘','🤙','👈','👉','👆','👇','☝️','✋','🤚','👋','🤝','🙏','💪','👏','🙌','❤️','🧡','💛','💚','💙','💜','🖤','🤍','💔','💕','💖','💯','🔥','✨','🎉','🎊','🎈','🎁','🌹','🌸','🌻','🌟','☀️','🌙','⚡','✅','❌','⚠️','❗','❓','💤','💬','👀','🧠','🦷','💉','💊','🏥','💰','📅','⏰','📌','📎','🎙','🎬','📷'].forEach(em=>{
         const b = document.createElement('button');
         b.type = 'button'; b.textContent = em; b.setAttribute('aria-label', 'إضافة إيموجي');
         b.addEventListener('click', ()=>{
@@ -972,7 +1294,7 @@
           const at = inp.selectionStart != null ? inp.selectionStart : inp.value.length;
           inp.value = inp.value.slice(0, at) + em + inp.value.slice(at);
           try{ inp.focus(); inp.setSelectionRange(at + em.length, at + em.length); }catch(e){}
-          chatAutoGrow(inp);
+          chatAutoGrow(inp); chatComposeSync();
         });
         emojiRow.appendChild(b);
       });
@@ -994,7 +1316,7 @@
         const at = inp.selectionStart != null ? inp.selectionStart : inp.value.length;
         inp.value = inp.value.slice(0, at) + txt + inp.value.slice(at);
         try{ inp.focus(); inp.setSelectionRange(at + txt.length, at + txt.length); }catch(e){}
-        chatAutoGrow(inp);
+        chatAutoGrow(inp); chatComposeSync();
         try{ dzTypingPing(); }catch(e){}
       });
     }
@@ -1006,10 +1328,11 @@
     if(sClr) sClr.addEventListener('click', ()=>{ if(sInp){ sInp.value = ''; sClr.classList.remove('on'); renderChat(); } });
     const imgBtn = document.getElementById('chatImgBtn');
     const imgFile = document.getElementById('chatImgFile');
-    const camFile = document.getElementById('chatCamFile');
+    const videoFile = document.getElementById('chatVideoFile');
     const imgMenu = document.getElementById('chatImgMenu');
     const imgCam = document.getElementById('chatImgCam');
     const imgGal = document.getElementById('chatImgGal');
+    const videoPick = document.getElementById('chatVideoPick');
     const chatImgMenuToggle = (open)=>{
       if(!imgMenu) return;
       imgMenu.classList.toggle('open', !!open);
@@ -1025,10 +1348,34 @@
       catch(e){ console.warn('img send', e); toast(e && e.message === 'too-big' ? 'الصورة كبيرة — جرب صورة أصغر' : 'تعذر قراءة الصورة'); }
     };
     if(imgBtn && imgMenu) imgBtn.addEventListener('click', e=>{ e.stopPropagation(); chatImgMenuToggle(!imgMenu.classList.contains('open')); });
-    if(imgCam && camFile) imgCam.addEventListener('click', ()=>{ chatImgMenuToggle(false); camFile.click(); });
+    if(imgCam) imgCam.addEventListener('click', ()=>{ chatImgMenuToggle(false); chatCamOpen('photo'); });
     if(imgGal && imgFile) imgGal.addEventListener('click', ()=>{ chatImgMenuToggle(false); imgFile.click(); });
     if(imgFile) imgFile.addEventListener('change', ()=> chatImgPicked(imgFile));
-    if(camFile) camFile.addEventListener('change', ()=> chatImgPicked(camFile));
+    if(videoPick && videoFile) videoPick.addEventListener('click', ()=>{ chatImgMenuToggle(false); videoFile.click(); });
+    if(videoFile) videoFile.addEventListener('change', ()=>{ const f = videoFile.files && videoFile.files[0]; videoFile.value = ''; if(f) chatVideoUpload(f); });
+    const reactBar = document.getElementById('chatReactBar');
+    if(reactBar){
+      reactBar.addEventListener('click', e=>{
+        const b = (e.target && e.target.closest) ? e.target.closest('button') : null;
+        if(!b) return;
+        const id = reactBar.dataset.id;
+        if(b.dataset.more){ chatReactBarHide(); chatPickReact(id); return; }
+        if(b.dataset.emoji){ chatReactBarHide(); chatReact(id, b.dataset.emoji); }
+      });
+    }
+    document.addEventListener('pointerdown', e=>{
+      const bar = document.getElementById('chatReactBar');
+      if(bar && bar.classList.contains('open') && !bar.contains(e.target)) chatReactBarHide();
+    }, true);
+    const camModal = document.getElementById('chatCamModal');
+    if(camModal){
+      const camClose = document.getElementById('chatCamClose'); if(camClose) camClose.addEventListener('click', chatCamClose);
+      const camFlip = document.getElementById('chatCamFlip'); if(camFlip) camFlip.addEventListener('click', ()=>{ if(!chatCam || chatCam.recActive) return; chatCam.facing = chatCam.facing === 'user' ? 'environment' : 'user'; chatCamRenderFx(); chatCamStartStream(); });
+      const camShoot = document.getElementById('chatCamShoot'); if(camShoot) camShoot.addEventListener('click', ()=>{ if(!chatCam) return; if(chatCam.mode === 'video'){ if(chatCam.recActive) chatCamStopRec(); else chatCamStartRec(); } else chatCamCapture(); });
+      const camMode = document.getElementById('chatCamMode'); if(camMode) camMode.addEventListener('click', ()=>{ if(!chatCam || chatCam.recActive) return; chatCam.mode = chatCam.mode === 'video' ? 'photo' : 'video'; chatCamStartStream(); });
+      const camFx = document.getElementById('chatCamEffects'); if(camFx) camFx.addEventListener('click', e=>{ const b = (e.target && e.target.closest) ? e.target.closest('button[data-fx]') : null; if(!b || !chatCam || chatCam.recActive) return; chatCam.fxId = b.dataset.fx; camFx.dataset.fx = chatCam.fxId; chatCamRenderFx(); });
+      const camGal = document.getElementById('chatCamGallery'); if(camGal) camGal.addEventListener('click', ()=>{ chatCamClose(); if(imgGal) imgGal.click(); });
+    }
     document.addEventListener('click', e=>{ if(imgMenu && imgMenu.classList.contains('open') && !imgMenu.contains(e.target) && e.target !== imgBtn) chatImgMenuToggle(false); });
     document.addEventListener('keydown', e=>{ if(e.key === 'Escape') chatImgMenuToggle(false); });
     const micBtn = document.getElementById('chatMicBtn');
@@ -1070,7 +1417,7 @@
     const jumpBtn = document.getElementById('chatJumpBtn');
     const listBox = document.getElementById('chatList');
     if(listBox && jumpBtn){
-      listBox.addEventListener('scroll', ()=>{ jumpBtn.classList.toggle('on', (listBox.scrollHeight - listBox.scrollTop - listBox.clientHeight) > 260); });
+      listBox.addEventListener('scroll', ()=>{ jumpBtn.classList.toggle('on', (listBox.scrollHeight - listBox.scrollTop - listBox.clientHeight) > 260); chatReactBarHide(); });
       jumpBtn.addEventListener('click', ()=>{ try{ listBox.scrollTo({ top: listBox.scrollHeight, behavior:'smooth' }); }catch(e){ listBox.scrollTop = listBox.scrollHeight; } });
     }
     const pinInfo = document.getElementById('chatPinInfo');
@@ -1085,393 +1432,10 @@
     const anyFile = document.getElementById('chatAnyFile');
     if(filePick && anyFile && imgMenu) filePick.addEventListener('click', ()=>{ chatImgMenuToggle(false); anyFile.click(); });
     if(anyFile) anyFile.addEventListener('change', ()=>{ const f = anyFile.files && anyFile.files[0]; anyFile.value = ''; if(f) chatFileUpload(f); });
-    const callBtn = document.getElementById('chatCallBtn');
-    if(callBtn) callBtn.addEventListener('click', ()=> dzCallStart('audio'));
-    const videoBtn = document.getElementById('chatVideoBtn');
-    if(videoBtn) videoBtn.addEventListener('click', ()=> dzCallStart('video'));
-    const cAcc = document.getElementById('dzCallAccept');
-    if(cAcc) cAcc.addEventListener('click', ()=> dzCallAccept());
-    const cEnd = document.getElementById('dzCallEnd');
-    if(cEnd) cEnd.addEventListener('click', ()=>{ if(dzCall) dzCallEnd('تم إنهاء المكالمة', 'ended'); else dzCallDecline(); });
-    const cMute = document.getElementById('dzCallMute');
-    if(cMute) cMute.addEventListener('click', ()=> dzCallToggleMute());
-    const cCam = document.getElementById('dzCallCam');
-    if(cCam) cCam.addEventListener('click', ()=> dzCallToggleCam());
     document.addEventListener('visibilitychange', ()=>{
       if(document.visibilityState === 'visible' && currentUser && activeViewName() === 'chat') chatMarkSeen();
       if(document.visibilityState === 'visible' && currentUser){ try{ dzSyncTomorrowPlan(); }catch(e){} try{ dzCloudBackupAuto(); }catch(e){} }
     });
-  }
-  // ---------- مكالمات صوتية/فيديو (WebRTC) — الإشارات في مجموعة calls ----------
-  let dzCall = null;
-  let dzCallPickKind = null;
-  let dzCallIncoming = null;
-  let dzCallIncomingUnsub = null;
-  let dzCallListenWarned = false;
-  let dzRingTimer = null, dzRingCtx = null;
-  const DZ_CALL_ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
-  let dzCallIceCache = null, dzCallIceAt = 0;
-  /* بيجيب سيرفرات STUN + TURN من الـ Worker (/turn). لو الـ Worker مش متاح أو مفيش TURN متظبط، بيرجع STUN بس. */
-  async function dzCallIceServers(){
-    if(dzCallIceCache && (Date.now() - dzCallIceAt) < 1800000) return dzCallIceCache.slice();
-    try{
-      const base = dzPushWorkerBase();
-      if(base){
-        const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-        const timer = ctrl ? setTimeout(()=>{ try{ ctrl.abort(); }catch(e){} }, 4000) : null;
-        try{
-          const res = await fetch(base + '/turn', { signal: ctrl ? ctrl.signal : undefined });
-          if(res && res.ok){
-            const j = await res.json();
-            if(j && Array.isArray(j.iceServers) && j.iceServers.length){
-              dzCallIceCache = j.iceServers; dzCallIceAt = Date.now();
-              return j.iceServers.slice();
-            }
-          }
-        } finally { if(timer) clearTimeout(timer); }
-      }
-    }catch(e){ /* fallback للـ STUN */ }
-    return DZ_CALL_ICE.slice();
-  }
-  function dzCallSetStatus(t){ const el = document.getElementById('dzCallStatus'); if(el) el.textContent = t || ''; }
-  function dzCallAvSet(name){
-    const av = document.getElementById('dzCallAv');
-    if(av){ av.style.background = chatColorFor(name || '—'); av.textContent = String(name || '?').trim().charAt(0) || '?'; }
-    const n = document.getElementById('dzCallName'); if(n) n.textContent = name || '—';
-  }
-  function dzCallShow(name, mode, kind){
-    const ov = document.getElementById('dzCallOv'); if(!ov) return;
-    dzCallAvSet(name);
-    ov.classList.add('open');
-    const acc = document.getElementById('dzCallAccept'); if(acc) acc.style.display = mode === 'incoming' ? 'flex' : 'none';
-    const mute = document.getElementById('dzCallMute'); if(mute) mute.style.display = mode === 'incoming' ? 'none' : 'flex';
-    const cam = document.getElementById('dzCallCam'); if(cam) cam.style.display = (mode === 'incoming' || kind !== 'video') ? 'none' : 'flex';
-    const end = document.getElementById('dzCallEnd'); if(end) end.style.display = 'flex';
-    const vids = document.getElementById('dzCallVideos'); if(vids) vids.classList.remove('on');
-    const loc = document.getElementById('dzCallLocal'); if(loc) loc.classList.remove('on');
-    dzCallSetStatus(mode === 'incoming' ? ((kind === 'video' ? 'مكالمة فيديو واردة' : 'مكالمة صوتية واردة') + '…') : 'جاري الاتصال…');
-  }
-  function dzCallHide(){
-    const ov = document.getElementById('dzCallOv'); if(ov) ov.classList.remove('open');
-    try{
-      const ra = document.getElementById('dzCallRemoteAudio'); if(ra){ if(ra.pause) ra.pause(); ra.srcObject = null; }
-      const rv = document.getElementById('dzCallRemoteVideo'); if(rv) rv.srcObject = null;
-      const lv = document.getElementById('dzCallLocal'); if(lv){ lv.srcObject = null; lv.classList.remove('on'); }
-      const vids = document.getElementById('dzCallVideos'); if(vids) vids.classList.remove('on');
-    }catch(e){}
-    dzCallSetStatus('');
-  }
-  let dzAudioCtx = null;
-  function dzUnlockAudio(){
-    try{
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if(!AC) return;
-      if(!dzAudioCtx) dzAudioCtx = new AC();
-      if(dzAudioCtx.state === 'suspended' && dzAudioCtx.resume) dzAudioCtx.resume().catch(()=>{});
-    }catch(e){}
-  }
-  try{ document.addEventListener('pointerdown', dzUnlockAudio, { passive: true }); }catch(e){}
-  function dzRingStart(){
-    dzRingStop();
-    try{
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if(AC){
-        dzRingCtx = dzAudioCtx || new AC();
-        try{ if(dzRingCtx.state === 'suspended' && dzRingCtx.resume) dzRingCtx.resume().catch(()=>{}); }catch(e){}
-        const beep = ()=>{
-          try{
-            if(!dzRingCtx) return;
-            const o = dzRingCtx.createOscillator(), g = dzRingCtx.createGain();
-            o.type = 'sine'; o.frequency.value = 880; g.gain.value = 0.12;
-            o.connect(g); g.connect(dzRingCtx.destination); o.start(); o.stop(dzRingCtx.currentTime + 0.35);
-          }catch(e){}
-        };
-        beep();
-        dzRingTimer = setInterval(beep, 1500);
-      }
-      try{ if(navigator.vibrate) navigator.vibrate([300, 150, 300]); }catch(e){}
-    }catch(e){}
-  }
-  function dzRingStop(){
-    if(dzRingTimer){ clearInterval(dzRingTimer); dzRingTimer = null; }
-    try{ if(navigator.vibrate) navigator.vibrate(0); }catch(e){}
-    try{ if(dzRingCtx && dzRingCtx !== dzAudioCtx && dzRingCtx.close) dzRingCtx.close(); }catch(e){}
-    dzRingCtx = null;
-  }
-  function dzCallPrepareMedia(st){
-    const pc = st.pc;
-    pc.ontrack = e=>{
-      try{
-        const remote = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
-        if(st.kind === 'video' && e.track && e.track.kind === 'video'){
-          const rv = document.getElementById('dzCallRemoteVideo');
-          if(rv){ rv.srcObject = remote; const vids = document.getElementById('dzCallVideos'); if(vids) vids.classList.add('on'); const p = rv.play && rv.play(); if(p && p.catch) p.catch(()=>{}); }
-        }
-        const ra = document.getElementById('dzCallRemoteAudio');
-        if(ra){ ra.srcObject = remote; const p = ra.play && ra.play(); if(p && p.catch) p.catch(()=>{}); }
-      }catch(err){ console.warn('call track', err); }
-    };
-    if(st.kind === 'video'){
-      const lv = document.getElementById('dzCallLocal');
-      if(lv){ lv.srcObject = st.localStream; lv.muted = true; lv.classList.add('on'); const p = lv.play && lv.play(); if(p && p.catch) p.catch(()=>{}); }
-    }
-  }
-  function dzCallPushIce(st){
-    if(!st || !st.docReady) return;
-    try{
-      const key = st.role === 'caller' ? 'callerIce' : 'calleeIce';
-      clinicRef().collection('calls').doc(st.callId).set({ [key]: st.iceBuf[key] }, { merge: true }).catch(()=>{});
-    }catch(e){}
-  }
-  async function dzCallAddIce(st, arr, key){
-    if(!st || !Array.isArray(arr) || !st.pc || !st.pc.remoteDescription) return;
-    if(!st.iceDone) st.iceDone = { callerIce: 0, calleeIce: 0 };
-    for(let i = st.iceDone[key] || 0; i < arr.length; i++){
-      try{ await st.pc.addIceCandidate(arr[i]); }catch(e){ console.warn('ice add', e); }
-      st.iceDone[key] = i + 1;
-    }
-  }
-  function dzCallSetConnected(st){
-    if(!st) return;
-    const acc = document.getElementById('dzCallAccept'); if(acc) acc.style.display = 'none';
-    if(st.startedAt) return;
-    st.startedAt = Date.now();
-    if(st.ringTimer){ clearTimeout(st.ringTimer); st.ringTimer = null; }
-    dzCallSetStatus(st.muted ? 'متصل · الميكروفون مكتوم' : 'متصل');
-    st.timer = setInterval(()=>{
-      if(!dzCall || dzCall !== st){ clearInterval(st.timer); return; }
-      if(st.muted) return;
-      dzCallSetStatus('متصل · ' + chatFmtDur(Math.round((Date.now() - st.startedAt) / 1000)));
-    }, 1000);
-  }
-  function dzStartCallListen(){
-    dzStopCallListen();
-    if(!currentUser || currentUser.supervisorView || currentUser.role === 'lab') return;
-    if(!chatCanUse()) return;
-    const me = chatMeUid();
-    try{
-      // لازم الاستعلام يكون متوافق مع قواعد الأمان (العضو لازم يكون في members)،
-      // فبنسأل بـ array-contains على members ونفلتر على to/status في الكود.
-      dzCallIncomingUnsub = clinicRef().collection('calls').where('members', 'array-contains', me).onSnapshot(snap=>{
-        const now = Date.now();
-        let inv = null;
-        snap.docs.forEach(d=>{
-          const c = Object.assign({ id: d.id }, d.data());
-          if(c && c.to === me && c.status === 'ringing' && c.from && c.from !== me && c.offer && (now - Number(c.createdAt || 0)) < 45000) inv = c;
-        });
-        if(inv){
-          if(!dzCall && !dzCallIncoming){ dzCallIncoming = inv; dzShowIncoming(inv); }
-        } else if(!dzCall && dzCallIncoming){
-          dzHideIncoming();
-        }
-      }, err=>{
-        console.warn('calls listen', err);
-        if(err && err.code === 'permission-denied' && !dzCallListenWarned){
-          dzCallListenWarned = true;
-          try{ toast('المكالمات الواردة مش شغالة — قواعد Firestore للمكالمات (calls) لازم تتنشر'); }catch(e){}
-        }
-      });
-    }catch(e){ console.warn('start call listen', e); }
-  }
-  function dzStopCallListen(){
-    if(dzCallIncomingUnsub){ try{ dzCallIncomingUnsub(); }catch(e){} dzCallIncomingUnsub = null; }
-    dzRingStop();
-    dzCallIncoming = null;
-  }
-  function dzShowIncoming(c){
-    if(!c || !c.id) return;
-    dzCallShow(c.fromName || '—', 'incoming', c.kind === 'video' ? 'video' : 'audio');
-    dzRingStart();
-  }
-  function dzHideIncoming(){
-    dzRingStop();
-    dzCallIncoming = null;
-    if(!dzCall) dzCallHide();
-  }
-  async function dzCallPush(fromUid, fromName, toUid, kind){
-    try{
-      if(!dzPushWorkerBase() || !toUid) return;
-      const subs = await dzPushRecipients(fromUid || chatMeUid(), toUid);
-      if(!subs.length) return;
-      const hide = dzPushHideText();
-      const url = './?open=chat&dm=' + encodeURIComponent(fromUid || chatMeUid()) + '&dmName=' + encodeURIComponent(fromName || '');
-      const kTxt = kind === 'video' ? 'فيديو' : 'صوتية';
-      await dzPushSend({ title: hide ? '📞 Dental Zone — مكالمة واردة' : ('📞 مكالمة ' + kTxt + ' من ' + (fromName || '—')), body: hide ? 'افتح التطبيق عشان ترد' : 'اضغط للرد على المكالمة', tag: 'dz-call', url: url, call: true, subs: subs });
-    }catch(e){ console.warn('call push', e); }
-  }
-  async function dzCallStart(kind){
-    kind = kind === 'video' ? 'video' : 'audio';
-    if(dzCall || dzCallIncoming){ toast('فيه مكالمة شغالة'); return; }
-    if(!chatCanUse()){ toast('الشات مش متاح لدورك'); return; }
-    try{ chatCloseMoreMenu(); }catch(e){}
-    if(!chatDm){
-      if(!chatPeopleList().length){ toast('مفيش حد تاني ظهر في القائمة لسه'); return; }
-      dzCallPickKind = kind;
-      chatTogglePeople(true);
-      return;
-    }
-    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof RTCPeerConnection === 'undefined'){ toast('المتصفح ده مش بيدعم المكالمات'); return; }
-    const peer = chatDm;
-    let st = null;
-    try{
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === 'video' ? { facingMode: 'user' } : false });
-      const pc = new RTCPeerConnection({ iceServers: await dzCallIceServers() });
-      const callId = genId();
-      st = { pc: pc, localStream: stream, callId: callId, kind: kind, peer: peer, role: 'caller', muted: false, camOff: false, startedAt: 0, timer: null, ringTimer: null, connTimer: null, unsub: null, docReady: false, iceBuf: { callerIce: [], calleeIce: [] }, iceDone: { callerIce: 0, calleeIce: 0 } };
-      dzCall = st;
-      stream.getTracks().forEach(t=> pc.addTrack(t, stream));
-      dzCallPrepareMedia(st);
-      pc.onicecandidate = e=>{
-        if(!e || !e.candidate || !dzCall || dzCall.callId !== callId) return;
-        const cd = e.candidate.toJSON ? e.candidate.toJSON() : e.candidate;
-        st.iceBuf.callerIce.push(cd);
-        dzCallPushIce(st);
-      };
-      pc.onconnectionstatechange = ()=>{
-        if(!dzCall || dzCall.callId !== callId) return;
-        if(pc.connectionState === 'connected') dzCallSetConnected(dzCall);
-        else if(pc.connectionState === 'failed') dzCallEnd('تعذر الاتصال بالمكالمة — جرّب شبكة تانية', 'ended');
-      };
-      pc.oniceconnectionstatechange = ()=>{
-        if(!dzCall || dzCall.callId !== callId) return;
-        if(pc.iceConnectionState === 'failed') dzCallEnd('تعذر الاتصال بالمكالمة — جرّب شبكة تانية', 'ended');
-      };
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      dzCallShow(peer.name || '—', 'caller', kind);
-      await clinicRef().collection('calls').doc(callId).set({
-        id: callId, from: chatMeUid(), fromName: currentUser.name || '', to: peer.uid, toName: peer.name || '',
-        members: [chatMeUid(), peer.uid], kind: kind, status: 'ringing', offer: { type: offer.type, sdp: offer.sdp }, createdAt: Date.now()
-      });
-      st.docReady = true;
-      dzCallPushIce(st);
-      dzCallPush(chatMeUid(), currentUser.name || '', peer.uid, kind);
-      st.unsub = clinicRef().collection('calls').doc(callId).onSnapshot(async snap=>{
-        if(!dzCall || dzCall.callId !== callId) return;
-        if(!snap.exists){ dzCallEnd('انتهت المكالمة', 'ended'); return; }
-        const c = Object.assign({ id: snap.id }, snap.data());
-        if(c.status === 'declined'){ dzCallEnd((c.toName || 'الطرف التاني') + ' رفض المكالمة', 'ended'); return; }
-        if(c.status === 'ended' || c.status === 'missed'){ dzCallEnd(c.status === 'missed' ? 'محدش رد على المكالمة' : 'انتهت المكالمة', 'ended'); return; }
-        try{
-          if(c.answer && pc.signalingState === 'have-local-offer'){ await pc.setRemoteDescription(c.answer); }
-        }catch(e){ console.warn('setRemote', e); }
-        dzCallAddIce(st, c.calleeIce || [], 'calleeIce');
-        if(c.status === 'accepted'){
-          dzCallSetConnected(st);
-          if(!st.connTimer && pc.connectionState !== 'connected'){
-            st.connTimer = setTimeout(()=>{ if(dzCall === st && pc.connectionState !== 'connected') dzCallEnd('تعذر الاتصال بالمكالمة — جرّب شبكة تانية', 'ended'); }, 20000);
-          }
-        }
-      }, err=>{ console.warn('call doc', err); });
-      st.ringTimer = setTimeout(()=>{
-        if(dzCall && dzCall.callId === callId && !st.startedAt) dzCallEnd('محدش رد على المكالمة', 'missed');
-      }, 45000);
-    }catch(e){
-      console.warn('call start', e);
-      if(st && dzCall === st) dzCallEnd('', 'ended');
-      else { try{ if(st && st.localStream) st.localStream.getTracks().forEach(t=> t.stop()); }catch(err){} try{ if(st && st.pc) st.pc.close(); }catch(err){} }
-      dzRingStop(); dzCallHide();
-      toast(e && e.name === 'NotAllowedError' ? ('لازم تسمح بالميكروفون' + (kind === 'video' ? ' والكاميرا' : '')) : 'تعذر بدء المكالمة');
-    }
-  }
-  async function dzCallAccept(){
-    const inc = dzCallIncoming;
-    if(!inc || dzCall) return;
-    dzRingStop();
-    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof RTCPeerConnection === 'undefined'){ toast('المتصفح ده مش بيدعم المكالمات'); return; }
-    let st = null;
-    try{
-      const kind = inc.kind === 'video' ? 'video' : 'audio';
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === 'video' ? { facingMode: 'user' } : false });
-      const callId = inc.id;
-      const pc = new RTCPeerConnection({ iceServers: await dzCallIceServers() });
-      st = { pc: pc, localStream: stream, callId: callId, kind: kind, peer: { uid: inc.from, name: inc.fromName || '—' }, role: 'callee', muted: false, camOff: false, startedAt: 0, timer: null, ringTimer: null, connTimer: null, unsub: null, docReady: false, iceBuf: { callerIce: [], calleeIce: [] }, iceDone: { callerIce: 0, calleeIce: 0 } };
-      dzCall = st; dzCallIncoming = null;
-      stream.getTracks().forEach(t=> pc.addTrack(t, stream));
-      dzCallPrepareMedia(st);
-      pc.onicecandidate = e=>{
-        if(!e || !e.candidate || !dzCall || dzCall.callId !== callId) return;
-        const cd = e.candidate.toJSON ? e.candidate.toJSON() : e.candidate;
-        st.iceBuf.calleeIce.push(cd);
-        dzCallPushIce(st);
-      };
-      pc.onconnectionstatechange = ()=>{
-        if(!dzCall || dzCall.callId !== callId) return;
-        if(pc.connectionState === 'connected') dzCallSetConnected(dzCall);
-        else if(pc.connectionState === 'failed') dzCallEnd('تعذر الاتصال بالمكالمة — جرّب شبكة تانية', 'ended');
-      };
-      pc.oniceconnectionstatechange = ()=>{
-        if(!dzCall || dzCall.callId !== callId) return;
-        if(pc.iceConnectionState === 'failed') dzCallEnd('تعذر الاتصال بالمكالمة — جرّب شبكة تانية', 'ended');
-      };
-      dzCallShow(inc.fromName || '—', 'active', kind);
-      await pc.setRemoteDescription(inc.offer);
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-      await clinicRef().collection('calls').doc(callId).set({ answer: { type: answer.type, sdp: answer.sdp }, status: 'accepted' }, { merge: true });
-      st.docReady = true;
-      dzCallPushIce(st);
-      await dzCallAddIce(st, inc.callerIce || [], 'callerIce');
-      st.unsub = clinicRef().collection('calls').doc(callId).onSnapshot(snap=>{
-        if(!dzCall || dzCall.callId !== callId) return;
-        if(!snap.exists){ dzCallEnd('انتهت المكالمة', 'ended'); return; }
-        const c = Object.assign({ id: snap.id }, snap.data());
-        if(c.status === 'ended' || c.status === 'missed' || c.status === 'declined'){ dzCallEnd('انتهت المكالمة', 'ended'); return; }
-        dzCallAddIce(st, c.callerIce || [], 'callerIce');
-        if(c.status === 'accepted' && pc.connectionState === 'connected') dzCallSetConnected(st);
-      }, err=>{ console.warn('call doc', err); });
-      setTimeout(()=>{ try{ if(dzCall === st && !st.startedAt && pc.connectionState === 'connected') dzCallSetConnected(st); }catch(e){} }, 1500);
-    }catch(e){
-      console.warn('call accept', e);
-      if(st && dzCall === st) dzCallEnd('تعذر الرد على المكالمة', 'ended');
-      else { try{ if(st && st.localStream) st.localStream.getTracks().forEach(t=> t.stop()); }catch(err){} try{ if(st && st.pc) st.pc.close(); }catch(err){} dzCallHide(); }
-      try{ await clinicRef().collection('calls').doc(inc.id).set({ status: 'declined' }, { merge: true }); }catch(err){}
-      toast(e && e.name === 'NotAllowedError' ? ('لازم تسمح بالميكروفون' + (inc.kind === 'video' ? ' والكاميرا' : '')) : 'تعذر الرد على المكالمة');
-    }
-  }
-  async function dzCallDecline(){
-    const inc = dzCallIncoming;
-    dzRingStop();
-    dzCallIncoming = null;
-    dzCallHide();
-    if(inc && inc.id){
-      try{ await clinicRef().collection('calls').doc(inc.id).set({ status: 'declined', endedAt: Date.now(), endedBy: chatMeUid() }, { merge: true }); }catch(e){}
-    }
-  }
-  function dzCallEnd(msg, status){
-    const st = dzCall;
-    dzCall = null;
-    dzRingStop();
-    if(!st){ if(!dzCallIncoming) dzCallHide(); if(msg) toast(msg); return; }
-    if(st.timer){ clearInterval(st.timer); st.timer = null; }
-    if(st.ringTimer){ clearTimeout(st.ringTimer); st.ringTimer = null; }
-    if(st.connTimer){ clearTimeout(st.connTimer); st.connTimer = null; }
-    if(st.unsub){ try{ st.unsub(); }catch(e){} }
-    try{ st.localStream.getTracks().forEach(t=> t.stop()); }catch(e){}
-    try{ if(st.pc){ st.pc.onicecandidate = null; st.pc.ontrack = null; st.pc.close(); } }catch(e){}
-    dzCallHide();
-    if(st.callId && status){
-      try{ clinicRef().collection('calls').doc(st.callId).set({ status: status, endedAt: Date.now(), endedBy: chatMeUid() }, { merge: true }).catch(()=>{}); }catch(e){}
-    }
-    if(msg) toast(msg);
-  }
-  function dzCallToggleMute(){
-    const st = dzCall; if(!st) return;
-    st.muted = !st.muted;
-    try{ st.localStream.getAudioTracks().forEach(t=>{ t.enabled = !st.muted; }); }catch(e){}
-    const b = document.getElementById('dzCallMute');
-    if(b){ b.classList.toggle('off', st.muted); b.textContent = st.muted ? '🔇' : '🎙'; }
-    if(st.muted) dzCallSetStatus('الميكروفون مكتوم');
-    else dzCallSetStatus(st.startedAt ? ('متصل · ' + chatFmtDur(Math.round((Date.now() - st.startedAt) / 1000))) : 'جاري الاتصال…');
-  }
-  function dzCallToggleCam(){
-    const st = dzCall; if(!st || st.kind !== 'video') return;
-    st.camOff = !st.camOff;
-    try{ st.localStream.getVideoTracks().forEach(t=>{ t.enabled = !st.camOff; }); }catch(e){}
-    const b = document.getElementById('dzCallCam');
-    if(b){ b.classList.toggle('off', st.camOff); b.textContent = st.camOff ? '🚫' : '🎥'; }
-    const lv = document.getElementById('dzCallLocal');
-    if(lv) lv.classList.toggle('on', !st.camOff);
   }
   function dzCollabAfterPerms(){
     if(!currentUser) return;
@@ -1697,7 +1661,7 @@
       const hide = dzPushHideText();
       const url = target ? ('./?open=chat&dm=' + encodeURIComponent(rec.uid || '') + '&dmName=' + encodeURIComponent(nm)) : './?open=chat';
       const tag = target ? ('dz-dm-' + (rec.uid || '')) : 'dz-team';
-      const bodyTxt = chatSnippet(rec.text || (rec.img ? '📷 صورة' : rec.audio ? '🎙 رسالة صوتية' : (rec.file && rec.file.name ? ('📎 ' + rec.file.name) : '')), 140);
+      const bodyTxt = chatSnippet(rec.text || (rec.img ? '📷 صورة' : rec.video ? '🎬 فيديو' : rec.audio ? '🎙 رسالة صوتية' : (rec.file && rec.file.name ? ('📎 ' + rec.file.name) : '')), 140);
       const payload = hide
         ? { title: target ? '💬 Dental Zone — رسالة خاصة' : '💬 Dental Zone — رسالة جديدة', body: 'افتح التطبيق عشان تقرا الرسالة', tag: tag, url: url }
         : (target

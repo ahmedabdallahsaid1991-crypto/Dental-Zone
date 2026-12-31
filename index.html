@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta name="app-build" content="202612312300">
+  <meta name="app-build" content="202612312345">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script src="js/zoom-lock.js"></script>
@@ -926,8 +926,6 @@
             <div class="chat-head-sub" id="chatHeadSub">رسايل بين فريق العيادة</div>
           </div>
           <div class="chat-head-acts">
-            <button type="button" class="chat-head-btn" id="chatCallBtn" aria-label="مكالمة صوتية" title="مكالمة صوتية"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 011 1V20a1 1 0 01-1 1C10.4 21 3 13.6 3 4.5a1 1 0 011-1h3.5a1 1 0 011 1c0 1.24.2 2.45.57 3.57a1 1 0 01-.25 1.02l-2.2 2.2z"/></svg></button>
-            <button type="button" class="chat-head-btn" id="chatVideoBtn" aria-label="مكالمة فيديو" title="مكالمة فيديو"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M17 10.5V7a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h12a1 1 0 001-1v-3.5l4 4v-11l-4 4z"/></svg></button>
             <div class="chat-head-more">
               <button type="button" class="chat-head-btn" id="chatMoreBtn" aria-label="المزيد" aria-haspopup="true" aria-expanded="false" title="المزيد"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 8a2 2 0 100-4 2 2 0 000 4zm0 6a2 2 0 100-4 2 2 0 000 4zm0 6a2 2 0 100-4 2 2 0 000 4z"/></svg></button>
               <div class="chat-more-menu" id="chatMoreMenu" role="menu">
@@ -985,8 +983,9 @@
         </div>
         <div class="chat-compose" id="chatCompose">
           <div class="chat-img-menu" id="chatImgMenu" role="menu" aria-label="اختيار مصدر الصورة">
-            <button type="button" id="chatImgCam" role="menuitem">📷 التصوير بالكاميرا</button>
-            <button type="button" id="chatImgGal" role="menuitem">🖼 من المعرض</button>
+            <button type="button" id="chatImgCam" role="menuitem">📷 الكاميرا (صور وفيديو بإيفكتس)</button>
+            <button type="button" id="chatImgGal" role="menuitem">🖼 صورة من المعرض</button>
+            <button type="button" id="chatVideoPick" role="menuitem">🎬 فيديو من الجهاز</button>
             <button type="button" id="chatFilePick" role="menuitem">📎 ملف أو مستند</button>
           </div>
           <button type="button" class="chat-ico-btn" id="chatImgBtn" aria-label="إرسال صورة" title="إرسال صورة" aria-haspopup="true" aria-expanded="false">📷</button>
@@ -996,8 +995,35 @@
           <button type="button" id="chatSendBtn" aria-label="إرسال"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="transform:scaleX(-1)"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
         </div>
         <input type="file" id="chatImgFile" accept="image/*" style="display:none">
-        <input type="file" id="chatCamFile" accept="image/*" capture="environment" style="display:none">
+        <input type="file" id="chatVideoFile" accept="video/mp4,video/webm,video/*" style="display:none">
         <input type="file" id="chatAnyFile" style="display:none">
+      </div>
+    </div>
+    <div class="chat-react-bar" id="chatReactBar" role="menu" aria-label="ريأكشن سريع">
+      <button type="button" data-emoji="👍" aria-label="لايك">👍</button>
+      <button type="button" data-emoji="❤️" aria-label="قلب">❤️</button>
+      <button type="button" data-emoji="😂" aria-label="ضحك">😂</button>
+      <button type="button" data-emoji="😮" aria-label="مندهش">😮</button>
+      <button type="button" data-emoji="😢" aria-label="زعلان">😢</button>
+      <button type="button" data-emoji="🙏" aria-label="شكراً">🙏</button>
+      <button type="button" data-more="1" class="more" aria-label="كل الإيموجي">➕</button>
+    </div>
+    <div class="chat-cam-ov" id="chatCamModal" role="dialog" aria-modal="true" aria-label="كاميرا الشات">
+      <div class="chat-cam-stage">
+        <video id="chatCamVideo" autoplay playsinline muted></video>
+        <div class="chat-cam-layer" id="chatCamLayer"></div>
+        <canvas id="chatCamCanvas" style="display:none"></canvas>
+        <div class="chat-cam-top">
+          <button type="button" class="chat-cam-x" id="chatCamClose" aria-label="إغلاق">✕</button>
+          <span class="chat-cam-timer" id="chatCamTimer"></span>
+          <button type="button" class="chat-cam-x" id="chatCamFlip" aria-label="قلب الكاميرا" title="قلب الكاميرا">🔄</button>
+        </div>
+        <div class="chat-cam-fxrow" id="chatCamEffects" aria-label="إيفكتس"></div>
+        <div class="chat-cam-bottom">
+          <button type="button" class="chat-cam-side" id="chatCamMode" aria-label="تبديل الصورة أو الفيديو">🎬 فيديو</button>
+          <button type="button" class="chat-cam-shoot" id="chatCamShoot" aria-label="تصوير"></button>
+          <button type="button" class="chat-cam-side" id="chatCamGallery" aria-label="من المعرض" title="من المعرض">🖼</button>
+        </div>
       </div>
     </div>
     <div class="dz-fwd-ov" id="chatFwdModal" role="dialog" aria-modal="true" aria-label="تحويل الرسالة">
@@ -1050,23 +1076,6 @@
     <p>أخصائي مكافحة العدوى وإدارة المستشفيات</p>
   </div>
 
-</div>
-
-<div class="dz-call-ov" id="dzCallOv" role="dialog" aria-modal="true" aria-label="مكالمة">
-  <div class="dz-call-box">
-    <video class="dz-call-local" id="dzCallLocal" autoplay playsinline muted></video>
-    <div class="dz-call-videos" id="dzCallVideos"><video class="dz-call-video" id="dzCallRemoteVideo" autoplay playsinline></video></div>
-    <div class="dz-call-av" id="dzCallAv">?</div>
-    <div class="dz-call-name" id="dzCallName">—</div>
-    <div class="dz-call-status" id="dzCallStatus"></div>
-    <audio id="dzCallRemoteAudio" autoplay></audio>
-    <div class="dz-call-row">
-      <button type="button" class="dz-call-btn accept" id="dzCallAccept" style="display:none" aria-label="رد" title="رد">📞</button>
-      <button type="button" class="dz-call-btn" id="dzCallMute" aria-label="كتم الميكروفون" title="كتم الميكروفون">🎙</button>
-      <button type="button" class="dz-call-btn" id="dzCallCam" aria-label="إيقاف الكاميرا" title="إيقاف الكاميرا">🎥</button>
-      <button type="button" class="dz-call-btn end" id="dzCallEnd" aria-label="إنهاء المكالمة" title="إنهاء المكالمة">📵</button>
-    </div>
-  </div>
 </div>
 
 <!-- APP LOCK -->

@@ -31,7 +31,7 @@
    ============================================================ */
 
 /* رقم إصدار كود الـ Worker — زيده مع أي تعديل جديد على الكود */
-const WORKER_VERSION = '20261231-7';
+const WORKER_VERSION = '20261231-8';
 const te = new TextEncoder();
 
 function json(data, status, headers) {
@@ -444,7 +444,7 @@ const FILE_MIME_ALLOWED = [
   'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'application/zip', 'application/x-rar-compressed', 'application/vnd.rar', 'application/octet-stream',
   'image/jpeg', 'image/png', 'image/webp', 'image/gif',
-  'audio/mpeg', 'audio/mp4', 'audio/webm', 'audio/ogg', 'video/mp4'
+  'audio/mpeg', 'audio/mp4', 'audio/webm', 'audio/ogg', 'video/mp4', 'video/webm'
 ];
 
 function normalizeUpload(body) {
@@ -672,7 +672,6 @@ export default {
 
     const payloadObj = { title: title || 'Dental Zone', body: text, tag: tag, url: link };
     if (reply) payloadObj.reply = reply;
-    if (body && body.call) payloadObj.call = true;
     const payloadText = JSON.stringify(payloadObj);
     const subs = [];
     rawSubs.forEach(function (raw) { const s = normalizeSub(raw); subs.push(s); });

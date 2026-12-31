@@ -127,7 +127,6 @@ self.addEventListener('push', function (e) {
     data: { url: data.url || './', reply: data.reply || null }
   };
   if (data.tag) { opts.tag = String(data.tag); opts.renotify = true; }
-  if (data.call) { opts.requireInteraction = true; opts.vibrate = [300, 150, 300, 150, 300]; }
   if (data.reply) {
     opts.actions = [
       { action: 'qr1', title: '✅ تمام' },
