@@ -356,6 +356,60 @@
     inventoryItems.forEach(it=>{ it.qty = Math.round((sums[it.id]||0)*1e6)/1e6; });
   }
 
+  // ---------- قراءة أولية سريعة لكل مجموعات المستندات من نسخة بدون كاش محلي ----------
+  // أول فتح للتطبيق (الكاش المحلي فاضي) كان Firestore SDK بياخد ~10–25 ث يكتب آلاف المستندات في الكاش المحلي
+  // قبل ما يعرضها. هنا بنقرا كل المجموعات من تطبيق Firebase تاني (كاش في الذاكرة بس) بنفس حساب المستخدم
+  // الحالي (نفس قواعد الأمان)، فالتطبيق يظهر بسرعة. وبعد أول رسم بنربط listeners العادية (بكاش Firestore
+  // المحلي والمزامنة اللحظية) بتاعتهم في الخلفية.
+  const DZ_BIG_DOCS = ['entries', 'patients', 'audit'];
+  let dzFastDb = null, dzFastAuth = null;
+  async function dzFastFirestore(){
+    if(!dzFastDb){
+      const app = (firebase.apps || []).find(a => a.name === 'DZFast') || firebase.initializeApp(firebaseConfig, 'DZFast');
+      dzFastAuth = firebase.auth(app);
+      try{ await dzFastAuth.setPersistence(firebase.auth.Auth.Persistence.NONE); }catch(e){}
+      dzFastDb = firebase.firestore(app);
+      try{ dzFastDb.settings({ experimentalForceLongPolling: true, merge:true }); }catch(e){}
+    }
+    const me = __auth.currentUser;
+    if(me && (!dzFastAuth.currentUser || dzFastAuth.currentUser.uid !== me.uid)){
+      await dzFastAuth.updateCurrentUser(me);
+      try{ await dzFastAuth.currentUser.getIdToken(); }catch(e){}
+      await new Promise(r => setTimeout(r, 150));
+    }
+    return dzFastDb;
+  }
+  let coldPrefetchActive = false;
+  async function prefetchColdDocs(){
+    if(!docMode || !currentUser) return;
+    const names = readableDocCollections().filter(n => DZ_BIG_DOCS.includes(n) && (n!=='services' || servicesInDocs));
+    if(!names.length) return;
+    coldPrefetchActive = true;
+    try{
+      const fdb = await dzFastFirestore();
+      const fclinic = fdb.collection('clinics').doc(clinicCode);
+      const res = await Promise.all(names.map(async n => {
+        try{
+          const spec = DOC_COLLECTIONS[n];
+          let q = fclinic.collection(n);
+          if(spec.limit) q = q.orderBy('ts','desc').limit(spec.limit);
+          const snap = await q.get();
+          return [n, snap.docs.map(d => Object.assign({ id:d.id }, d.data()))];
+        }
+        catch(e){ console.warn('fast prefetch', n, e); return [n, null]; }
+      }));
+      res.forEach(([n, arr]) => {
+        if(!arr) return;
+        const spec = DOC_COLLECTIONS[n];
+        sortDocArr(n, arr);
+        docSnap[n] = {};
+        arr.forEach(o => { docSnap[n][o.id] = JSON.stringify(docOut(spec, o)); });
+        spec.set(arr);
+      });
+    }catch(e){ console.warn('prefetchColdDocs', e); }
+    finally{ coldPrefetchActive = false; }
+  }
+
   function attachDocCollection(name){
     return new Promise(resolve=>{
       const spec = DOC_COLLECTIONS[name];
@@ -394,19 +448,39 @@
     docsAttached = false;
   }
   let docsAttachP = null;
+  let deferDocsOnNextAttach = false;
+  let deferredDocNames = [];
+  let onDeferredDocsAttached = null;
   function attachAllDocs(){
     if(docsAttachP) return docsAttachP;
     docsAttachP = (async function(){
       detachDocs();
-      const names = readableDocCollections().filter(n=> n!=='services' || servicesInDocs);
-      Object.keys(DOC_COLLECTIONS).forEach(n=>{ if(n==='services' && !servicesInDocs) return; if(!names.includes(n)){ DOC_COLLECTIONS[n].set([]); docSnap[n] = {}; } });
+      const allNames = readableDocCollections().filter(n=> n!=='services' || servicesInDocs);
+      const deferred = deferDocsOnNextAttach ? allNames.filter(n => DZ_BIG_DOCS.includes(n)) : [];
+      deferDocsOnNextAttach = false;
+      const names = allNames.filter(n => !deferred.includes(n));
+      deferredDocNames = deferred;
+      Object.keys(DOC_COLLECTIONS).forEach(n=>{ if(n==='services' && !servicesInDocs) return; if(!names.includes(n) && !deferred.includes(n)){ DOC_COLLECTIONS[n].set([]); docSnap[n] = {}; } });
       await Promise.all(names.map(attachDocCollection));
       recomputeInventoryQty();
       docsAttached = true;
     })().catch(function(e){ console.warn('attachAllDocs', e); }).then(function(){ docsAttachP = null; });
     return docsAttachP;
   }
-
+  // ربط listeners كل مجموعات المستندات اللي اتأجلت بعد أول رسم للتطبيق (كاش Firestore المحلي + المزامنة اللحظية)
+  function attachDeferredDocsNow(){
+    if(!docMode || !deferredDocNames.length) return Promise.resolve();
+    const allowed = readableDocCollections();
+    const names = deferredDocNames.filter(n => allowed.includes(n) && (n!=='services' || servicesInDocs));
+    deferredDocNames = [];
+    return Promise.all(names.map(n => {
+      if(docUnsubs[n]){ try{ docUnsubs[n](); }catch(e){} delete docUnsubs[n]; }
+      return attachDocCollection(n);
+    })).then(function(){
+      recomputeInventoryQty();
+      if(typeof onDeferredDocsAttached === 'function'){ try{ onDeferredDocsAttached(); }catch(e){ console.warn(e); } }
+    }).catch(function(e){ console.warn('attachDeferredDocs', e); });
+  }
   function saveCollection(name, quiet){
     if(currentUser && currentUser.supervisorView){ if(!quiet) toast('وضع المتابعة — القراءة فقط'); return Promise.resolve(false); }
     const spec = DOC_COLLECTIONS[name];
@@ -1275,12 +1349,28 @@
     let bgDone = false;
     const afterBg = function(){
       if(!currentUser) return;
+      const bigReady = !docMode || (!deferredDocNames.length && !coldPrefetchActive);
       try{ recomputeInventoryQty(); }catch(e){}
       document.getElementById('topbarSub').textContent = (currentUser && currentUser.role==='lab') ? 'بوابة المعمل' : (entries.length ? ('عدد العمليات المسجلة: ' + entries.length) : 'ابدأ بإضافة أول عملية');
       renderAll();
-      try{ if(!currentUser || currentUser.role!=='lab'){ dzAutoBackupDaily(); dzAutoBakInfo(); } }catch(e){}
-      try{ dzScheduleNotifCheck(); dzSyncTomorrowPlan(); }catch(e){}
+      // النسخ الاحتياطي التلقائي والتذكيرات تستنى ما المجموعات الكبيرة تكتمل (عشان مايتعملش باك أب فاضي)
+      if(bigReady){
+        try{ if(!currentUser || currentUser.role!=='lab'){ dzAutoBackupDaily(); dzAutoBakInfo(); } }catch(e){}
+        try{ dzScheduleNotifCheck(); dzSyncTomorrowPlan(); }catch(e){}
+      }
     };
+    // أول فتح (مفيش كاش محلي): كل المجموعات تتقرا الأول من نسخة الـ Firebase السريعة، وlisteners العادية تتأجل لبعد أول رسم
+    let coldOpen = false;
+    if(docMode && !docsAttached){
+      let probe = null;
+      try{ probe = await window.storage.get(K.doctors, SHARED, { source:'cache' }); }catch(e){ probe = null; }
+      if(!probe){
+        await prefetchColdDocs();
+        coldOpen = true;
+        deferDocsOnNextAttach = true;
+      }
+    }
+    onDeferredDocsAttached = afterBg;
     const loadOpts = { bg:true, onBgDone: afterBg, cache:true };
     await loadData(loadOpts);
     // لو البيانات جات من الكاش المحلي: نعرض التطبيق فورًا، ونجدد من السيرفر في الخلفية
@@ -1296,6 +1386,13 @@
       const splash = document.getElementById('splashScreen');
       if(splash) splash.classList.add('hide');
     }, 900);
+
+    // بعد أول رسم: نربط listeners العادية في الخلفية (التحديثات اللحظية وكاش أوفلاين يرجعوا زي الأول)
+    if(coldOpen && deferredDocNames.length){
+      setTimeout(function(){
+        try{ attachDeferredDocsNow(); }catch(e){ console.warn('attachDeferredDocsNow', e); }
+      }, 1500);
+    }
   }
 
   // كل دوال الحفظ بترجّع true لو نجحت و false لو فشلت (عشان نتراجع ونبلّغ المستخدم بدل ما نقول "تم" غلط)
@@ -6785,6 +6882,7 @@
       document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
       stopRealtimeSync();
       detachDocs(); docMode = false; servicesInDocs = false;
+      try{ if(dzFastAuth) await dzFastAuth.signOut(); }catch(e){}
       try{ await __auth.signOut(); }catch(e){}
       showAuthScreen('login');
     } finally {
