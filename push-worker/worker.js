@@ -31,7 +31,7 @@
    ============================================================ */
 
 /* رقم إصدار كود الـ Worker — زيده مع أي تعديل جديد على الكود */
-const WORKER_VERSION = '20261231-3';
+const WORKER_VERSION = '20261231-4';
 const te = new TextEncoder();
 
 function json(data, status, headers) {
@@ -327,8 +327,9 @@ function parseOcrReply(data) {
    الموديل المجاني بيضرب 503/429/timeout كتير من عند Google، فبنعيد المحاولة
    بانتظار قصير وبنبدّل لموديلات بديلة. أقصى ٤ محاولات (~٩٠ ث بالكتير). */
 const OCR_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
-const OCR_TRY_TIMEOUT_MS = 22000;
+const OCR_TRY_TIMEOUT_MS = 35000;      // مهلة المحاولة الواحدة (قراءة صورة كبيرة بتحتاج وقت أطول)
 const OCR_MAX_ATTEMPTS = 4;
+const OCR_TOTAL_BUDGET_MS = 80000;     // أقصى وقت كلي للـ Worker — بعده يرجع خطأ والتطبيق يقفل "جاري…"
 const OCR_RETRY_WAIT_MS = [700, 1500, 2500];
 
 export async function geminiOcr(env, img) {
@@ -345,27 +346,31 @@ export async function geminiOcr(env, img) {
     contents: [{ role: 'user', parts: [{ inlineData: { mimeType: img.mime, data: img.data } }, { text: OCR_PROMPT }] }],
     generationConfig: Object.assign({ thinkingConfig: { thinkingBudget: 0 } }, genCfg)
   };
-  const call = function (endpoint) {
+  const call = function (endpoint, ms) {
     return fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': String(key) },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(OCR_TRY_TIMEOUT_MS)
+      signal: AbortSignal.timeout(Math.max(1000, ms || OCR_TRY_TIMEOUT_MS))
     });
   };
+  const startedAt = Date.now();
+  const budgetLeft = function () { return OCR_TOTAL_BUDGET_MS - (Date.now() - startedAt); };
   let lastErr = 'gemini failed';
   let attempts = 0;
   for (const model of models) {
     const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
     if (attempts >= OCR_MAX_ATTEMPTS) break;
     for (let tryNo = 0; tryNo < 2 && attempts < OCR_MAX_ATTEMPTS; tryNo++) {
+      if (budgetLeft() < 5000) break;
       attempts++;
+      const tryMs = Math.min(OCR_TRY_TIMEOUT_MS, budgetLeft());
       let res = null;
-      try { res = await call(endpoint); } catch (e) { res = null; }
+      try { res = await call(endpoint, tryMs); } catch (e) { res = null; }
       if (res && res.status === 400 && payload.generationConfig.thinkingConfig) {
         // الموديل مش بيدعم thinkingConfig — نعيد بدونها
         payload.generationConfig = genCfg;
-        try { res = await call(endpoint); } catch (e) { res = null; }
+        try { res = await call(endpoint, Math.min(OCR_TRY_TIMEOUT_MS, budgetLeft())); } catch (e) { res = null; }
       }
       if (res && res.ok) {
         let data;
@@ -377,6 +382,7 @@ export async function geminiOcr(env, img) {
       if (!res || res.status < 500 && res.status !== 429) break;
       if (attempts < OCR_MAX_ATTEMPTS) {
         const wait = OCR_RETRY_WAIT_MS[Math.min(attempts - 1, OCR_RETRY_WAIT_MS.length - 1)];
+        if (budgetLeft() <= wait + 5000) break;
         await new Promise(function (r) { setTimeout(r, wait); });
       }
     }

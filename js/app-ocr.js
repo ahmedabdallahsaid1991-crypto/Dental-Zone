@@ -406,13 +406,14 @@
     try{
       let cv = canvas;
       const long = Math.max(canvas.width, canvas.height);
-      if(long > 1800){
-        const k = 1800/long;
+      // ١٦٠٠ بكسل + جودة ٠٫٨٢ = صورة أخف (~٤٠٪ أصغر) → رد أسرع من Gemini
+      if(long > 1600){
+        const k = 1600/long;
         cv = document.createElement('canvas'); cv.width = Math.round(canvas.width*k); cv.height = Math.round(canvas.height*k);
         const c = cv.getContext('2d'); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
         c.drawImage(canvas, 0, 0, cv.width, cv.height);
       }
-      return cv.toDataURL('image/jpeg', 0.86);
+      return cv.toDataURL('image/jpeg', 0.82);
     }catch(e){ return ''; }
   }
   // بيرجع fields أو null لو القراءة بالذكاء الاصطناعي مش متظبطة (503) — وبيرمي في حالة خطأ شبكة
@@ -451,7 +452,7 @@
       // القراءة بالذكاء الاصطناعي الأول (لو المستخدم موافق) — ولو فشلت نرجع للقراءة المحلية
       if(ocrAiConsentOn()){
         try{
-          ocrSetProgress('جاري قراءة أرقام الإيصال بالذكاء الاصطناعي (Gemini)…');
+          ocrSetProgress('جاري قراءة أرقام الإيصال بالذكاء الاصطناعي (Gemini)… ممكن تاخد لحد دقيقة');
           const F = await ocrAiRead(canvas);
           if(tok !== ocrRunToken) return;
           if(F){
