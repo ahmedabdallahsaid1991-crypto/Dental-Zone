@@ -58,19 +58,21 @@ window.__firestoreClinicId = '';
   }
 
   window.storage = {
-    async get(key, shared){
+    async get(key, shared, opts){
       try{ await __persistenceReady; }catch(e){}
       if(!shared){
         const v = localStorage.getItem(key);
         return v!==null ? { key, value:v, shared:false } : null;
       }
-      const snap = await kvDoc(key).get();
+      // opts.source = 'cache' → قراءة من النسخة المحفوظة على الجهاز بس (بدون شبكة) — لتسريع فتح التطبيق
+      const q = (opts && opts.source) ? { source: opts.source } : undefined;
+      const snap = await (q ? kvDoc(key).get(q) : kvDoc(key).get());
       if(!snap.exists) return null;
       const data = snap.data();
       if(!data.chunked) return { key, value: data.value, shared:true };
       const parts = [];
       for(let i=0;i<data.chunkCount;i++){
-        const cs = await chunkDoc(key,i).get();
+        const cs = await (q ? chunkDoc(key,i).get(q) : chunkDoc(key,i).get());
         parts.push(cs.exists ? cs.data().part : '');
       }
       return { key, value: parts.join(''), shared:true };

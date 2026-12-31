@@ -393,13 +393,18 @@
     Object.keys(docUnsubs).forEach(n=>{ try{ docUnsubs[n](); }catch(e){} delete docUnsubs[n]; });
     docsAttached = false;
   }
-  async function attachAllDocs(){
-    detachDocs();
-    const names = readableDocCollections().filter(n=> n!=='services' || servicesInDocs);
-    Object.keys(DOC_COLLECTIONS).forEach(n=>{ if(n==='services' && !servicesInDocs) return; if(!names.includes(n)){ DOC_COLLECTIONS[n].set([]); docSnap[n] = {}; } });
-    await Promise.all(names.map(attachDocCollection));
-    recomputeInventoryQty();
-    docsAttached = true;
+  let docsAttachP = null;
+  function attachAllDocs(){
+    if(docsAttachP) return docsAttachP;
+    docsAttachP = (async function(){
+      detachDocs();
+      const names = readableDocCollections().filter(n=> n!=='services' || servicesInDocs);
+      Object.keys(DOC_COLLECTIONS).forEach(n=>{ if(n==='services' && !servicesInDocs) return; if(!names.includes(n)){ DOC_COLLECTIONS[n].set([]); docSnap[n] = {}; } });
+      await Promise.all(names.map(attachDocCollection));
+      recomputeInventoryQty();
+      docsAttached = true;
+    })().catch(function(e){ console.warn('attachAllDocs', e); }).then(function(){ docsAttachP = null; });
+    return docsAttachP;
   }
 
   function saveCollection(name, quiet){
@@ -1213,7 +1218,16 @@
       queue:K.queue, packages:K.packages, instructions:K.instructions, approvalReqs:K.approvalReqs
     });
     const got = {};
-    const docsP = Promise.all(Object.keys(want).map(async name=>{
+    let cachedN = 0;
+    const keysOfWant = Object.keys(want);
+    const docsP = Promise.all(keysOfWant.map(async name=>{
+      // cache: قراءة سريعة من النسخة المحفوظة على الجهاز الأول (من غير شبكة)
+      if(opts.cache){
+        try{
+          const rc = await window.storage.get(want[name], SHARED, { source:'cache' });
+          if(rc){ cachedN++; got[name] = JSON.parse(rc.value); return; }
+        }catch(e){}
+      }
       try{ const r = await window.storage.get(want[name], SHARED); got[name] = r ? JSON.parse(r.value) : null; }
       catch(e){ got[name] = null; }
     }));
@@ -1222,6 +1236,7 @@
       (docMode && !docsAttached) ? attachAllDocs() : null,
       (opts.labs!==false) ? loadLabsData() : null
     ]);
+    const extraSafe = extraP.catch(function(e){ console.warn('load extra', e); });
     await docsP;
     const arrOf = name => Array.isArray(got[name]) ? got[name] : [];
     if(!docMode) entries = arrOf('entries');
@@ -1244,19 +1259,36 @@
       treatmentPlans = arrOf('treatmentPlans'); priceHistory = arrOf('priceHistory'); visits = arrOf('visits');
       queue = arrOf('queue'); pkgList = arrOf('packages'); instructions = arrOf('instructions'); approvalReqs = arrOf('approvalReqs');
     }
-    await extraP;
+    if(opts) opts.cacheHit = (keysOfWant.length > 0 && cachedN === keysOfWant.length);
+    if(opts.bg){
+      // فتح التطبيق بالـ kv الأساسي الأول، والمستندات/المعامل يكملوا في الخلفية
+      extraSafe.then(function(){ if(typeof opts.onBgDone==='function'){ try{ opts.onBgDone(); }catch(e){ console.warn(e); } } });
+    } else {
+      await extraSafe;
+    }
   }
 
   async function loadAll(){
     document.getElementById('topbarSub').textContent = 'جاري تحميل البيانات…';
     const cd = document.getElementById('clinicCodeDisplay');
     if(cd) cd.textContent = clinicCode;
-    await loadData();
+    let bgDone = false;
+    const afterBg = function(){
+      if(!currentUser) return;
+      try{ recomputeInventoryQty(); }catch(e){}
+      document.getElementById('topbarSub').textContent = (currentUser && currentUser.role==='lab') ? 'بوابة المعمل' : (entries.length ? ('عدد العمليات المسجلة: ' + entries.length) : 'ابدأ بإضافة أول عملية');
+      renderAll();
+      try{ if(!currentUser || currentUser.role!=='lab'){ dzAutoBackupDaily(); dzAutoBakInfo(); } }catch(e){}
+      try{ dzScheduleNotifCheck(); dzSyncTomorrowPlan(); }catch(e){}
+    };
+    const loadOpts = { bg:true, onBgDone: afterBg, cache:true };
+    await loadData(loadOpts);
+    // لو البيانات جات من الكاش المحلي: نعرض التطبيق فورًا، ونجدد من السيرفر في الخلفية
+    if(loadOpts.cacheHit){ setTimeout(function(){ try{ loadData({ bg:true, onBgDone: afterBg }); }catch(e){} }, 0); }
     document.getElementById('topbarSub').textContent = (currentUser && currentUser.role==='lab') ? 'بوابة المعمل' : (entries.length ? ('عدد العمليات المسجلة: ' + entries.length) : 'ابدأ بإضافة أول عملية');
 
     selectedPeriod = currentPeriodKey();
     renderAll();
-    try{ if(!currentUser || currentUser.role!=='lab'){ dzAutoBackupDaily(); dzAutoBakInfo(); } }catch(e){}
     startRealtimeSync();
     try{ dzScheduleNotifCheck(); }catch(e){}
 
