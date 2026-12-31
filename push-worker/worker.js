@@ -31,7 +31,7 @@
    ============================================================ */
 
 /* رقم إصدار كود الـ Worker — زيده مع أي تعديل جديد على الكود */
-const WORKER_VERSION = '20261231-1';
+const WORKER_VERSION = '20261231-2';
 const te = new TextEncoder();
 
 function json(data, status, headers) {
@@ -455,7 +455,8 @@ export default {
     }
 
     if (request.method === 'GET') {
-      return new Response('Dental Zone push worker OK v' + WORKER_VERSION, { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      if (url.pathname === '/') return new Response('Dental Zone push worker OK v' + WORKER_VERSION, { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      return json({ error: 'not found' }, 404, cors || {});
     }
 
     if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405, cors || {});
