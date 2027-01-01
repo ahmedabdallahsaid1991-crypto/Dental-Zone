@@ -34,7 +34,7 @@
    ============================================================ */
 
 /* رقم إصدار كود الـ Worker — زيده مع أي تعديل جديد على الكود */
-const WORKER_VERSION = '20270101-11';
+const WORKER_VERSION = '20270101-12';
 const te = new TextEncoder();
 
 function json(data, status, headers) {
@@ -572,9 +572,16 @@ export default {
 
     /* قراءة سجل الأخطاء — محمي بمفتاح LOG_KEY (مش محتاج Origin) */
     if (request.method === 'GET' && url.pathname === '/errors') {
-      const want = String(env.LOG_KEY || '');
-      const key = String(url.searchParams.get('key') || '');
-      if (!want || key !== want) return json({ error: 'forbidden' }, 403, {});
+      const want = String(env.LOG_KEY || '').trim();
+      const rawKey = String(url.searchParams.get('key') || '');
+      const key = rawKey.trim();
+      if (!want || key !== want) {
+        /* ?debug=1 بيرجّع اللي وصل فعلاً للـ Worker (المفتاح اللي المستخدم بعته بنفسه) عشان يعرف لو اللينك اتقص أو اتغير */
+        if (url.searchParams.get('debug') === '1') {
+          return json({ error: 'forbidden', debug: { sent: key, sent_len: key.length, had_spaces: rawKey !== key, secret_set: !!want } }, 403, { 'Cache-Control': 'no-store' });
+        }
+        return json({ error: 'forbidden' }, 403, {});
+      }
       if (!env.DZ_KV) return json({ error: 'kv not configured' }, 500, {});
       let names = [];
       try {
