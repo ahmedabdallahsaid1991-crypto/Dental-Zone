@@ -16,6 +16,7 @@ var SHELL = [
   './js/install.js',
   './js/sw-register.js',
   './js/firebase-setup.js',
+  './js/dz-finance.js',
   './js/app.min.js',
   './js/gov-bind.js',
   './site.webmanifest',

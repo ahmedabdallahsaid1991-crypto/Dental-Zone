@@ -31,10 +31,11 @@
      GET  /file/<id> → تنزيل الملف المرفوع (الكود العشوائي هو الإذن)
      POST /log      → تسجيل أخطاء التطبيق: { events: [{ k, m, s, l, c, st, p, b, t }] }
      GET  /errors   → قراءة آخر الأخطاء المسجّلة (محتاج ?key=LOG_KEY) — HTML أو ?format=json
+   ملاحظة: أي اشتراك يرجّع 404/410 أثناء الإرسال (فوري أو cron) بيتسجّل في KV تحت dead: لمدة 30 يوم ويتشال من خطط التذكير.
    ============================================================ */
 
 /* رقم إصدار كود الـ Worker — زيده مع أي تعديل جديد على الكود */
-const WORKER_VERSION = '20270101-12';
+const WORKER_VERSION = '20270101-13';
 const te = new TextEncoder();
 
 function json(data, status, headers) {
@@ -204,6 +205,27 @@ export async function buildPushRequest(sub, payloadText, env) {
   };
 }
 
+/* ---------- سجل الاشتراكات الميتة (410/404) ----------
+   أي اشتراك خدمة الإشعارات ترفضه بـ 404 أو 410 يتسجّل في KV لمدة 30 يوم،
+   فمش بنبعتله تاني ولا بندخّله في خطط التذكير. */
+async function endpointDeadKey(endpoint) {
+  const buf = await crypto.subtle.digest('SHA-256', te.encode(String(endpoint || '')));
+  return 'dead:' + b64urlEncode(new Uint8Array(buf)).slice(0, 22);
+}
+export async function markDead(env, endpoint) {
+  try {
+    if (!env || !env.DZ_KV || !endpoint) return false;
+    await env.DZ_KV.put(await endpointDeadKey(endpoint), '1', { expirationTtl: 30 * 86400 });
+    return true;
+  } catch (e) { return false; }
+}
+export async function isDead(env, endpoint) {
+  try {
+    if (!env || !env.DZ_KV || !endpoint) return false;
+    return !!(await env.DZ_KV.get(await endpointDeadKey(endpoint)));
+  } catch (e) { return false; }
+}
+
 /* إرسال نفس نص الإشعار لمجموعة اشتراكات (مستخدم في /send وفي cron) */
 async function deliver(env, subs, payloadText) {
   const results = [];
@@ -211,9 +233,12 @@ async function deliver(env, subs, payloadText) {
     try {
       const req = await buildPushRequest(sub, payloadText, env);
       const res = await fetch(req.endpoint, req.init);
-      results.push({ ok: res.status >= 200 && res.status < 300, status: res.status, gone: res.status === 404 || res.status === 410 });
+      const ok = res.status >= 200 && res.status < 300;
+      const gone = res.status === 404 || res.status === 410;
+      if (gone) await markDead(env, req.endpoint);
+      results.push({ ok: ok, status: res.status, gone: gone, endpoint: req.endpoint });
     } catch (e) {
-      results.push({ ok: false, status: 0, error: String((e && e.message) || e) });
+      results.push({ ok: false, status: 0, error: String((e && e.message) || e), endpoint: sub.endpoint || '' });
     }
   }));
   return results;
@@ -241,14 +266,20 @@ export async function runPlans(env) {
       continue;
     }
     out.checked++;
-    if (Number(plan.when) > now) continue;
+    /* نشيل الاشتراكات الميتة المعروفة قبل الإرسال */
+    const aliveSubs = [];
+    for (const s of plan.subs) { if (!(await isDead(env, s.endpoint))) aliveSubs.push(s); }
+    if (!aliveSubs.length || Number(plan.when) > now) {
+      if (!aliveSubs.length) { try { await env.DZ_KV.delete(name); } catch (e) {} out.removed++; }
+      continue;
+    }
     const payloadText = JSON.stringify({
       title: plan.title || 'Dental Zone',
       body: plan.body || '',
       tag: plan.tag || '',
       url: plan.url || './'
     });
-    const results = await deliver(env, plan.subs, payloadText);
+    const results = await deliver(env, aliveSubs, payloadText);
     const okCount = results.filter(function (r) { return r.ok; }).length;
     out.sent += okCount;
     const retryable = results.some(function (r) { return r.status === 0 || r.status === 500 || r.status === 502 || r.status === 503 || r.status === 429; });
@@ -654,6 +685,10 @@ export default {
       const plan = normalizePlan(body);
       if (!plan) return json({ error: 'bad plan' }, 400, cors);
       if (!vapidJwk(env)) return json({ error: 'vapid not configured' }, 500, cors);
+      const aliveSubs = [];
+      for (const s of plan.subs) { if (!(await isDead(env, s.endpoint))) aliveSubs.push(s); }
+      if (!aliveSubs.length) return json({ ok: true, skipped: 'all subscriptions dead' }, 200, cors);
+      plan.subs = aliveSubs;
       const ttl = Math.max(3600, Math.min(7 * 86400, Math.ceil((plan.when - Date.now()) / 1000) + 86400));
       try {
         await env.DZ_KV.put('plan:' + key, JSON.stringify(plan), { expirationTtl: ttl });
@@ -725,9 +760,10 @@ export default {
         const res = await fetch(req.endpoint, req.init);
         const ok = res.status >= 200 && res.status < 300;
         const gone = res.status === 404 || res.status === 410;
-        results.push({ ok: ok, status: res.status, gone: gone });
+        if (gone) await markDead(env, req.endpoint);
+        results.push({ ok: ok, status: res.status, gone: gone, endpoint: req.endpoint });
       } catch (e) {
-        results.push({ ok: false, status: 0, error: String((e && e.message) || e) });
+        results.push({ ok: false, status: 0, error: String((e && e.message) || e), endpoint: sub.endpoint || '' });
       }
     }));
 

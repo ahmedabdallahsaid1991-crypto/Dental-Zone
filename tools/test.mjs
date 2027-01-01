@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import worker, {
   b64urlEncode, b64urlDecode, endpointAllowed, encryptPayload,
-  normalizeOcrImage, sanitizeOcrFields, geminiOcr
+  normalizeOcrImage, sanitizeOcrFields, geminiOcr,
+  markDead, isDead, runPlans
 } from '../push-worker/worker.js';
 
 let pass = 0, fail = 0;
@@ -212,6 +213,203 @@ test('dz-errors: يلتقط الأخطاء ويبعتها لـ /log ويفضي �
   assert.equal(posted[0].body.events.length, 2);
   assert.equal(posted[0].body.events[0].m, 'boom');
   assert.equal(JSON.parse(store.dz_err_pending).length, 0);
+});
+
+/* ---------- الاشتراكات الميتة (410/404) ---------- */
+async function makeVapid() {
+  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+  const raw = await crypto.subtle.exportKey('raw', kp.publicKey);
+  return { v: { GEMINI_API_KEY: 'k', VAPID_PRIVATE_KEY: JSON.stringify(jwk), VAPID_PUBLIC_KEY: b64urlEncode(new Uint8Array(raw)), VAPID_SUBJECT: 'mailto:test@example.com' } };
+}
+async function makeSub(endpoint) {
+  const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const raw = await crypto.subtle.exportKey('raw', kp.publicKey);
+  return { endpoint, p256dh: b64urlEncode(new Uint8Array(raw)), auth: b64urlEncode(new Uint8Array(16)) };
+}
+
+test('markDead/isDead: يسجّل الاشتراك الميت ويقراه', async () => {
+  const kv = mockKV();
+  const e2 = Object.assign({}, env, { DZ_KV: kv });
+  assert.equal(await isDead(e2, 'https://fcm.googleapis.com/fcm/send/aaa'), false);
+  assert.equal(await markDead(e2, 'https://fcm.googleapis.com/fcm/send/aaa'), true);
+  assert.equal(await isDead(e2, 'https://fcm.googleapis.com/fcm/send/aaa'), true);
+  assert.equal(await isDead(e2, 'https://fcm.googleapis.com/fcm/send/bbb'), false);
+  assert(Array.from(kv.map.keys()).every(k => k.startsWith('dead:')));
+});
+
+test('/send: 410 يسجّل الاشتراك الميت ويرجّع endpoint في النتيجة', async () => {
+  const { v } = await makeVapid();
+  const kv = mockKV();
+  const e2 = Object.assign({}, env, v, { DZ_KV: kv });
+  const sub = await makeSub('https://fcm.googleapis.com/fcm/send/dead-1');
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response('gone', { status: 410 });
+  try {
+    const r = await call('POST', '/send', { title: 'x', body: 'y', subs: [sub] }, {}, e2);
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.sent, 0);
+    assert.equal(j.results[0].gone, true);
+    assert.equal(j.results[0].endpoint, sub.endpoint);
+    assert.equal(await isDead(e2, sub.endpoint), true);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('/plan: الاشتراكات الميتة بتتشال من الخطة قبل الحفظ', async () => {
+  const { v } = await makeVapid();
+  const kv = mockKV();
+  const e2 = Object.assign({}, env, v, { DZ_KV: kv });
+  const deadSub = await makeSub('https://fcm.googleapis.com/fcm/send/dead-2');
+  const liveSub = await makeSub('https://fcm.googleapis.com/fcm/send/live-2');
+  await markDead(e2, deadSub.endpoint);
+  const when = Date.now() + 3600 * 1000;
+  const r = await call('POST', '/plan', { key: 'k1', when, subs: [deadSub, liveSub], title: 't', body: 'b' }, {}, e2);
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.ok, true);
+  const saved = JSON.parse(await kv.get('plan:k1'));
+  assert.equal(saved.subs.length, 1);
+  assert.equal(saved.subs[0].endpoint, liveSub.endpoint);
+  /* كلهم موتى → مفيش خطة بتتحفظ */
+  const r2 = await call('POST', '/plan', { key: 'k2', when, subs: [deadSub] }, {}, e2);
+  const j2 = await r2.json();
+  assert.equal(j2.skipped, 'all subscriptions dead');
+  assert.equal(await kv.get('plan:k2'), null);
+});
+
+test('runPlans: خطة باشتراكات ميتة بس بتتمسح من غير إرسال', async () => {
+  const { v } = await makeVapid();
+  const kv = mockKV();
+  const e2 = Object.assign({}, env, v, { DZ_KV: kv });
+  const deadSub = await makeSub('https://fcm.googleapis.com/fcm/send/dead-3');
+  await markDead(e2, deadSub.endpoint);
+  await kv.put('plan:old', JSON.stringify({ when: Date.now() - 1000, title: 't', body: 'b', tag: 'g', url: './', subs: [deadSub] }));
+  const realFetch = globalThis.fetch;
+  let called = 0;
+  globalThis.fetch = async () => { called++; return new Response('ok', { status: 201 }); };
+  try {
+    const out = await runPlans(e2);
+    assert.equal(called, 0);
+    assert.equal(out.sent, 0);
+    assert.equal(await kv.get('plan:old'), null);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+/* ---------- الحسابات المالية والتقارير (js/dz-finance.js) ---------- */
+const finCtx = { window: {} };
+vm.createContext(finCtx);
+vm.runInContext(fs.readFileSync(new URL('../js/dz-finance.js', import.meta.url), 'utf8'), finCtx);
+const FIN = finCtx.window.DzFinance;
+
+const SPLITS = {
+  'د. أحمد': { checkup: { doctor: 40, me: 20, hospital: 40 }, crown: { doctor: 30, me: 30, hospital: 40 } },
+  'د. سارة': { checkup: { doctor: 50, me: 25, hospital: 25 }, crown: { doctor: 35, me: 25, hospital: 40 } }
+};
+function finData(over) {
+  return Object.assign({
+    entries: [
+      { id: 'e1', date: '2027-01-10', doctor: 'د. أحمد', type: 'كشف', value: 200, paid: 200, proc: 'كشف', items: [{ name: 'كشف', value: 200, qty: 1 }] },
+      { id: 'e2', date: '2027-01-11', doctor: 'د. أحمد', type: 'تركيبات', value: 1000, paid: 1000, proc: 'تركيبة زيركون', items: [{ name: 'تركيبة زيركون', value: 1000, qty: 2 }] },
+      { id: 'e3', date: '2027-01-12', doctor: 'د. أحمد', type: 'تركيبات', value: 0, paid: 200, groupId: 'e2', proc: 'دفعة إضافية — تركيبة زيركون' }
+    ],
+    labWork: [
+      { id: 'w1', date: '2027-01-12', doctor: 'د. أحمد', total: 300 },
+      { id: 'w2', date: '2027-01-13', doctor: '', total: 100 },
+      { id: 'w3', date: '2027-01-13', doctor: 'د. أحمد', total: 999, approval: 'pending' }
+    ],
+    adjustments: [{ doctorName: 'د. أحمد', date: '2027-01-15', amount: 50 }],
+    expenses: [{ date: '2027-01-20', amount: 120 }, { date: '2027-02-01', amount: 999 }],
+    labPays: [{ date: '2027-01-18', amount: 250 }],
+    doctorNames: ['د. أحمد', 'د. سارة'],
+    services: [{ name: 'كشف', category: 'كشف' }, { name: 'تركيبة زيركون', category: 'تركيبات' }],
+    getSplits: n => SPLITS[n],
+    isCountedWork: w => w.approval !== 'pending' && w.approval !== 'rejected',
+    normName: s => String(s || '').trim()
+  }, over || {});
+}
+
+test('dz-finance: التقرير المختصر — الإيراد والمعمل والمستحقات وصافي الربح', () => {
+  const rep = FIN.computeFinancialReport(finData(), { from: '2027-01-01', to: '2027-01-31' });
+  const s = rep.sum;
+  assert.equal(s.incomeClinic, 200);
+  assert.equal(s.incomeCrowns, 1200);
+  assert.equal(s.totalIncome, 1400);
+  assert.equal(s.labCost, 400);           // 300 منسوب + 100 غير منسوب موزّعة على التركيبات
+  assert.equal(s.netCrowns, 800);
+  assert.equal(rep.perDoc['د. أحمد'].labCost, 400);
+  assert.equal(rep.perDoc['د. أحمد'].crownNet, 800);
+  assert.equal(s.docShareClinic, 80);     // 200 × 40%
+  assert.equal(s.docShareCrown, 240);     // 800 × 30%
+  assert.equal(s.adjTotal, 50);
+  assert.equal(s.dues, 370);
+  assert.equal(s.expensesTotal, 120);
+  assert.equal(s.labPaid, 250);
+  assert.equal(s.receiptsCount, 3);
+  assert.equal(s.netProfit, 510);         // 1400 - 400 - 120 - 370
+  assert.equal(rep.perDoc['د. سارة'].labCost, 0);
+});
+
+test('dz-finance: التقرير المفصل — توزيع البنود ودفعة الاستكمال', () => {
+  const rep = FIN.computeFinancialReport(finData(), { from: '2027-01-01', to: '2027-01-31' });
+  const crown = rep.rows.find(r => r.name === 'تركيبة زيركون');
+  assert.equal(crown.count, 2);           // دفعة الاستكمال مش بتنفيذ جديد
+  assert.equal(crown.revenue, 1200);      // 1000 + 200
+  assert.equal(crown.share, 240);         // (1000+200) × 800/1200 × 30%
+  assert.equal(crown.category, 'تركيبات');
+  const check = rep.rows.find(r => r.name === 'كشف');
+  assert.equal(check.count, 1);
+  assert.equal(check.revenue, 200);
+  assert.equal(check.share, 80);
+  assert.equal(rep.det.count, 3);
+  assert.equal(rep.det.revenue, 1400);
+  assert.equal(rep.det.share, 320);
+  assert.equal(rep.det.adj, 50);
+  assert.equal(rep.det.dues, 370);
+});
+
+test('dz-finance: فلتر التاريخ يستبعد اللي بره الفترة', () => {
+  const rep = FIN.computeFinancialReport(finData(), { from: '2027-01-11', to: '2027-01-11' });
+  const s = rep.sum;
+  assert.equal(s.incomeClinic, 0);
+  assert.equal(s.incomeCrowns, 1000);
+  assert.equal(s.labCost, 0);             // مفيش شغل معمل في اليوم ده
+  assert.equal(s.docShareCrown, 300);     // 1000 × 100% × 30%
+  assert.equal(s.dues, 300);
+  assert.equal(s.expensesTotal, 0);
+  assert.equal(s.receiptsCount, 1);
+  assert.equal(s.netProfit, 700);
+  assert.equal(rep.rows.length, 1);
+  assert.equal(rep.rows[0].revenue, 1000);
+});
+
+test('dz-finance: فلتر الطبيب + فلتر النوع', () => {
+  const rep = FIN.computeFinancialReport(finData(), { doctor: 'د. أحمد', from: '2027-01-01', to: '2027-01-31' });
+  assert.equal(rep.sum.expensesTotal, null);  // المصروفات على مستوى العيادة بس
+  assert.equal(rep.sum.labPaid, null);
+  assert.equal(rep.sum.netProfit, 630);    // من غير مصروفات العيادة: 1400 - 400 - 370
+  assert.equal(rep.rows[0].pct, 30);          // نسبة الطبيب في التركيبات
+  const onlyCheck = FIN.computeFinancialReport(finData(), { from: '2027-01-01', to: '2027-01-31', type: 'كشف' });
+  assert.equal(onlyCheck.rows.length, 1);
+  assert.equal(onlyCheck.rows[0].name, 'كشف');
+  assert.equal(onlyCheck.det.adj, 0);         // التسويات بتظهر بس مع التقرير الكامل
+  assert.equal(onlyCheck.det.dues, onlyCheck.det.share);
+});
+
+test('dz-finance: إيصال استكمال مالوش أصل + إيصال بدون بنود', () => {
+  const entries = [
+    { id: 'x1', date: '2027-01-05', doctor: 'د. أحمد', type: 'اجراءات', value: 0, paid: 150, groupId: 'gone', proc: 'دفعة إضافية — حشو عصب' }
+  ];
+  assert.equal(FIN.isContinuationEntry(entries[0]), true);
+  const lines = FIN.reportLinesFor(entries, entries[0]);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].name, 'حشو عصب');
+  assert.equal(lines[0].w, 1);
+  const plain = { id: 'x2', date: '2027-01-05', doctor: 'د. أحمد', type: 'كشف', value: 100, paid: 100, proc: 'كشف' };
+  const rep = FIN.computeFinancialReport(finData({ entries: [entries[0], plain], labWork: [], adjustments: [], expenses: [], labPays: [] }), {});
+  assert.equal(rep.rows.find(r => r.name === 'حشو عصب').count, 0);  // استكمال = مش تنفيذ جديد
+  assert.equal(rep.rows.find(r => r.name === 'كشف').count, 1);
+  assert.equal(rep.sum.incomeClinic, 250);
 });
 
 /* ---------- تشغيل ---------- */

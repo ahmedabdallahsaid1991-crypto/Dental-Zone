@@ -1733,6 +1733,7 @@
   }
   async function dzPushAfterLogin(){
     await dzPushEnsure();
+    try{ await dzPushSweep(); }catch(e){}
     try{ renderPushUi(); }catch(e){}
     try{
       if(Notification.permission === 'granted' && localStorage.getItem('dz_push_checked') !== '1'){
@@ -1814,7 +1815,7 @@
       if(onlyUid){ if(s.uid !== onlyUid) return; }
       else if(s.role === 'lab') return;
       if(Array.isArray(roles) && roles.length && roles.indexOf(s.role) < 0) return;
-      out.push({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth });
+      out.push({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth, docId: d.id, uid: s.uid || '' });
     });
     return out;
   }
@@ -1833,12 +1834,56 @@
     if(payload.call) msg.call = true;
     let okAny = false;
     await Promise.all(payload.subs.map(s=>{
+      const one = { endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth };
       try{
-        return fetch(base + '/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, msg, { subs: [s] })) })
-          .then(r=>{ if(r && r.ok) okAny = true; }).catch(()=>{});
+        return fetch(base + '/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, msg, { subs: [one] })) })
+          .then(r=>{
+            if(r && r.ok){
+              okAny = true;
+              return r.json().then(out=>{
+                const g = out && out.results && out.results[0];
+                /* 410/404 = الاشتراك مات عند خدمة الإشعارات — لو بتاع الجهاز ده نمسح مستنده ونجدد الاشتراك */
+                if(g && g.gone && s.docId && s.uid === chatMeUid()) dzPushOwnDead(s.docId);
+              }).catch(()=>{});
+            }
+          }).catch(()=>{});
       }catch(e){ return Promise.resolve(); }
     }));
     return okAny;
+  }
+  /* اشتراك الجهاز ده مات (410/404): يمسح مستنده من pushSubs ويعمل اشتراك جديد لو الإذن لسه مفتوح */
+  async function dzPushOwnDead(docId){
+    try{
+      if(docId && currentUser && clinicCode){
+        try{ await clinicRef().collection('pushSubs').doc(docId).delete(); }catch(e){}
+      }
+      let perm = 'default';
+      try{ perm = Notification.permission; }catch(e){}
+      if(perm !== 'granted' || !dzPushSupported()) return;
+      const reg = await navigator.serviceWorker.ready;
+      const oldSub = await reg.pushManager.getSubscription();
+      if(oldSub){ try{ await oldSub.unsubscribe(); }catch(e){} }
+      const key = await dzPushVapidKey(true);
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: dzPushB64ToBytes(key) });
+      if(sub) await dzPushSave(sub);
+    }catch(e){ console.warn('push own dead', e); }
+  }
+  /* فحص دوري (مرة كل يوم لكل جهاز): يحدّث اشتراك الجهاز ده، ولو الإذن اتقفل يمسح مستنده */
+  async function dzPushSweep(){
+    try{
+      if(!dzPushWorkerBase() || !currentUser || currentUser.role === 'lab') return;
+      const key = 'dz_push_sweep_' + (clinicCode || '');
+      const today = govToday();
+      try{ if(localStorage.getItem(key) === today) return; localStorage.setItem(key, today); }catch(e){}
+      if(!dzPushSupported()) return;
+      let perm = 'default';
+      try{ perm = Notification.permission; }catch(e){}
+      if(perm === 'denied'){ await dzPushRemoveDoc(); return; }
+      if(perm === 'granted'){
+        const sub = await dzPushCurrentSub();
+        if(sub) await dzPushSave(sub); else await dzPushEnsure();
+      }
+    }catch(e){ console.warn('push sweep', e); }
   }
   async function dzPushChat(rec){
     try{
@@ -2070,7 +2115,7 @@
     try{ dzSyncTomorrowPlan(); }catch(e){}
     try{ dzCloudBackupAuto(); }catch(e){}
     if(dzNotifTimer) clearInterval(dzNotifTimer);
-    dzNotifTimer = setInterval(()=>{ try{ dzFireTomorrowNotif(false); }catch(e){} try{ dzFireDailySummary(false); }catch(e){} try{ dzSyncTomorrowPlan(); }catch(e){} try{ dzCloudBackupAuto(); }catch(e){} }, 30*60*1000);
+    dzNotifTimer = setInterval(()=>{ try{ dzFireTomorrowNotif(false); }catch(e){} try{ dzFireDailySummary(false); }catch(e){} try{ dzSyncTomorrowPlan(); }catch(e){} try{ dzPushSweep(); }catch(e){} try{ dzCloudBackupAuto(); }catch(e){} }, 30*60*1000);
   }
   // ---- التصدير للنواة ----
   window.dzCheckInstrAlerts = dzCheckInstrAlerts;
@@ -2085,6 +2130,7 @@
   window.dzPushInstr = dzPushInstr;
   window.dzStockLowAfterChange = dzStockLowAfterChange;
   window.dzSyncTomorrowPlan = dzSyncTomorrowPlan;
+  window.dzPushSweep = dzPushSweep;
   window.renderNotifBtn = renderNotifBtn;
   window.dzEnableNotif = dzEnableNotif;
   window.dzScheduleNotifCheck = dzScheduleNotifCheck;
