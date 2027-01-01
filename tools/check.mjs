@@ -102,7 +102,7 @@ const required = [
   'bkSvcPick', 'bkSvcAdd', 'bkSvcList', 'bkSvcTotal',
   'ocrFile', 'ocrPickBtn', 'ocrCamBtn', 'ocrProgress', 'ocrReview', 'photoPreview',
   'chatList', 'chatInput', 'chatSendBtn', 'chatBadge', 'chatErr',
-  'chatHeadTitle', 'chatHeadAv', 'chatBackBtn', 'chatPeopleBtn', 'chatPeople', 'chatTeamRow', 'chatPeopleList', 'chatPushBtn',
+  'chatHeadTitle', 'chatHeadAv', 'chatBackBtn', 'chatPeopleBtn', 'chatPeople', 'chatTeamRow', 'chatPeopleList', 'chatPushBtn', 'chatPushTestBtn',
   'chatImgBtn', 'chatImgFile', 'chatImgMenu', 'chatImgCam', 'chatImgGal', 'chatVideoFile',
   'chatVideoPick', 'chatFilePick', 'chatAnyFile', 'chatPinBar', 'chatPinText', 'chatPinInfo', 'chatPinClear',
   'chatJumpBtn', 'chatTyping', 'chatFwdModal', 'chatFwdList', 'chatFwdClose',

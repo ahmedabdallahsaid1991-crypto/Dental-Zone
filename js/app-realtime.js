@@ -710,7 +710,22 @@
     { id:'fire', label:'🔥', filter:'contrast(1.08) saturate(1.3)', items:[{e:'🔥',x:.5,y:.45,s:.18,r:0},{e:'🔥',x:.12,y:.78,s:.12,r:-12},{e:'🔥',x:.88,y:.78,s:.12,r:12}] },
     { id:'bw', label:'🎞 أبيض وأسود', filter:'grayscale(1) contrast(1.12)', items:[] },
     { id:'warm', label:'🌅 دافي', filter:'sepia(.35) saturate(1.3) brightness(1.04)', items:[] },
-    { id:'cool', label:'❄️ بارد', filter:'hue-rotate(190deg) saturate(1.2)', items:[{e:'❄️',x:.14,y:.16,s:.09,r:0},{e:'❄️',x:.86,y:.2,s:.09,r:0},{e:'❄️',x:.2,y:.82,s:.08,r:0},{e:'❄️',x:.8,y:.8,s:.08,r:0}] }
+    { id:'cool', label:'❄️ بارد', filter:'hue-rotate(190deg) saturate(1.2)', items:[{e:'❄️',x:.14,y:.16,s:.09,r:0},{e:'❄️',x:.86,y:.2,s:.09,r:0},{e:'❄️',x:.2,y:.82,s:.08,r:0},{e:'❄️',x:.8,y:.8,s:.08,r:0}] },
+    { id:'vivid', label:'🌈 زاهي', filter:'saturate(1.65) contrast(1.08)', items:[] },
+    { id:'vintage', label:'📽 كلاسيك', filter:'sepia(.55) contrast(1.05) brightness(.98)', items:[] },
+    { id:'princess', label:'👸 أميرة', filter:'brightness(1.06) saturate(1.15)', items:[{e:'👑',x:.5,y:.1,s:.2,r:0},{e:'💎',x:.14,y:.3,s:.08,r:0},{e:'✨',x:.86,y:.24,s:.09,r:0},{e:'✨',x:.24,y:.78,s:.08,r:0}] },
+    { id:'cowboy', label:'🤠 كاوبوي', filter:'sepia(.2) saturate(1.2)', items:[{e:'🤠',x:.5,y:.42,s:.18,r:0},{e:'🌵',x:.12,y:.84,s:.11,r:0},{e:'⭐',x:.88,y:.16,s:.08,r:0}] },
+    { id:'pirate', label:'🏴‍☠️ قرصان', filter:'contrast(1.1) sepia(.15)', items:[{e:'🦜',x:.82,y:.22,s:.12,r:6},{e:'⚓',x:.14,y:.82,s:.11,r:0},{e:'🗺️',x:.86,y:.8,s:.1,r:8}] },
+    { id:'detective', label:'🕵️ محقق', filter:'grayscale(.3) contrast(1.1)', items:[{e:'🕵️',x:.5,y:.42,s:.18,r:0},{e:'🔍',x:.84,y:.78,s:.13,r:0}] },
+    { id:'astro', label:'🚀 فضاء', filter:'hue-rotate(215deg) saturate(1.3) brightness(.96)', items:[{e:'🚀',x:.15,y:.18,s:.12,r:-18},{e:'🪐',x:.85,y:.22,s:.1,r:0},{e:'⭐',x:.5,y:.08,s:.07,r:0},{e:'🌌',x:.2,y:.85,s:.1,r:0}] },
+    { id:'flowers', label:'🌸 زهور', filter:'saturate(1.2) brightness(1.03)', items:[{e:'🌸',x:.12,y:.12,s:.11,r:0},{e:'🌸',x:.88,y:.14,s:.1,r:0},{e:'🌺',x:.24,y:.82,s:.1,r:0},{e:'🌷',x:.78,y:.84,s:.1,r:0},{e:'🦋',x:.62,y:.26,s:.08,r:0}] },
+    { id:'tiger', label:'🐯 نمر', filter:'contrast(1.12) saturate(1.4)', items:[{e:'🐯',x:.5,y:.1,s:.18,r:0},{e:'🐾',x:.18,y:.84,s:.09,r:0},{e:'🐾',x:.82,y:.84,s:.09,r:0}] },
+    { id:'night', label:'🌙 ليل', filter:'brightness(.9) contrast(1.06) saturate(1.1)', items:[{e:'🌙',x:.82,y:.13,s:.11,r:0},{e:'⭐',x:.2,y:.16,s:.07,r:0},{e:'⭐',x:.62,y:.07,s:.05,r:0},{e:'✨',x:.9,y:.4,s:.07,r:0}] },
+    { id:'sunny', label:'☀️ شمس', filter:'saturate(1.3) brightness(1.08) sepia(.08)', items:[{e:'☀️',x:.85,y:.13,s:.11,r:0},{e:'🕶️',x:.5,y:.37,s:.16,r:0}] },
+    { id:'nerd', label:'🎓 نيرد', filter:'saturate(1.05)', items:[{e:'🎓',x:.5,y:.1,s:.17,r:0},{e:'📚',x:.15,y:.84,s:.11,r:0},{e:'✏️',x:.86,y:.84,s:.09,r:0}] },
+    { id:'baby', label:'👶 بيبي', filter:'brightness(1.06) saturate(1.1)', items:[{e:'👶',x:.5,y:.42,s:.17,r:0},{e:'🍼',x:.16,y:.82,s:.11,r:0},{e:'💙',x:.86,y:.82,s:.08,r:0}] },
+    { id:'zen', label:'🧘 هادي', filter:'saturate(.92) brightness(1.05)', items:[{e:'🧘',x:.5,y:.42,s:.18,r:0},{e:'🌸',x:.15,y:.2,s:.09,r:0},{e:'🕉️',x:.85,y:.2,s:.08,r:0}] },
+    { id:'sparkle', label:'✨ بريق', filter:'brightness(1.05) saturate(1.15)', items:[{e:'✨',x:.1,y:.14,s:.1,r:0},{e:'✨',x:.9,y:.18,s:.1,r:0},{e:'✨',x:.5,y:.06,s:.07,r:0},{e:'🌟',x:.2,y:.84,s:.09,r:0},{e:'🌟',x:.82,y:.82,s:.09,r:0},{e:'💫',x:.88,y:.52,s:.08,r:0}] }
   ];
   let chatCam = null;
   function chatCamFx(){ return CHAT_CAM_FX.find(f=> f.id === (chatCam && chatCam.fxId)) || CHAT_CAM_FX[0]; }
@@ -720,7 +735,7 @@
     const v = document.getElementById('chatCamVideo');
     const layer = document.getElementById('chatCamLayer');
     if(v){ v.style.filter = (fx.filter && fx.filter !== 'none') ? fx.filter : ''; v.classList.toggle('mirror', chatCam.facing === 'user'); }
-    if(layer){ layer.innerHTML = (fx.items || []).map(it=>`<span style="left:${(it.x*100).toFixed(1)}%;top:${(it.y*100).toFixed(1)}%;font-size:${(it.s*100).toFixed(1)}vmin;transform:translate(-50%,-50%) rotate(${Number(it.r)||0}deg)">${escapeHtml(it.e)}</span>`).join(''); }
+    if(layer){ layer.innerHTML = (fx.items || []).map(it=>`<span style="--r:${Number(it.r)||0}deg;left:${(it.x*100).toFixed(1)}%;top:${(it.y*100).toFixed(1)}%;font-size:${(it.s*100).toFixed(1)}vmin;transform:translate(-50%,-50%) rotate(${Number(it.r)||0}deg)">${escapeHtml(it.e)}</span>`).join(''); }
     const strip = document.getElementById('chatCamEffects');
     if(strip){ strip.querySelectorAll('button[data-fx]').forEach(b=> b.classList.toggle('on', b.dataset.fx === fx.id)); }
   }
@@ -782,17 +797,26 @@
     const cv = document.getElementById('chatCamCanvas');
     if(!v || !cv || !v.videoWidth || !v.videoHeight) return false;
     const fx = chatCamFx();
-    const w = v.videoWidth, h = v.videoHeight;
+    const vw = v.videoWidth, vh = v.videoHeight;
+    // نقص نفس الجزء اللي الكاميرا عارضاه في الشاشة (object-fit: cover) عشان الصورة تطلع زي اللي شايفه بالظبط
+    let sx = 0, sy = 0, sw = vw, sh = vh;
+    const stage = document.querySelector('#chatCamModal .chat-cam-stage');
+    const sa = (stage && stage.clientWidth && stage.clientHeight) ? (stage.clientWidth / stage.clientHeight) : 0;
+    if(sa > 0){
+      const va = vw / vh;
+      if(va > sa){ sw = Math.round(vh * sa); sx = Math.round((vw - sw) / 2); }
+      else { sh = Math.round(vw / sa); sy = Math.round((vh - sh) / 2); }
+    }
     const maxSide = chatCam.mode === 'video' ? 720 : 1280;
-    const scale = Math.min(1, maxSide / Math.max(w, h));
-    const cw = Math.max(2, Math.round(w * scale)), ch = Math.max(2, Math.round(h * scale));
+    const scale = Math.min(1, maxSide / Math.max(sw, sh));
+    const cw = Math.max(2, Math.round(sw * scale)), ch = Math.max(2, Math.round(sh * scale));
     if(cv.width !== cw || cv.height !== ch){ cv.width = cw; cv.height = ch; }
     const ctx = cv.getContext('2d');
     ctx.save();
     ctx.clearRect(0, 0, cw, ch);
     if(chatCam.facing === 'user'){ ctx.translate(cw, 0); ctx.scale(-1, 1); }
     try{ ctx.filter = (fx.filter && fx.filter !== 'none') ? fx.filter : 'none'; }catch(e){}
-    ctx.drawImage(v, 0, 0, cw, ch);
+    ctx.drawImage(v, sx, sy, sw, sh, 0, 0, cw, ch);
     ctx.restore();
     try{ ctx.filter = 'none'; }catch(e){}
     const base = Math.min(cw, ch);
@@ -807,16 +831,51 @@
     });
     return true;
   }
+  function chatCamWaitFrame(ms){
+    return new Promise(resolve=>{
+      const v = document.getElementById('chatCamVideo');
+      const ok = ()=> !!(v && v.readyState >= 2 && v.videoWidth && v.videoHeight);
+      if(ok()){ resolve(true); return; }
+      const t0 = Date.now();
+      const tm = setInterval(()=>{ if(ok()){ clearInterval(tm); resolve(true); } else if(Date.now() - t0 >= ms){ clearInterval(tm); resolve(false); } }, 60);
+    });
+  }
+  function chatCamEncode(){
+    const cv = document.getElementById('chatCamCanvas');
+    if(!cv) return '';
+    const maxLen = 4800000;
+    const qs = [0.86, 0.76, 0.66, 0.56];
+    let out = '';
+    for(let i=0;i<qs.length;i++){
+      try{ out = cv.toDataURL('image/jpeg', qs[i]); }catch(e){ return ''; }
+      if(out && out.length <= maxLen) return out;
+    }
+    try{
+      const w2 = Math.max(2, Math.round(cv.width * 0.65)), h2 = Math.max(2, Math.round(cv.height * 0.65));
+      const c2 = document.createElement('canvas'); c2.width = w2; c2.height = h2;
+      const cx = c2.getContext('2d');
+      cx.fillStyle = '#fff'; cx.fillRect(0, 0, w2, h2);
+      cx.drawImage(cv, 0, 0, w2, h2);
+      out = c2.toDataURL('image/jpeg', 0.62);
+      return (out && out.length <= maxLen) ? out : '';
+    }catch(e){ return ''; }
+  }
   async function chatCamCapture(){
     const cv = document.getElementById('chatCamCanvas');
-    if(!chatCam || !cv || !chatCamDrawFrame()){ toast('الكاميرا لسه شغالة… جرّب تاني'); return; }
-    let out = '';
-    try{ out = cv.toDataURL('image/jpeg', 0.86); }catch(e){ toast('تعذر التقاط الصورة'); return; }
-    if(out.length > 620000){ try{ out = cv.toDataURL('image/jpeg', 0.62); }catch(e){} }
-    if(out.length > 620000){ toast('الصورة كبيرة — جرّب تاني'); return; }
+    if(!chatCam || !cv) return;
+    if(!chatCamDrawFrame()){
+      const ready = await chatCamWaitFrame(1800);
+      if(!ready || !chatCam || !chatCamDrawFrame()){ toast('الكاميرا لسه شغالة… جرّب تاني'); return; }
+    }
+    const out = chatCamEncode();
+    if(!out){ toast('تعذر التقاط الصورة — جرّب تاني'); return; }
     try{ if(navigator.vibrate) navigator.vibrate(10); }catch(e){}
-    try{ await chatImgSend(out); }catch(e){ console.warn('cam send', e); toast('الصورة ما اتبعتتش'); }
+    const stage = document.querySelector('#chatCamModal .chat-cam-stage');
+    if(stage){ stage.classList.remove('flash'); try{ void stage.offsetWidth; }catch(e){} stage.classList.add('flash'); }
+    try{ await new Promise(r=> setTimeout(r, 140)); }catch(e){}
     chatCamClose();
+    toast('جاري إرسال الصورة…');
+    try{ await chatImgSend(out); }catch(e){ console.warn('cam send', e); toast('الصورة ما اتبعتتش'); }
   }
   function chatCamStopRec(){
     if(!chatCam || !chatCam.rec) return;
@@ -1247,6 +1306,7 @@
         }
       }
     }catch(e){ console.warn('img upload', e); }
+    if(String(dataUrl || '').length > 620000){ toast('الصورة ما اترفعتش — جرّب تاني'); return; }
     await chatSend({ img: dataUrl });
   }
   async function chatUploadBlob(blob, name, type){
@@ -1437,6 +1497,8 @@
     });
     const pushBtn = document.getElementById('chatPushBtn');
     if(pushBtn) pushBtn.addEventListener('click', ()=>{ chatCloseMoreMenu(); dzPushToggle(); });
+    const pushTestBtn = document.getElementById('chatPushTestBtn');
+    if(pushTestBtn) pushTestBtn.addEventListener('click', ()=>{ chatCloseMoreMenu(); dzPushSelfTest(true); });
     const privBtn = document.getElementById('chatPrivBtn');
     if(privBtn) privBtn.addEventListener('click', ()=>{
       chatCloseMoreMenu();
@@ -1577,6 +1639,7 @@
   }
   async function dzPushEnsure(){
     if(!dzPushSupported() || !dzPushWorkerBase() || !currentUser || currentUser.role === 'lab') return;
+    await dzPushTakePending();
     if(Notification.permission !== 'granted') return;
     try{
       const reg = await navigator.serviceWorker.ready;
@@ -1588,9 +1651,70 @@
       if(sub) await dzPushSave(sub);
     }catch(e){ console.warn('push ensure', e); }
   }
+  /* الـ Service Worker بيحفظ الاشتراك الجديد في الكاش لو المتصفح غيّر الاشتراك والتطبيق مقفول */
+  async function dzPushTakePending(){
+    try{
+      if(typeof caches === 'undefined') return;
+      const c = await caches.open('dz-push');
+      const r = await c.match('pending-sub');
+      if(!r) return;
+      let p = null; try{ p = await r.json(); }catch(e){}
+      try{ await c.delete('pending-sub'); }catch(e){}
+      if(!p || !p.endpoint || !p.p256dh || !p.auth) return;
+      if(!currentUser || currentUser.role === 'lab') return;
+      await dzPushSave({ toJSON: function(){ return p; } });
+    }catch(e){}
+  }
+  /* إشعار تجريبي للجهاز ده — ولو الاشتراك مات عند خدمة الإشعارات (410) يجدده ويسجله ويبعت تاني */
+  async function dzPushSelfTest(showToast){
+    if(!dzPushSupported() || !dzPushWorkerBase() || !currentUser) return false;
+    if(Notification.permission !== 'granted'){ if(showToast) toast('لازم تسمح بالإشعارات من المتصفح الأول'); return false; }
+    const sendOne = async (sub)=>{
+      const j = sub.toJSON ? sub.toJSON() : sub;
+      const one = { endpoint: j.endpoint, p256dh: j.keys && j.keys.p256dh, auth: j.keys && j.keys.auth };
+      const res = await fetch(dzPushWorkerBase() + '/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: '🔔 اختبار الإشعارات — Dental Zone', body: 'الإشعارات شغالة على الجهاز ده ✅', tag: 'dz-push-test', url: './?open=chat', subs: [one] }) });
+      const out = await res.json().catch(()=> null);
+      return (out && out.results && out.results[0]) || null;
+    };
+    try{
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if(!sub){
+        const key = await dzPushVapidKey(true);
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: dzPushB64ToBytes(key) });
+      }
+      if(!sub){ if(showToast) toast('تعذر تجهيز الاشتراك'); return false; }
+      await dzPushSave(sub);
+      const r0 = await sendOne(sub);
+      if(r0 && r0.gone){
+        try{ await sub.unsubscribe(); }catch(e){}
+        const key = await dzPushVapidKey(true);
+        const sub2 = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: dzPushB64ToBytes(key) });
+        const saved = sub2 ? await dzPushSave(sub2) : false;
+        if(sub2 && saved){
+          const r2 = await sendOne(sub2);
+          const ok2 = !!(r2 && r2.ok);
+          if(showToast) toast(ok2 ? 'الاشتراك كان قديم — اتجدد وبعتنا إشعار تجريبي ✅' : 'اتجدد الاشتراك — جرّب تاني');
+          try{ renderPushUi(); }catch(e){}
+          return ok2;
+        }
+        if(showToast) toast('تعذر تجديد الاشتراك — راجع أذونات الإشعارات');
+        return false;
+      }
+      const ok = !!(r0 && r0.ok);
+      if(showToast) toast(ok ? 'بعتنالك إشعار تجريبي — شوفه ✅' : 'الإشعار ما اتبعتش — راجع أذونات الإشعارات والنت');
+      return ok;
+    }catch(e){ console.warn('push self test', e); if(showToast) toast('تعذر اختبار الإشعارات'); return false; }
+  }
   async function dzPushAfterLogin(){
     await dzPushEnsure();
     try{ renderPushUi(); }catch(e){}
+    try{
+      if(Notification.permission === 'granted' && localStorage.getItem('dz_push_checked') !== '1'){
+        localStorage.setItem('dz_push_checked', '1');
+        dzPushSelfTest(false);
+      }
+    }catch(e){}
     try{ dzSyncTomorrowPlan(); }catch(e){}
     try{ dzCloudBackupAuto(); }catch(e){}
   }
@@ -1610,7 +1734,8 @@
       const ok = await dzPushSave(sub);
       try{ renderPushUi(); }catch(e){}
       if(!ok){ toast('الإشعارات اتفعّلت على الجهاز بس مش اتسجلت في العيادة — راجع قواعد الأمان (pushSubs)'); return false; }
-      toast('تم تفعيل الإشعارات ✅ هتوصلك رسايل الشات والتعليمات حتى لو التطبيق مقفول');
+      try{ await dzPushSelfTest(false); }catch(e){}
+      toast('تم تفعيل الإشعارات ✅ بعتنالك إشعار تجريبي — لو ما وصلش شوف أذونات الإشعارات في المتصفح');
       try{ logAction('تفعيل إشعارات الشات والتطبيق مقفول'); }catch(e){}
       return true;
     }catch(e){
@@ -1638,8 +1763,10 @@
   async function renderPushUi(){
     const pb = document.getElementById('chatPrivBtn');
     const b = document.getElementById('chatPushBtn');
+    const tb = document.getElementById('chatPushTestBtn');
     const show = !!(currentUser && currentUser.role !== 'lab' && allowedTabs().includes('chat'));
     if(pb){ pb.style.display = show ? '' : 'none'; if(show) dzPushRenderPriv(); }
+    if(tb) tb.style.display = show ? '' : 'none';
     if(!b) return;
     if(!show){ b.style.display = 'none'; return; }
     b.style.display = '';
@@ -1929,6 +2056,7 @@
   window.dzStopCollab = dzStopCollab;
   window.dzPushWorkerBase = dzPushWorkerBase;
   window.dzPushRemoveDoc = dzPushRemoveDoc;
+  window.dzPushSelfTest = dzPushSelfTest;
   window.dzPushInstr = dzPushInstr;
   window.dzStockLowAfterChange = dzStockLowAfterChange;
   window.dzSyncTomorrowPlan = dzSyncTomorrowPlan;

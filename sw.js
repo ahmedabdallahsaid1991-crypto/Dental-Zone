@@ -146,6 +146,25 @@ self.addEventListener('push', function (e) {
   })());
 });
 
+self.addEventListener('pushsubscriptionchange', function (e) {
+  e.waitUntil((async function () {
+    try {
+      var sub = e.newSubscription || null;
+      var old = e.oldSubscription || null;
+      if (!sub && old && old.options && old.options.applicationServerKey) {
+        sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: old.options.applicationServerKey });
+      }
+      if (!sub) return;
+      var j = sub.toJSON ? sub.toJSON() : sub;
+      var keys = j.keys || {};
+      if (!j.endpoint || !keys.p256dh || !keys.auth) return;
+      /* الاشتراك الجديد ينتظر في الكاش — التطبيق ياخده ويسجله أول ما يفتح */
+      var c = await caches.open('dz-push');
+      await c.put('pending-sub', new Response(JSON.stringify({ endpoint: j.endpoint, p256dh: keys.p256dh, auth: keys.auth }), { headers: { 'Content-Type': 'application/json' } }));
+    } catch (err) {}
+  })());
+});
+
 self.addEventListener('notificationclick', function (e) {
   try { e.notification.close(); } catch (err) {}
   var target = './';
