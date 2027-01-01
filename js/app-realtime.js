@@ -1498,7 +1498,7 @@
     const pushBtn = document.getElementById('chatPushBtn');
     if(pushBtn) pushBtn.addEventListener('click', ()=>{ chatCloseMoreMenu(); dzPushToggle(); });
     const pushTestBtn = document.getElementById('chatPushTestBtn');
-    if(pushTestBtn) pushTestBtn.addEventListener('click', ()=>{ chatCloseMoreMenu(); dzPushSelfTest(true); });
+    if(pushTestBtn) pushTestBtn.addEventListener('click', ()=>{ chatCloseMoreMenu(); dzPushSelfTest(true).catch(function(){}); });
     const privBtn = document.getElementById('chatPrivBtn');
     if(privBtn) privBtn.addEventListener('click', ()=>{
       chatCloseMoreMenu();
@@ -1567,6 +1567,14 @@
     return !!(typeof navigator !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined');
   }
   function dzPushWorkerBase(){ return String(DZ_PUSH_WORKER || '').replace(/\/+$/, ''); }
+  function dzPushIsIOS(){ try{ return /iP(hone|ad|od)/.test(navigator.platform || '') || (/Mac/.test(navigator.platform || '') && (navigator.maxTouchPoints || 0) > 1); }catch(e){ return false; } }
+  function dzPushStandalone(){ try{ return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }catch(e){ return false; } }
+  function dzPushTimeout(p, ms, msg){
+    return new Promise(function(resolve, reject){
+      const t = setTimeout(function(){ reject(new Error(msg || 'timeout')); }, ms || 10000);
+      Promise.resolve(p).then(function(v){ clearTimeout(t); resolve(v); }, function(e){ clearTimeout(t); reject(e); });
+    });
+  }
   function dzPushHideText(){ try{ return localStorage.getItem('dz_push_hidetext') === '1'; }catch(e){ return false; } }
   function dzPushRenderPriv(){
     const b = document.getElementById('chatPrivBtn');
@@ -1667,17 +1675,34 @@
   }
   /* إشعار تجريبي للجهاز ده — ولو الاشتراك مات عند خدمة الإشعارات (410) يجدده ويسجله ويبعت تاني */
   async function dzPushSelfTest(showToast){
-    if(!dzPushSupported() || !dzPushWorkerBase() || !currentUser) return false;
-    if(Notification.permission !== 'granted'){ if(showToast) toast('لازم تسمح بالإشعارات من المتصفح الأول'); return false; }
+    if(!dzPushSupported()){
+      if(showToast) toast(dzPushIsIOS() && !dzPushStandalone() ? 'الإشعارات على الآيفون محتاجة تضيف التطبيق على الشاشة الرئيسية الأول' : 'المتصفح ده مش بيدعم إشعارات الخلفية');
+      return false;
+    }
+    if(!dzPushWorkerBase()){ if(showToast) toast('سيرفر الإشعارات مش متظبط'); return false; }
+    if(!currentUser){ if(showToast) toast('سجّل الدخول الأول'); return false; }
+    let perm = Notification.permission;
+    if(perm === 'default'){ try{ perm = await Notification.requestPermission(); }catch(e){} }
+    if(perm !== 'granted'){
+      if(showToast) toast(perm === 'denied' ? 'الإشعارات مقفولة للتطبيق ده — اسمح بيها من إعدادات المتصفح' : 'لازم تسمح بالإشعارات من المتصفح');
+      return false;
+    }
+    if(showToast) toast('جاري اختبار الإشعارات…');
     const sendOne = async (sub)=>{
       const j = sub.toJSON ? sub.toJSON() : sub;
       const one = { endpoint: j.endpoint, p256dh: j.keys && j.keys.p256dh, auth: j.keys && j.keys.auth };
-      const res = await fetch(dzPushWorkerBase() + '/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: '🔔 اختبار الإشعارات — Dental Zone', body: 'الإشعارات شغالة على الجهاز ده ✅', tag: 'dz-push-test', url: './?open=chat', subs: [one] }) });
+      const res = await dzPushTimeout(fetch(dzPushWorkerBase() + '/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: '🔔 اختبار الإشعارات — Dental Zone', body: 'الإشعارات شغالة على الجهاز ده ✅', tag: 'dz-push-test', url: './?open=chat', subs: [one] }) }), 15000, 'net');
       const out = await res.json().catch(()=> null);
       return (out && out.results && out.results[0]) || null;
     };
     try{
-      const reg = await navigator.serviceWorker.ready;
+      let reg;
+      try{ reg = await dzPushTimeout(navigator.serviceWorker.ready, 8000, 'sw'); }
+      catch(e){
+        /* مفيش service worker شغال — نجرب نسجله ونستنى */
+        try{ await navigator.serviceWorker.register('./sw.js'); reg = await dzPushTimeout(navigator.serviceWorker.ready, 8000, 'sw'); }
+        catch(e2){ if(showToast) toast('التطبيق محتاج يتحدث — اقفله وافتحه تاني وجرب'); return false; }
+      }
       let sub = await reg.pushManager.getSubscription();
       if(!sub){
         const key = await dzPushVapidKey(true);
@@ -1704,7 +1729,7 @@
       const ok = !!(r0 && r0.ok);
       if(showToast) toast(ok ? 'بعتنالك إشعار تجريبي — شوفه ✅' : 'الإشعار ما اتبعتش — راجع أذونات الإشعارات والنت');
       return ok;
-    }catch(e){ console.warn('push self test', e); if(showToast) toast('تعذر اختبار الإشعارات'); return false; }
+    }catch(e){ console.warn('push self test', e); if(showToast) toast(e && e.message === 'net' ? 'سيرفر الإشعارات مش بيرد — جرب تاني' : 'تعذر اختبار الإشعارات'); return false; }
   }
   async function dzPushAfterLogin(){
     await dzPushEnsure();
@@ -1719,11 +1744,11 @@
     try{ dzCloudBackupAuto(); }catch(e){}
   }
   async function dzPushEnable(){
-    if(!dzPushSupported()){ toast('المتصفح ده مش بيدعم إشعارات الخلفية'); return false; }
+    if(!dzPushSupported()){ toast(dzPushIsIOS() && !dzPushStandalone() ? 'الإشعارات على الآيفون محتاجة تضيف التطبيق على الشاشة الرئيسية الأول' : 'المتصفح ده مش بيدعم إشعارات الخلفية'); return false; }
     if(!dzPushWorkerBase()){ toast('الإشعارات والتطبيق مقفول محتاجة إعداد سيرفر الإشعارات الأول — شوف docs/push-worker-setup.md'); return false; }
     let perm = Notification.permission;
     if(perm === 'default'){ try{ perm = await Notification.requestPermission(); }catch(e){} }
-    if(perm !== 'granted'){ toast('لازم تسمح بالإشعارات من المتصفح'); try{ renderPushUi(); }catch(e){} return false; }
+    if(perm !== 'granted'){ toast(perm === 'denied' ? 'الإشعارات مقفولة للتطبيق ده — اسمح بيها من إعدادات المتصفح' : 'لازم تسمح بالإشعارات من المتصفح'); try{ renderPushUi(); }catch(e){} return false; }
     try{
       const reg = await navigator.serviceWorker.ready;
       let sub = await reg.pushManager.getSubscription();
