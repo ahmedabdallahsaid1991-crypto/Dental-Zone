@@ -34,7 +34,7 @@
    ============================================================ */
 
 /* رقم إصدار كود الـ Worker — زيده مع أي تعديل جديد على الكود */
-const WORKER_VERSION = '20261231-10';
+const WORKER_VERSION = '20270101-11';
 const te = new TextEncoder();
 
 function json(data, status, headers) {
@@ -326,7 +326,7 @@ function toLatinDigits(v) {
 export function sanitizeOcrFields(f) {
   f = (f && typeof f === 'object') ? f : {};
   const s = function (v, n) { return (v === null || v === undefined) ? '' : String(v).slice(0, n || 120); };
-  const digits = function (v, n) { return s(v, 60).replace(/[^\d]/g, '').slice(0, n); };
+  const digits = function (v, n) { return toLatinDigits(s(v, 60)).replace(/[^\d]/g, '').slice(0, n); };
   const dateClean = function (v) {
     const t = toLatinDigits(s(v, 30)).replace(/[^\d]+/g, '-').replace(/^-+|-+$/g, '');
     const m = t.match(/(\d{4})-(\d{1,2})-(\d{1,2})/) || t.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
@@ -338,7 +338,9 @@ export function sanitizeOcrFields(f) {
     return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + dd).slice(-2);
   };
   const moneyClean = function (v) {
-    let t = toLatinDigits(s(v, 40)).replace(/[^\d.,]/g, '');
+    const raw = toLatinDigits(s(v, 40));
+    if (/^\s*[-−]/.test(raw)) return '';
+    let t = raw.replace(/[^\d.,]/g, '');
     t = t.replace(/,(?=\d{1,2}$)/, '.').replace(/,/g, '');
     const first = t.indexOf('.');
     if (first >= 0) t = t.slice(0, first + 1) + t.slice(first + 1).replace(/\./g, '');

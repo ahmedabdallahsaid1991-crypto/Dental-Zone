@@ -18,6 +18,7 @@
 | `sw.js` | Service Worker (كاش أوفلاين + إشعارات Push) |
 | `push-worker/worker.js` | Cloudflare Worker: إشعارات، OCR، رفع ملفات، سجل أخطاء، خطط تذكير |
 | `tools/check.mjs` | فحص المشروع |
+| `tools/test.mjs` | اختبارات آلية (Worker + dz-errors) |
 | `tools/build.mjs` | بناء الملفات المصغرة (محتاج esbuild) |
 | `docs/` | القواعد والملاحظات وسجل التغييرات (`CHANGELOG.md`) |
 
@@ -47,6 +48,7 @@ node tools/check.mjs
 node --check sw.js
 for f in js/*.js; do node --check "$f"; done
 node --input-type=module --check < push-worker/worker.js
+node tools/test.mjs
 ```
 
 نفس الأوامر بتشتغل تلقائيًا في GitHub Actions على كل push (`.github/workflows/check.yml`).
@@ -87,4 +89,4 @@ curl -s -X PUT "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUN
 
 ## قواعد Firestore
 
-أحدث نص جاهز للصق: `docs/firestore-rules-full-2026-12-29.txt` (يتنشر من Firebase Console → Firestore → Rules).
+أحدث نص جاهز للصق: `docs/firestore-rules-full-2027-01-01.txt` (يتنشر من Firebase Console → Firestore → Rules).

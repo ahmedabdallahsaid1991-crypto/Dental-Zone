@@ -815,7 +815,7 @@
     if(out.length > 620000){ try{ out = cv.toDataURL('image/jpeg', 0.62); }catch(e){} }
     if(out.length > 620000){ toast('الصورة كبيرة — جرّب تاني'); return; }
     try{ if(navigator.vibrate) navigator.vibrate(10); }catch(e){}
-    try{ await chatSend({ img: out }); }catch(e){ console.warn('cam send', e); toast('الصورة ما اتبعتتش'); }
+    try{ await chatImgSend(out); }catch(e){ console.warn('cam send', e); toast('الصورة ما اتبعتتش'); }
     chatCamClose();
   }
   function chatCamStopRec(){
@@ -884,6 +884,7 @@
     const box = document.getElementById('chatList');
     if(!box) return;
     if(!currentUser){ box.innerHTML = ''; return; }
+    const prevScrollTop = box.scrollTop;
     const uid = chatMeUid();
     const isMgr = currentUser.role === 'manager';
     const dm = chatDm;
@@ -985,6 +986,7 @@
     }
     chatBindGestures(box);
     if(nearBottom) box.scrollTop = box.scrollHeight;
+    else box.scrollTop = prevScrollTop;
     const jb = document.getElementById('chatJumpBtn');
     if(jb) jb.classList.toggle('on', (box.scrollHeight - box.scrollTop - box.clientHeight) > 260);
   }
@@ -1224,6 +1226,29 @@
       toast(e && e.name === 'NotAllowedError' ? 'لازم تسمح بالميكروفون' : 'تعذر الوصول للميكروفون');
     });
   }
+  function chatDataUrlToBlob(dataUrl){
+    try{
+      const p = String(dataUrl || '').split(',');
+      if(p.length < 2) return null;
+      const mime = (p[0].match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
+      const bin = atob(p[1]);
+      const u = new Uint8Array(bin.length);
+      for(let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i);
+      return new Blob([u], { type: mime });
+    }catch(e){ return null; }
+  }
+  async function chatImgSend(dataUrl){
+    try{
+      if(dzPushWorkerBase()){
+        const blob = chatDataUrlToBlob(dataUrl);
+        if(blob && blob.size > 0){
+          const up = await chatUploadBlob(blob, 'img-' + Date.now() + '.jpg', 'image/jpeg');
+          if(up && up.url){ await chatSend({ img: up.url }); return; }
+        }
+      }
+    }catch(e){ console.warn('img upload', e); }
+    await chatSend({ img: dataUrl });
+  }
   async function chatUploadBlob(blob, name, type){
     const base = dzPushWorkerBase();
     if(!base) throw new Error('no-worker');
@@ -1356,7 +1381,7 @@
       if(!f) return;
       if(f.size > 12 * 1024 * 1024){ toast('الصورة كبيرة جدًا'); return; }
       toast('جاري تجهيز الصورة…');
-      try{ const dataUrl = await chatImgToDataUrl(f); await chatSend({ img: dataUrl }); }
+      try{ const dataUrl = await chatImgToDataUrl(f); await chatImgSend(dataUrl); }
       catch(e){ console.warn('img send', e); toast(e && e.message === 'too-big' ? 'الصورة كبيرة — جرب صورة أصغر' : 'تعذر قراءة الصورة'); }
     };
     if(imgBtn && imgMenu) imgBtn.addEventListener('click', e=>{ e.stopPropagation(); chatImgMenuToggle(!imgMenu.classList.contains('open')); });
