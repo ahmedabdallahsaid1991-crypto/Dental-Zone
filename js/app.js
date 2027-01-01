@@ -277,6 +277,10 @@
 
   // ---------- New version check (mobile cache fix) ----------
   const CURRENT_BUILD = (document.querySelector('meta[name="app-build"]')||{}).content || '';
+  // علامات قياس سريعة لمراحل الفتح (تظهر في window.__dzT)
+  const __dzT = (window.__dzT = window.__dzT || []);
+  function dzMark(name){ try{ __dzT.push([name, Math.round(performance.now())]); }catch(e){} }
+  dzMark('script');
   let dzLastVerCheck = 0;
   async function checkForNewVersion(){
     try{
@@ -380,7 +384,7 @@
     return dzFastDb;
   }
   let coldPrefetchActive = false;
-  async function prefetchColdDocs(){
+  async function prefetchColdDocs(onProgress){
     if(!docMode || !currentUser) return;
     const names = readableDocCollections().filter(n => DZ_BIG_DOCS.includes(n) && (n!=='services' || servicesInDocs));
     if(!names.length) return;
@@ -388,24 +392,27 @@
     try{
       const fdb = await dzFastFirestore();
       const fclinic = fdb.collection('clinics').doc(clinicCode);
-      const res = await Promise.all(names.map(async n => {
+      // كل مجموعة تظهر أول ما توصل لوحدها (العمليات أهم من السجل)
+      names.sort((a,b)=> (a==='entries'?0:1) - (b==='entries'?0:1));
+      await Promise.all(names.map(async n => {
+        let arr = null;
         try{
           const spec = DOC_COLLECTIONS[n];
           let q = fclinic.collection(n);
           if(spec.limit) q = q.orderBy('ts','desc').limit(spec.limit);
           const snap = await q.get();
-          return [n, snap.docs.map(d => Object.assign({ id:d.id }, d.data()))];
+          arr = snap.docs.map(d => Object.assign({ id:d.id }, d.data()));
         }
-        catch(e){ console.warn('fast prefetch', n, e); return [n, null]; }
-      }));
-      res.forEach(([n, arr]) => {
-        if(!arr) return;
+        catch(e){ console.warn('fast prefetch', n, e); }
+        if(!arr || !currentUser) return;
         const spec = DOC_COLLECTIONS[n];
         sortDocArr(n, arr);
         docSnap[n] = {};
         arr.forEach(o => { docSnap[n][o.id] = JSON.stringify(docOut(spec, o)); });
         spec.set(arr);
-      });
+        dzMark('prefetch:' + n);
+        if(typeof onProgress === 'function'){ try{ onProgress(n); }catch(e){} }
+      }));
     }catch(e){ console.warn('prefetchColdDocs', e); }
     finally{ coldPrefetchActive = false; }
   }
@@ -637,10 +644,18 @@
     if(u.sessionEpoch) d.sessionEpoch = u.sessionEpoch;
     return d;
   }
+  // قراءة مستند: من الكاش المحلي الأول للفتح السريع، ولو مش موجود من السيرفر
+  async function docCachedGet(ref){
+    try{
+      const c = await ref.get({ source:'cache' });
+      if(c && c.exists) return c;
+    }catch(e){}
+    try{ return await ref.get(); }catch(e){ return null; }
+  }
   async function readMemberDoc(uid){
     try{
-      const d = await clinicRef().collection('members').doc(uid).get();
-      return d.exists ? Object.assign({ id:uid, uid }, d.data()) : null;
+      const d = await docCachedGet(clinicRef().collection('members').doc(uid));
+      return (d && d.exists) ? Object.assign({ id:uid, uid }, d.data()) : null;
     }catch(e){ return null; }
   }
   async function fetchUsersFor(){
@@ -1343,15 +1358,17 @@
   }
 
   async function loadAll(){
+    dzMark('loadAll:start');
     document.getElementById('topbarSub').textContent = 'جاري تحميل البيانات…';
     const cd = document.getElementById('clinicCodeDisplay');
     if(cd) cd.textContent = clinicCode;
     let bgDone = false;
     const afterBg = function(){
+      dzMark('afterBg');
       if(!currentUser) return;
       const bigReady = !docMode || (!deferredDocNames.length && !coldPrefetchActive);
       try{ recomputeInventoryQty(); }catch(e){}
-      document.getElementById('topbarSub').textContent = (currentUser && currentUser.role==='lab') ? 'بوابة المعمل' : (entries.length ? ('عدد العمليات المسجلة: ' + entries.length) : 'ابدأ بإضافة أول عملية');
+      document.getElementById('topbarSub').textContent = (currentUser && currentUser.role==='lab') ? 'بوابة المعمل' : (!bigReady ? 'جاري تحميل البيانات…' : (entries.length ? ('عدد العمليات المسجلة: ' + entries.length) : 'ابدأ بإضافة أول عملية'));
       renderAll();
       // النسخ الاحتياطي التلقائي والتذكيرات تستنى ما المجموعات الكبيرة تكتمل (عشان مايتعملش باك أب فاضي)
       if(bigReady){
@@ -1359,36 +1376,61 @@
         try{ dzScheduleNotifCheck(); dzSyncTomorrowPlan(); }catch(e){}
       }
     };
-    // أول فتح (مفيش كاش محلي): كل المجموعات تتقرا الأول من نسخة الـ Firebase السريعة، وlisteners العادية تتأجل لبعد أول رسم
+    // أول فتح (مفش كاش محلي): نعرض التطبيق على طول بالبيانات الصغيرة، والمجموعات الكبيرة
+    // (entries · patients · audit) تتقرا في الخلفية من نسخة الـ Firebase السريعة وتتعرض أول ما توصل.
+    // listeners العادية بتتأجل لبعد ما العرض يخلص.
     let coldOpen = false;
     if(docMode && !docsAttached){
-      let probe = null;
-      try{ probe = await window.storage.get(K.doctors, SHARED, { source:'cache' }); }catch(e){ probe = null; }
-      if(!probe){
-        await prefetchColdDocs();
+      // الكاش المحلي فيه مستندات العمليات؟ (قراءة كاش سريعة بدون شبكة)
+      try{ await __persistenceReady; }catch(e){}
+      let hasCache = false;
+      try{
+        const probe = await clinicRef().collection('entries').limit(1).get({ source:'cache' });
+        hasCache = !!(probe && !probe.empty);
+      }catch(e){ hasCache = false; }
+      if(!hasCache){
         coldOpen = true;
         deferDocsOnNextAttach = true;
+        coldPrefetchActive = true;
       }
     }
     onDeferredDocsAttached = afterBg;
     const loadOpts = { bg:true, onBgDone: afterBg, cache:true };
     await loadData(loadOpts);
+    dzMark('loadData:done');
     // لو البيانات جات من الكاش المحلي: نعرض التطبيق فورًا، ونجدد من السيرفر في الخلفية
     if(loadOpts.cacheHit){ setTimeout(function(){ try{ loadData({ bg:true, onBgDone: afterBg }); }catch(e){} }, 0); }
-    document.getElementById('topbarSub').textContent = (currentUser && currentUser.role==='lab') ? 'بوابة المعمل' : (entries.length ? ('عدد العمليات المسجلة: ' + entries.length) : 'ابدأ بإضافة أول عملية');
+    const subTxt = (u)=>{ const t = (u && u.role==='lab') ? 'بوابة المعمل' : (entries.length ? ('عدد العمليات المسجلة: ' + entries.length) : 'ابدأ بإضافة أول عملية'); return t; };
+    document.getElementById('topbarSub').textContent = (coldOpen ? 'جاري تحميل البيانات…' : subTxt(currentUser));
 
     selectedPeriod = currentPeriodKey();
     renderAll();
+    dzMark('firstRender');
     startRealtimeSync();
     try{ dzScheduleNotifCheck(); }catch(e){}
 
     setTimeout(()=>{
       const splash = document.getElementById('splashScreen');
       if(splash) splash.classList.add('hide');
-    }, 900);
+      dzMark('splash');
+    }, 300);
 
-    // بعد أول رسم: نربط listeners العادية في الخلفية (التحديثات اللحظية وكاش أوفلاين يرجعوا زي الأول)
-    if(coldOpen && deferredDocNames.length){
+    // أول فتح: المجموعات الكبيرة (entries · patients · audit) تتقرا في الخلفية بعد ما التطبيق يظهر
+    if(coldOpen){
+      setTimeout(async function(){
+        try{ await prefetchColdDocs(function(){ try{ renderAll(); }catch(e){} }); }catch(e){ console.warn('prefetchColdDocs', e); }
+        coldPrefetchActive = false;
+        try{ recomputeInventoryQty(); }catch(e){}
+        try{ renderAll(); }catch(e){}
+        try{ afterBg(); }catch(e){ console.warn('afterBg', e); }
+        if(deferredDocNames.length){
+          setTimeout(function(){
+            try{ attachDeferredDocsNow(); }catch(e){ console.warn('attachDeferredDocsNow', e); }
+          }, 1500);
+        }
+      }, 60);
+    } else if(deferredDocNames.length){
+      // بعد أول رسم في الفتح العادي: نربط listeners العادية في الخلفية (التحديثات اللحظية وكاش أوفلاين يرجعوا زي الأول)
       setTimeout(function(){
         try{ attachDeferredDocsNow(); }catch(e){ console.warn('attachDeferredDocsNow', e); }
       }, 1500);
@@ -6657,7 +6699,7 @@
     detachDocs(); docMode = false; servicesInDocs = false;
     labsSnap = {}; membersSnap = {};
     // نجيب مستند العضو ومستند العيادة مع بعض (أسرع) — فشل قراءة مستند العيادة بيتجاهل بهدوء
-    const rootP = clinicRef().get().catch(()=>null);
+    const rootP = docCachedGet(clinicRef());
     const me = await readMemberDoc(fbUser.uid);
     if(me){
       // لو الترحيل اتسجّل إنه ما خلصش (محاولة قديمة ناقصة) نكمل بالنظام القديم بدل ما نعرض بيانات ناقصة
@@ -6690,6 +6732,7 @@
   }
 
   async function finishLogin(me, logMsg){
+    dzMark('finish:start');
     // تحميل وحدة الشات/المكالمات في الخلفية — مش لازم يستنى دخول التطبيق
     try{ dzLoadRealtime().catch(e=>console.error('realtime module', e)); }catch(e){}
     currentUser = me;
@@ -6736,12 +6779,14 @@
 
   async function resumeSession(fbUser){
     if(authBusy) return;
+    dzMark('resume:start');
     let code = '';
     try{ const r = await window.storage.get(PERSONAL_KEY, false); code = r ? r.value : ''; }catch(e){ code = ''; }
     if(!code){ showAuthScreen('login', fbUser.email||''); return; }
     clinicCode = code;
     buildKeys();
     const me = await establishMembership(fbUser);
+    dzMark('resume:member');
     if(!me){ showAuthScreen('login', fbUser.email||''); return; }
     await finishLogin(me);
   }
